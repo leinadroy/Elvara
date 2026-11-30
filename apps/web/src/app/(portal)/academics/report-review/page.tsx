@@ -5,6 +5,7 @@ import { ApiErrorState, EmptyState, LoadingBlock, PageHeader } from "@/component
 import { apiGet, flatParams } from "@/lib/api-server";
 import { formatDateTime } from "@/lib/format";
 import { ReopenReport } from "./[reportId]/review-actions";
+import { BulkApproveReports } from "@/components/grading/report-bulk";
 
 export const metadata: Metadata = { title: "Peninjauan rapor" };
 
@@ -30,7 +31,24 @@ async function Queue({ searchParams }: PageProps<"/academics/report-review">) {
     </nav>
     {!result.ok ? <ApiErrorState status={result.status} error={result.error} />
       : !result.data.length ? <EmptyState title={published ? "Belum ada rapor terbit" : "Tidak ada rapor menunggu persetujuan"} />
-      : <ul className="divide-y rounded-lg border bg-card">
+      : <>
+    {!published && (() => {
+      const groups = new Map<string, QueueItem[]>();
+      for (const report of result.data) groups.set(report.classGroup.code, [...(groups.get(report.classGroup.code) ?? []), report]);
+      return <section aria-label="Setujui per rombel" className="grid gap-3 rounded-lg border bg-card p-4 text-sm">
+        <p className="text-muted-foreground">Periksa contoh rapor lewat nama siswa bila perlu, lalu setujui per rombel. Rapor revisi tetap disetujui satu per satu dengan alasan.</p>
+        <ul className="grid gap-3 sm:grid-cols-2">
+          {[...groups].sort(([a], [b]) => a.localeCompare(b, "id")).map(([code, reports]) => {
+            const firstTime = reports.filter((report) => report.currentVersionNo === 0);
+            return <li key={code} className="grid gap-2 rounded-md border p-3">
+              <p className="font-medium">{code} · {reports.length} menunggu{reports.length > firstTime.length ? ` (${reports.length - firstTime.length} revisi)` : ""}</p>
+              <BulkApproveReports ids={firstTime.map((report) => report.id)} classCode={code} />
+            </li>;
+          })}
+        </ul>
+      </section>;
+    })()}
+    <ul className="divide-y rounded-lg border bg-card">
     {result.data.map((report) => (
       <li key={report.id} className="flex flex-wrap items-center justify-between gap-2 p-4 text-sm">
         <div>
@@ -45,7 +63,8 @@ async function Queue({ searchParams }: PageProps<"/academics/report-review">) {
         </details>}
       </li>
     ))}
-  </ul>}
+  </ul>
+  </>}
   </div>;
 }
 

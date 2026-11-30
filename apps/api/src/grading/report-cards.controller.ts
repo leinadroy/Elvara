@@ -24,6 +24,10 @@ const SubmitInput = PreviewQuery.extend({ studentId: z.uuid(), homeroomNote: z.s
 const ReturnInput = z.object({ reason: z.string().trim().min(5).max(1500) });
 const ApproveInput = z.object({ revisionReason: z.string().trim().min(5).max(1500).optional() }).optional();
 const ReviewQueueQuery = z.object({ status: z.enum(['SUBMITTED', 'PUBLISHED']).default('SUBMITTED') });
+/** Ajukan sekaligus: semua rapor siap di rombel (atau hanya siswa yang dipilih). Catatan wali kelas yang sudah ada tetap dipakai. */
+const SubmitBulkInput = PreviewQuery.extend({ studentIds: z.array(z.uuid()).min(1).max(60).optional() });
+/** Setujui sekaligus: paling banyak satu-dua rombel per permintaan, karena setiap rapor dibuatkan PDF. */
+const ApproveBulkInput = z.object({ ids: z.array(z.uuid()).min(1, { error: 'Pilih minimal satu rapor.' }).max(60, { error: 'Maksimal 60 rapor sekaligus.' }) });
 const DescriptionInput = z.object({
   teachingAssignmentId: z.uuid(),
   studentId: z.uuid(),
@@ -212,6 +216,41 @@ export class ReportCardsController {
   @HttpCode(204)
   @RequirePermissions('report-cards:approve')
   async approve(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Body({ schema: ApproveInput }) input: z.infer<typeof ApproveInput>, @Req() req: Request) {
+    await this.approveOne(auth, id, input?.revisionReason, requestMeta(req).requestId);
+  }
+
+  /**
+   * Menyetujui beberapa rapor sekaligus (mis. satu rombel). Setiap rapor tetap diproses dalam transaksinya
+   * sendiri dengan aturan yang sama seperti persetujuan satu per satu; satu rapor yang gagal tidak membatalkan
+   * yang lain. Rapor revisi (versi ke-2 dst.) dilewati karena wajib disetujui satu per satu dengan alasan.
+   */
+  @Post('approve-bulk')
+  @RequirePermissions('report-cards:approve')
+  async approveBulk(@CurrentAuth() auth: AuthContext, @Body({ schema: ApproveBulkInput }) input: z.infer<typeof ApproveBulkInput>, @Req() req: Request) {
+    const ids = [...new Set(input.ids)];
+    const reports = await this.prisma.reportCard.findMany({
+      where: { id: { in: ids }, schoolId: auth.schoolId },
+      select: { id: true, currentVersionNo: true, student: { select: { person: { select: { fullName: true } } } } },
+    });
+    const byId = new Map(reports.map((r) => [r.id, r]));
+    const approved: string[] = [];
+    const skipped: { id: string; fullName: string | null; reason: string }[] = [];
+    for (const id of ids) {
+      const report = byId.get(id);
+      if (!report) { skipped.push({ id, fullName: null, reason: 'Rapor tidak ditemukan.' }); continue; }
+      const fullName = report.student.person.fullName;
+      if (report.currentVersionNo > 0) { skipped.push({ id, fullName, reason: 'Rapor revisi disetujui satu per satu dengan alasan.' }); continue; }
+      try {
+        await this.approveOne(auth, id, undefined, requestMeta(req).requestId);
+        approved.push(id);
+      } catch (error) {
+        skipped.push({ id, fullName, reason: error instanceof Error ? error.message : 'Gagal diterbitkan.' });
+      }
+    }
+    return { approved: approved.length, skipped };
+  }
+
+  private async approveOne(auth: AuthContext, id: string, revisionReasonInput: string | undefined, requestId: string | null) {
     let storageKey: string | undefined;
     try {
       await this.prisma.$transaction(async (tx) => {
@@ -226,7 +265,7 @@ export class ReportCardsController {
         if (!student?.ready) throw conflict('Rapor perlu dilengkapi sebelum diterbitkan.');
         const publishedAt = new Date();
         const versionNo = report.currentVersionNo + 1;
-        const revisionReason = versionNo > 1 ? input?.revisionReason : undefined;
+        const revisionReason = versionNo > 1 ? revisionReasonInput : undefined;
         if (versionNo > 1 && !revisionReason) throw conflict('Isi alasan penerbitan versi revisi.');
         const snapshot = {
           school: preview.school, classGroup: preview.classGroup, term: preview.term,
@@ -240,7 +279,7 @@ export class ReportCardsController {
         await tx.reportCard.update({
           where: { id }, data: { status: 'PUBLISHED', currentVersionNo: versionNo, decidedAt: publishedAt, decidedById: auth.userId },
         });
-        await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'report_card.publish', entityType: 'report_card', entityId: id, requestId: requestMeta(req).requestId, metadata: { versionNo } }, tx);
+        await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'report_card.publish', entityType: 'report_card', entityId: id, requestId, metadata: { versionNo } }, tx);
         await this.assessments.notifyPublication(tx, auth.schoolId, version.id, [report.studentId], 'reports');
       }, { isolationLevel: 'RepeatableRead', timeout: 15000 });
     } catch (error) {
@@ -305,6 +344,42 @@ export class ReportCardsController {
       if (!updated.count) throw conflict('Rapor sudah diajukan atau diterbitkan.');
       await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'report_card.submit', entityType: 'report_card', entityId: report.id, requestId: requestMeta(req).requestId }, tx);
     });
+  }
+
+  /**
+   * Wali kelas mengajukan sekaligus semua rapor yang sudah lengkap di rombel binaannya (atau hanya siswa yang
+   * dipilih). Rapor yang belum lengkap atau sudah diajukan/terbit dilewati dan dilaporkan. Catatan wali kelas
+   * yang sudah tersimpan tetap dipakai.
+   */
+  @Post('submit-bulk')
+  @RequireActiveRole('TEACHER')
+  async submitBulk(@CurrentAuth() auth: AuthContext, @Body({ schema: SubmitBulkInput }) input: z.infer<typeof SubmitBulkInput>, @Req() req: Request) {
+    return this.prisma.$transaction(async (tx) => {
+      const preview = await this.buildPreview(auth, input, tx);
+      const wanted = input.studentIds ? new Set(input.studentIds) : null;
+      const rows = preview.students.filter((student) => !wanted || wanted.has(student.studentId));
+      const ready = rows.filter((student) => student.ready && student.reportId && (student.status === 'DRAFT' || student.status === 'RETURNED'));
+      const ids = ready.map((student) => student.reportId!);
+      if (ids.length) {
+        await tx.$queryRaw`SELECT id FROM report_card WHERE id = ANY(${ids}::uuid[]) FOR UPDATE`;
+        const now = new Date();
+        const updated = await tx.reportCard.updateMany({
+          where: { id: { in: ids }, schoolId: auth.schoolId, status: { in: ['DRAFT', 'RETURNED'] } },
+          data: { status: 'SUBMITTED', submittedAt: now, submittedById: auth.userId, decidedAt: null, decidedById: null, returnNote: null },
+        });
+        if (updated.count !== ids.length) throw conflict('Sebagian rapor baru saja berubah. Muat ulang halaman lalu coba lagi.');
+        for (const id of ids) {
+          await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'report_card.submit', entityType: 'report_card', entityId: id, requestId: requestMeta(req).requestId, metadata: { bulk: true } }, tx);
+        }
+      }
+      const readyIds = new Set(ready.map((student) => student.studentId));
+      const skipped = rows.filter((student) => !readyIds.has(student.studentId)).map((student) => ({
+        studentId: student.studentId, fullName: student.fullName,
+        reason: student.status === 'SUBMITTED' ? 'Sudah diajukan.' : student.status === 'PUBLISHED' ? 'Sudah terbit.' : 'Belum lengkap.',
+      }));
+      if (wanted) for (const id of wanted) if (!rows.some((row) => row.studentId === id)) skipped.push({ studentId: id, fullName: '', reason: 'Siswa tidak ada di rombel ini.' });
+      return { submitted: ids.length, skipped };
+    }, { timeout: 30000 });
   }
 
   @Post(':id/return')

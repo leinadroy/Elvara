@@ -4,6 +4,7 @@ import { Picker } from "@/components/academics/picker";
 import { ApiErrorState, EmptyState, LoadingBlock, PageHeader } from "@/components/page-states";
 import { apiGet, flatParams } from "@/lib/api-server";
 import { SubmitReport } from "./submit-report";
+import { BulkSubmitReports } from "@/components/grading/report-bulk";
 
 export const metadata: Metadata = { title: "Rapor rombel" };
 
@@ -35,7 +36,12 @@ async function Reports({ searchParams }: PageProps<"/teacher/reports">) {
     {!result || !selected ? <EmptyState title="Pilih rombel dan semester yang tersedia" />
       : !result.ok ? <ApiErrorState status={result.status} error={result.error} />
       : !result.data.students.length ? <EmptyState title="Belum ada siswa dalam daftar rapor" />
-      : result.data.students.map((student) => {
+      : <>
+        {(() => {
+          const ready = result.data.students.filter((student) => student.ready && (student.status === "DRAFT" || student.status === "RETURNED"));
+          return <BulkSubmitReports key={optionKey(selected)} classGroupId={selected.classGroupId} termId={selected.termId} ready={ready.length} withoutNote={ready.filter((student) => !student.homeroomNote).length} />;
+        })()}
+        {result.data.students.map((student) => {
         const { PRESENT, EXCUSED, SICK, ABSENT, LATE } = student.attendance;
         return <details key={student.studentId} className="rounded-lg border bg-card p-4 text-sm">
           <summary className="cursor-pointer font-semibold">{student.fullName} · {statuses[student.status]} · {student.ready ? "Lengkap" : "Belum lengkap"}</summary>
@@ -58,6 +64,7 @@ async function Reports({ searchParams }: PageProps<"/teacher/reports">) {
           </div>
         </details>;
       })}
+      </>}
   </div>;
 }
 

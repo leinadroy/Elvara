@@ -46,5 +46,5 @@ Semua di bawah 1 detik. Database PostgreSQL sungguhan untuk pilot diperkirakan l
 
 ## Catatan untuk pilot
 
-- **Pengajuan dan persetujuan rapor masih satu per satu.** Wali kelas dengan 32 siswa perlu 32 kali ajukan, dan kepala sekolah perlu ratusan kali setujui untuk satu sekolah. Ajukan/setujui sekaligus per rombel layak dipertimbangkan sebelum pembagian rapor.
+- **Pengajuan dan persetujuan rapor kini bisa sekaligus per rombel** (`submit-bulk`, `approve-bulk`): wali kelas mengajukan semua rapor yang lengkap dengan satu tombol, kepala sekolah menyetujui satu rombel sekaligus (±1 detik per rapor karena setiap rapor dibuatkan PDF). Rapor revisi tetap disetujui satu per satu dengan alasan.
 - Antrean beranda guru dan pratinjau rapor menghitung ulang nilai akhir setiap kali dibuka. Saat ini cukup cepat; bila data bertambah banyak, hasilnya bisa disimpan sementara.

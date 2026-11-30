@@ -3,7 +3,7 @@ import type { App } from 'supertest/types.js';
 import { addDays } from '../src/common/school-time.js';
 import type { PrismaClient } from '../src/generated/prisma/client.js';
 import { createApp, createPrisma, loginAs, resetDb, seedFixture, type Fixture } from './helpers.js';
-import { api, seedSchool, setupClass, today, type School } from './school-fixture.js';
+import { api, createUser, seedSchool, setupClass, today, type School } from './school-fixture.js';
 
 // Alur R2 memanggil banyak endpoint; PGlite (satu koneksi) lambat bila seluruh suite berjalan.
 vi.setConfig({ testTimeout: 120_000 });
@@ -211,6 +211,42 @@ describe('R2 penilaian draf (E13 tahap awal)', () => {
     expect(await prisma.auditEvent.count({ where: { action: 'activity.update', entityId: graded.id } })).toBe(1);
     await teacher.post(api(`/activities/${graded.id}/status`)).send({ status: 'CANCELLED' }).expect(204);
     await teacher.put(api(`/activities/${graded.id}`)).send(update).expect(409);
+  });
+  it('rapor diajukan dan disetujui sekaligus per rombel', async () => {
+    const a = await setupClass(app, fx, s, '7A', [0, 2, 3]);
+    await createUser(prisma, fx, 'Kepala Sekolah', 'kepsek@tes.test', 'MANAGEMENT', 'employee');
+    const scheme = await a.cur.post(api('/grade-schemes')).send({ termId: s.termId, subjectId: s.mathId, gradeLevelId: s.gradeId, components: [{ code: 'SAS', name: 'Sumatif akhir', weight: 100 }] }).expect(201);
+    await a.cur.post(api(`/grade-schemes/${scheme.body.id}/publish`)).expect(204);
+    const componentId = (await prisma.gradeComponent.findFirstOrThrow({ where: { schemeVersionId: scheme.body.id } })).id;
+    const teacher = await loginAs(app, fx.emails.teacher);
+    const id = (await teacher.post(api('/assessments')).send({ teachingAssignmentId: a.ta, componentId, title: 'SAS' }).expect(201)).body.id as string;
+    const students = [fx.studentIds[0]!, fx.studentIds[2]!, fx.studentIds[3]!];
+    await teacher.put(api(`/assessments/${id}/grades`)).send({ rows: students.map((studentId, i) => ({ studentId, state: 'SCORED', score: 70 + i * 10, feedback: null, versionNo: 0 })) }).expect(200);
+    await teacher.post(api(`/assessments/${id}/publish`)).expect(204);
+    // Dua siswa lengkap, satu belum punya deskripsi.
+    for (const studentId of students.slice(0, 2)) {
+      await teacher.put(api('/report-cards/subject-description')).send({ teachingAssignmentId: a.ta, studentId, highestAchievement: 'Aljabar dasar.', needsImprovement: 'Soal cerita.' }).expect(200);
+    }
+    const scope = { classGroupId: a.cls, termId: s.termId };
+    await teacher.post(api('/report-cards/submit-bulk')).send(scope).expect(404);
+    const homeroom = await loginAs(app, s.homeroomEmail);
+    const submitted = await homeroom.post(api('/report-cards/submit-bulk')).send(scope).expect(201);
+    expect(submitted.body).toEqual({ submitted: 2, skipped: [expect.objectContaining({ studentId: students[2], reason: 'Belum lengkap.' })] });
+    const again = await homeroom.post(api('/report-cards/submit-bulk')).send(scope).expect(201);
+    expect(again.body.submitted).toBe(0);
+    expect(await prisma.auditEvent.count({ where: { action: 'report_card.submit', metadata: { path: ['bulk'], equals: true } } })).toBe(2);
+
+    const head = await loginAs(app, 'kepsek@tes.test');
+    const queue = (await head.get(api('/report-cards/review-queue')).expect(200)).body as { id: string }[];
+    expect(queue).toHaveLength(2);
+    await homeroom.post(api('/report-cards/approve-bulk')).send({ ids: queue.map((q) => q.id) }).expect(403);
+    const approved = await head.post(api('/report-cards/approve-bulk')).send({ ids: queue.map((q) => q.id) }).expect(201);
+    expect(approved.body).toEqual({ approved: 2, skipped: [] });
+    expect(await prisma.reportCardVersion.count({ where: { reportCardId: { in: queue.map((q) => q.id) } } })).toBe(2);
+    const twice = await head.post(api('/report-cards/approve-bulk')).send({ ids: [queue[0]!.id] }).expect(201);
+    expect(twice.body).toEqual({ approved: 0, skipped: [expect.objectContaining({ id: queue[0]!.id, reason: 'Rapor revisi disetujui satu per satu dengan alasan.' })] });
+    const student = await loginAs(app, s.studentEmail);
+    expect((await student.get(api('/report-cards/portal')).expect(200)).body).toHaveLength(1);
   });
   it('koreksi nilai terbit wajib beralasan, berversi, dan tercatat', async () => {
     const a = await setupClass(app, fx, s, '7A', [2]);
