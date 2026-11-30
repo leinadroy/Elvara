@@ -408,6 +408,28 @@ async function main() {
     });
   }
 
+  // ───────────── R3a contoh: jenis cuti, pola kerja, pengajuan cuti (ADR 0006) ─────────────
+  for (const [code, name, annualQuotaDays] of [['CUTI_TAHUNAN', 'Cuti tahunan', 12], ['IZIN_PRIBADI', 'Izin pribadi', 3], ['SAKIT', 'Sakit', null], ['DINAS_LUAR', 'Dinas luar', null]] as const) {
+    await prisma.leaveType.upsert({ where: { schoolId_code: { schoolId: school.id, code } }, create: { schoolId: school.id, code, name, annualQuotaDays }, update: {} });
+  }
+  if (!(await prisma.workSchedule.findFirst({ where: { schoolId: school.id } }))) {
+    const base = todayIn(school.timezone);
+    const tu = await prisma.room.findFirst({ where: { code: 'A-TU', floor: { building: { schoolId: school.id } } } });
+    await prisma.workSchedule.create({ data: { schoolId: school.id, employeeId: stafId, title: 'Layanan tata usaha', weekdays: [1, 2, 3, 4, 5], startTime: '07:00', endTime: '15:00', roomId: tu?.id ?? null, validFrom: d(addDays(base, -30)), createdById: admin.id } });
+    await prisma.workSchedule.create({ data: { schoolId: school.id, employeeId: guruId, title: 'Jam kerja guru', weekdays: [1, 2, 3, 4, 5], startTime: '06:45', endTime: '14:00', validFrom: d(addDays(base, -30)), createdById: admin.id } });
+  }
+  if (!(await prisma.leaveRequest.findFirst({ where: { schoolId: school.id } }))) {
+    // Pengajuan cuti tahunan guru 2 hari kerja pekan depan, menunggu persetujuan kepala sekolah.
+    let start = addDays(todayIn(school.timezone), 7);
+    while (new Date(`${start}T12:00:00Z`).getUTCDay() % 6 === 0) start = addDays(start, 1);
+    let end = addDays(start, 1);
+    while (new Date(`${end}T12:00:00Z`).getUTCDay() % 6 === 0) end = addDays(end, 1);
+    const annual = await prisma.leaveType.findFirstOrThrow({ where: { schoolId: school.id, code: 'CUTI_TAHUNAN' } });
+    const guruUser = await prisma.user.findUniqueOrThrow({ where: { email: 'guru@smartschool.test' } });
+    const days = 2; // start dan end selalu dua hari kerja berurutan
+    await prisma.leaveRequest.create({ data: { schoolId: school.id, employeeId: guruId, leaveTypeId: annual.id, academicYearId: year.id, startDate: d(start), endDate: d(end), days, reason: 'Menghadiri pernikahan saudara di luar kota.', requestedById: guruUser.id } });
+  }
+
   console.log(`Seed selesai: ${school.name}. Akun contoh memakai kata sandi dari prisma/seed.ts (DEV_PASSWORD).`);
 }
 

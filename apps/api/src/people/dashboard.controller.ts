@@ -6,6 +6,9 @@ import { CurrentAuth } from '../auth/decorators.js';
 import { fromDbDate, todayIso } from '../common/dates.js';
 import { MetricsService } from '../academics/metrics.service.js';
 import { WorkShiftsService } from '../staff/work-shifts.service.js';
+import { LeaveService } from '../staff/leave.service.js';
+import { StaffAttendanceService } from '../staff/staff-attendance.service.js';
+import { STAFF_ATTENDANCE_STATUS_LABELS } from '@smart-school/contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { GuardiansService } from './guardians.service.js';
 
@@ -20,6 +23,8 @@ export class DashboardController {
     private readonly guardians: GuardiansService,
     private readonly metrics: MetricsService,
     private readonly shifts: WorkShiftsService,
+    private readonly staffAttendance: StaffAttendanceService,
+    private readonly leave: LeaveService,
   ) {}
 
   @Get('summary')
@@ -115,7 +120,63 @@ export class DashboardController {
       this.logger.error('Angka beranda R1 gagal dihitung', err as Error);
       out.metricsUnavailable = true;
     }
+    // Angka R3a (PRD R3 E20): kehadiran dan cuti pegawai. Terpisah agar kegagalannya tidak menghapus angka lain.
+    try {
+      metrics.push(...(await this.r3aMetrics(auth)));
+    } catch (err) {
+      this.logger.error('Angka beranda R3a gagal dihitung', err as Error);
+      out.metricsUnavailable = true;
+    }
     out.metrics = metrics;
+    return out;
+  }
+
+  private async r3aMetrics(auth: AuthContext): Promise<DashboardMetric[]> {
+    const out: DashboardMetric[] = [];
+    const role = auth.activeRole;
+    // FR-20.1 pegawai: status kehadiran hari ini, sisa cuti tahunan, pengajuan menunggu.
+    if (role === 'TEACHER' || role === 'STAFF' || role === 'CURRICULUM') {
+      const mine = await this.staffAttendance.mine(auth, {});
+      if (mine.employee && mine.today) {
+        const t = mine.today;
+        out.push({
+          key: 'my_attendance_today', label: 'Kehadiran saya hari ini', value: t.checkIn ? 1 : 0,
+          note: t.checkIn ? `${STAFF_ATTENDANCE_STATUS_LABELS[t.status]} · masuk ${t.checkIn}${t.checkOut ? ` · pulang ${t.checkOut}` : ''}` : t.status === 'LEAVE' ? 'Cuti/izin' : 'Belum catat masuk',
+          warn: !t.checkIn && t.status !== 'LEAVE' && mine.shiftsToday.length > 0, href: '/staff/attendance',
+          definition: '1 bila Anda sudah mencatat masuk hari ini, 0 bila belum. Terlambat bila masuk lewat dari jam mulai tugas pertama ditambah toleransi.',
+          source: 'staff_attendance_event, staff_attendance_record, work_shift',
+        });
+      }
+      const quick = await this.leave.myQuick(auth);
+      if (quick) {
+        const annual = quick.balances.find((b) => b.type.annualQuotaDays !== null && b.type.code === 'CUTI_TAHUNAN') ?? quick.balances.find((b) => b.type.annualQuotaDays !== null);
+        if (annual) out.push({
+          key: 'my_leave_remaining', label: `Sisa ${annual.type.name}`, value: annual.remaining, note: quick.pending ? `${quick.pending} pengajuan menunggu` : `dari ${annual.type.annualQuotaDays} hari`, href: '/staff/leave',
+          definition: `Kuota ${annual.type.name} tahun ajaran aktif dikurangi hari cuti yang sudah disetujui.`, source: 'leave_type, leave_request',
+        });
+      }
+    }
+    // FR-20.2 pimpinan: cuti menunggu, pegawai belum masuk/terlambat hari ini.
+    if (auth.permissions.has('leave:approve') && (role === 'MANAGEMENT' || role === 'ADMIN')) {
+      out.push({
+        key: 'leave_pending', label: 'Cuti/izin menunggu persetujuan', value: await this.leave.pendingCount(auth.schoolId), warn: true, href: '/management/leave',
+        definition: 'Pengajuan cuti/izin pegawai yang belum disetujui atau ditolak.', source: 'leave_request',
+      });
+    }
+    if (auth.permissions.has('staff-attendance:read') && (role === 'MANAGEMENT' || role === 'ADMIN')) {
+      const t = await this.staffAttendance.todaySummary(auth.schoolId);
+      out.push({
+        key: 'staff_not_checked_in', label: 'Pegawai bertugas belum masuk', value: t.notIn, note: `dari ${t.scheduled} pegawai bertugas · ${t.late} terlambat`, warn: true, href: '/admin/staff-attendance',
+        definition: 'Pegawai dengan tugas terjadwal hari ini yang belum mencatat masuk dan tidak sedang cuti/izin.', source: 'work_shift, staff_attendance_event, leave_request',
+      });
+    }
+    // FR-20.3 admin: koreksi kehadiran menunggu.
+    if (auth.permissions.has('staff-attendance:manage') && role === 'ADMIN') {
+      out.push({
+        key: 'staff_corrections_pending', label: 'Koreksi kehadiran pegawai menunggu', value: (await this.staffAttendance.corrections(auth, { status: 'PENDING' })).length, warn: true, href: '/admin/staff-attendance?tab=koreksi',
+        definition: 'Pengajuan koreksi jam masuk/pulang pegawai yang belum diputuskan.', source: 'staff_attendance_correction',
+      });
+    }
     return out;
   }
 }

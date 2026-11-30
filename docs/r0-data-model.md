@@ -1,4 +1,4 @@
-# Model data Elvara (R0 + R1 + R2)
+# Model data Elvara (R0 + R1 + R2 + R3a)
 
 Tabel Elvara School Ecosystem untuk rilis **R0 Fondasi**, **R1 MVP Operasional** ([PRD](prd.md) bagian 7), dan **R2 Akademik** ([PRD R2](prd-r2.md)). Nama tabel tunggal snake_case mengikuti `architecture_blueprint/05_database_core_tables.md`; kolom memakai nama camelCase dari Prisma. Sumber kebenarannya [`apps/api/prisma/schema.prisma`](../apps/api/prisma/schema.prisma) dan migrasi di `apps/api/prisma/migrations/`. Dokumen ini adalah ringkasan untuk dibaca.
 
@@ -228,3 +228,19 @@ erDiagram
 **Nilai akhir.** Rata-rata nilai per komponen dikali bobot, dihitung per versi skema dari penilaian terbit, dibulatkan sekali di akhir (setengah ke atas). Tidak mengumpulkan dihitung 0; tidak berlaku dikeluarkan dari rata-rata dan bobotnya. Nilai akhir belum lengkap bila masih ada nilai belum dinilai atau komponen tanpa penilaian. Di bawah KKTP ditandai "perlu tindak lanjut". Aturan yang sama dipakai buku nilai, portal, dan rapor.
 
 **Angka beranda R2 (E16).** Mengikuti aturan FR-8.8. Guru: kiriman belum dinilai, penilaian draf, deskripsi rapor belum diisi; wali kelas: rapor siap atau terbit dibanding peserta rombel binaan. Kurikulum: skema nilai belum terbit dan status rapor per rombel. Pimpinan: rapor menunggu persetujuan. Siswa dan wali: agenda tujuh hari, tugas belum dikumpulkan dengan tenggat tujuh hari, nilai terbit terbaru.
+
+## R3a Pegawai (6 tabel baru + 1 kolom)
+
+Ditambahkan untuk [PRD R3](prd-r3.md) tahap R3a dengan aturan default [ADR 0006](adr/0006-r3a-kehadiran-cuti-pegawai.md).
+
+| Tabel | Kolom utama | Aturan |
+| --- | --- | --- |
+| `work_schedule` | `employeeId`, `title`, `weekdays` (1 = Senin … 7 = Minggu), `startTime`, `endTime`, `roomId`, `validFrom`, `validTo` | Pola mingguan berversi: mengganti = mengakhiri pola lama (`validTo`) lalu membuat yang baru. Jam selesai > mulai; hari 1–7 dan tidak kosong (CHECK) |
+| `work_shift` (+`scheduleId`) | kolom R1 + `scheduleId` | Tugas yang dibuat dari pola menyimpan tautan ke pola; unik per pola dan jam mulai, sehingga pembuatan ulang tidak menggandakan. Libur sekolah, cuti disetujui, dan bentrok dilewati |
+| `staff_attendance_event` | `employeeId`, `kind` (`CHECK_IN`/`CHECK_OUT`), `eventAt`, `source` (`WEB`/`ADMIN`), `idempotencyKey`, `createdById` | Kejadian mentah, tidak pernah diubah. Unik per pegawai dan kunci idempoten |
+| `staff_attendance_record` | `employeeId`, `workDate`, `status` (`PENDING`/`PRESENT`/`LATE`/`LEAVE`/`ABSENT`), `checkInAt`, `checkOutAt`, `expectedStartAt`, `lateMinutes`, `leaveRequestId`, `corrected`, `finalizedAt` | Satu hasil per pegawai per hari, dihitung dari kejadian, tugas pertama hari itu (acuan terlambat, toleransi 10 menit), dan cuti disetujui. Hari lewat dengan tugas tanpa masuk dan tanpa cuti difinalisasi menjadi alpa |
+| `staff_attendance_correction` | `employeeId`, `workDate`, `proposedCheckIn/Out`, `reason`, `oldStatus/CheckIn/CheckOut`, `newStatus`, `decision`, `decidedById`, `decisionNote` | Satu koreksi menunggu per pegawai per tanggal (partial unique). Pengaju tidak memutuskan koreksinya sendiri; kejadian mentah tetap |
+| `leave_type` | `code`, `name`, `annualQuotaDays` (kosong = tanpa kuota), `isActive` | Kode unik per sekolah |
+| `leave_request` | `employeeId`, `leaveTypeId`, `academicYearId`, `startDate`, `endDate`, `days`, `reason`, `status` (`PENDING`/`APPROVED`/`REJECTED`/`CANCELLED`), keputusan dan pembatalan | `days` = hari kerja pegawai di luar libur sekolah. Tidak boleh tumpang tindih dengan pengajuan menunggu/disetujui; tidak boleh melebihi kuota tahun ajaran. Disetujui → kehadiran hari itu menjadi cuti/izin |
+
+**Angka beranda R3a (E20).** Pegawai: kehadiran hari ini, sisa cuti tahunan, pengajuan menunggu. Pimpinan: cuti menunggu persetujuan, pegawai bertugas yang belum masuk/terlambat hari ini. Admin: koreksi kehadiran menunggu.

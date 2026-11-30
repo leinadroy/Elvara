@@ -44,6 +44,12 @@ export const PERMISSIONS = [
   'grading:manage',
   'grading:read',
   'report-cards:approve',
+  // R3a
+  'staff-attendance:read',
+  'staff-attendance:manage',
+  'work-schedules:manage',
+  'leave:approve',
+  'leave:manage',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 

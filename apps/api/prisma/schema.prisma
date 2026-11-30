@@ -225,7 +225,8 @@ model Room {
 
   scheduleExceptions ScheduleException[]
 
-  workShifts WorkShift[]
+  workShifts    WorkShift[]
+  workSchedules WorkSchedule[]
 
   @@unique([buildingId, code])
   @@map("room")
@@ -252,6 +253,8 @@ model AcademicYear {
   terms Term[]
 
   classGroups ClassGroup[]
+
+  leaveRequests LeaveRequest[]
 
   @@unique([schoolId, name])
   @@map("academic_year")
@@ -444,6 +447,12 @@ model Employee {
   substituteExceptions ScheduleException[]
 
   workShifts WorkShift[]
+
+  workSchedules              WorkSchedule[]
+  staffAttendanceEvents      StaffAttendanceEvent[]
+  staffAttendanceRecords     StaffAttendanceRecord[]
+  staffAttendanceCorrections StaffAttendanceCorrection[]
+  leaveRequests              LeaveRequest[]
 
   @@unique([schoolId, employeeNumber])
   @@unique([schoolId, nip])
@@ -851,10 +860,14 @@ model WorkShift {
   status       WorkShiftStatus @default(SCHEDULED)
   note         String?
   cancelReason String?
+  /// R3a: tugas yang dibuat dari pola kerja (ADR 0006); null = diisi manual (ADR 0004).
+  scheduleId   String?         @db.Uuid
+  schedule     WorkSchedule?   @relation(fields: [scheduleId], references: [id])
   createdById  String          @db.Uuid
   createdAt    DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
 
+  @@unique([scheduleId, startsAt])
   @@index([employeeId, startsAt])
   @@index([schoolId, startsAt])
   @@map("work_shift")
@@ -1451,4 +1464,179 @@ model ReportCardVersion {
 
   @@unique([reportCardId, versionNo])
   @@map("report_card_version")
+}
+
+// ───────────── R3a: pola kerja, kehadiran pegawai, cuti (PRD R3, ADR 0006) ─────────────
+
+/// Pola kerja mingguan pegawai. Berversi: mengganti pola = mengakhiri pola lama (validTo) lalu membuat yang baru.
+model WorkSchedule {
+  id          String    @id @default(uuid()) @db.Uuid
+  schoolId    String    @db.Uuid
+  employeeId  String    @db.Uuid
+  employee    Employee  @relation(fields: [employeeId], references: [id])
+  title       String
+  /// Hari kerja ISO: 1 = Senin … 7 = Minggu.
+  weekdays    Int[]
+  /// HH:MM zona waktu sekolah.
+  startTime   String
+  endTime     String
+  roomId      String?   @db.Uuid
+  room        Room?     @relation(fields: [roomId], references: [id])
+  validFrom   DateTime  @db.Date
+  validTo     DateTime? @db.Date
+  createdById String    @db.Uuid
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  shifts WorkShift[]
+
+  @@index([employeeId, validFrom])
+  @@index([schoolId])
+  @@map("work_schedule")
+}
+
+enum StaffAttendanceEventKind {
+  CHECK_IN
+  CHECK_OUT
+}
+
+enum StaffAttendanceSource {
+  WEB
+  ADMIN
+}
+
+/// Kejadian mentah masuk/pulang. Tidak pernah diubah; koreksi hanya mengubah hasil harian.
+model StaffAttendanceEvent {
+  id             String                   @id @default(uuid()) @db.Uuid
+  schoolId       String                   @db.Uuid
+  employeeId     String                   @db.Uuid
+  employee       Employee                 @relation(fields: [employeeId], references: [id])
+  kind           StaffAttendanceEventKind
+  eventAt        DateTime
+  source         StaffAttendanceSource    @default(WEB)
+  /// Kunci kiriman dari klien; kiriman ulang dengan kunci yang sama tidak menggandakan kejadian.
+  idempotencyKey String?
+  createdById    String                   @db.Uuid
+  createdAt      DateTime                 @default(now())
+
+  @@unique([employeeId, idempotencyKey])
+  @@index([employeeId, eventAt])
+  @@map("staff_attendance_event")
+}
+
+enum StaffAttendanceStatus {
+  /// Belum ada catatan masuk dan hari belum difinalisasi.
+  PENDING
+  PRESENT
+  LATE
+  /// Cuti/izin disetujui.
+  LEAVE
+  ABSENT
+}
+
+/// Satu hasil harian per pegawai, dihitung dari kejadian, tugas, cuti, dan koreksi.
+model StaffAttendanceRecord {
+  id              String                @id @default(uuid()) @db.Uuid
+  schoolId        String                @db.Uuid
+  employeeId      String                @db.Uuid
+  employee        Employee              @relation(fields: [employeeId], references: [id])
+  workDate        DateTime              @db.Date
+  status          StaffAttendanceStatus @default(PENDING)
+  checkInAt       DateTime?
+  checkOutAt      DateTime?
+  /// Jam mulai tugas pertama hari itu (acuan terlambat); null bila tidak ada tugas.
+  expectedStartAt DateTime?
+  lateMinutes     Int                   @default(0)
+  leaveRequestId  String?               @db.Uuid
+  /// true bila jam masuk/pulang berasal dari koreksi yang disetujui.
+  corrected       Boolean               @default(false)
+  finalizedAt     DateTime?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  @@unique([employeeId, workDate])
+  @@index([schoolId, workDate])
+  @@map("staff_attendance_record")
+}
+
+/// Pengajuan koreksi kehadiran satu tanggal. Nilai lama dan baru disimpan.
+model StaffAttendanceCorrection {
+  id               String                 @id @default(uuid()) @db.Uuid
+  schoolId         String                 @db.Uuid
+  employeeId       String                 @db.Uuid
+  employee         Employee               @relation(fields: [employeeId], references: [id])
+  workDate         DateTime               @db.Date
+  proposedCheckIn  DateTime?
+  proposedCheckOut DateTime?
+  reason           String
+  oldStatus        StaffAttendanceStatus?
+  oldCheckIn       DateTime?
+  oldCheckOut      DateTime?
+  newStatus        StaffAttendanceStatus?
+  requestedById    String                 @db.Uuid
+  decision         CorrectionDecision     @default(PENDING)
+  decidedById      String?                @db.Uuid
+  decidedAt        DateTime?
+  decisionNote     String?
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
+
+  @@index([schoolId, decision])
+  @@index([employeeId, workDate])
+  @@map("staff_attendance_correction")
+}
+
+/// Jenis cuti/izin dan kuota hari per tahun ajaran (kosong = tanpa kuota).
+model LeaveType {
+  id              String   @id @default(uuid()) @db.Uuid
+  schoolId        String   @db.Uuid
+  code            String
+  name            String
+  annualQuotaDays Int?
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  requests LeaveRequest[]
+
+  @@unique([schoolId, code])
+  @@map("leave_type")
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+/// Pengajuan cuti/izin. Saldo dihitung dari pengajuan disetujui dalam tahun ajaran yang sama.
+model LeaveRequest {
+  id             String       @id @default(uuid()) @db.Uuid
+  schoolId       String       @db.Uuid
+  employeeId     String       @db.Uuid
+  employee       Employee     @relation(fields: [employeeId], references: [id])
+  leaveTypeId    String       @db.Uuid
+  leaveType      LeaveType    @relation(fields: [leaveTypeId], references: [id])
+  academicYearId String       @db.Uuid
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id])
+  startDate      DateTime     @db.Date
+  endDate        DateTime     @db.Date
+  /// Jumlah hari kerja dalam rentang (dihitung saat diajukan).
+  days           Int
+  reason         String
+  status         LeaveStatus  @default(PENDING)
+  requestedById  String       @db.Uuid
+  decidedById    String?      @db.Uuid
+  decidedAt      DateTime?
+  decisionNote   String?
+  cancelledById  String?      @db.Uuid
+  cancelledAt    DateTime?
+  cancelReason   String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([employeeId, startDate])
+  @@index([schoolId, status])
+  @@map("leave_request")
 }
