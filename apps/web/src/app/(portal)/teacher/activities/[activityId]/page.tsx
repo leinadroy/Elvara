@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import type { AssessmentGradeSheet } from "@smart-school/contracts";
@@ -5,6 +6,8 @@ import { ApiErrorState, EmptyState, LoadingBlock, PageHeader } from "@/component
 import { apiGet } from "@/lib/api-server";
 import { formatDateTime } from "@/lib/format";
 import { GradeRowEditor } from "../../assessments/[assessmentId]/grade-row-editor";
+
+export const metadata: Metadata = { title: "Kiriman siswa" };
 
 type Submissions = {
   assessment: { id: string } | null;

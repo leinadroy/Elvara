@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ApiErrorState, EmptyState, LoadingBlock, PageHeader } from "@/components/page-states";
 import { apiGet } from "@/lib/api-server";
 import { ReviewActions } from "./review-actions";
+
+export const metadata: Metadata = { title: "Tinjau rapor" };
 
 type Review = {
   classGroup: { code: string };

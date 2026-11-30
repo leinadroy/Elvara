@@ -1,9 +1,12 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { ApiErrorState, EmptyState, LoadingBlock, PageHeader } from "@/components/page-states";
 import { apiGet, flatParams } from "@/lib/api-server";
 import { formatDateTime } from "@/lib/format";
 import { ReopenReport } from "./[reportId]/review-actions";
+
+export const metadata: Metadata = { title: "Peninjauan rapor" };
 
 type QueueItem = {
   id: string;

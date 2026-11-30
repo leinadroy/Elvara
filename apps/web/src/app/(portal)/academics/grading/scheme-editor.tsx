@@ -8,6 +8,7 @@ import { SelectField, TextAreaField, TextField } from "@/components/form";
 import { InlineForm } from "@/components/inline-form";
 import { Button } from "@/components/ui/button";
 import { apiSend } from "@/lib/api-client";
+import { ConfirmButton } from "@/components/actions";
 
 type Row = { code: string; name: string; weight: string };
 /** Templat awal Kurikulum Merdeka: formatif, sumatif tengah semester, sumatif akhir semester. */
@@ -130,23 +131,20 @@ export function SchemeEditor({ scheme, create }: { scheme: GradeSchemeView | nul
         </Button>
         {scheme && (
           <>
-            <Button
-              type="button"
-              size="sm"
+            <ConfirmButton
+              label="Simpan & terbitkan"
+              variant="default"
               disabled={pending || total !== WEIGHT_TOTAL}
-              onClick={() =>
-                window.confirm("Terbitkan skema ini? Skema terbit tidak bisa diubah; perubahan berikutnya lewat versi baru.") &&
+              confirm="Terbitkan skema ini? Skema terbit tidak bisa diubah; perubahan berikutnya lewat versi baru."
+              confirmLabel="Ya, terbitkan"
+              onConfirm={() =>
                 run(async () => {
                   const save = await apiSend("PUT", `/grade-schemes/${scheme.id}`, payload());
                   return save.ok ? apiSend("POST", `/grade-schemes/${scheme.id}/publish`) : save;
                 })
               }
-            >
-              Simpan & terbitkan
-            </Button>
-            <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={() => window.confirm("Buang draf ini?") && run(() => apiSend("DELETE", `/grade-schemes/${scheme.id}`))}>
-              Buang draf
-            </Button>
+            />
+            <ConfirmButton label="Buang draf" variant="ghost" disabled={pending} confirm="Buang draf ini?" confirmLabel="Ya, buang" onConfirm={() => run(() => apiSend("DELETE", `/grade-schemes/${scheme.id}`))} />
           </>
         )}
         {saved && !error && <span className="text-xs text-muted-foreground">Tersimpan.</span>}

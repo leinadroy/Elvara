@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Picker } from "@/components/academics/picker";
 import { ApiErrorState, EmptyState, LoadingBlock, PageHeader } from "@/components/page-states";
 import { apiGet, flatParams } from "@/lib/api-server";
 import { SubmitReport } from "./submit-report";
+
+export const metadata: Metadata = { title: "Rapor rombel" };
 
 type Option = { classGroupId: string; termId: string; label: string };
 type Preview = { students: {

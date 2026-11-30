@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ChildTabs, resolveChild } from "@/components/attendance/child-picker";
 import { PortalActivities } from "@/components/grading/portal-activities";
 import { LoadingBlock, PageHeader } from "@/components/page-states";
 import { flatParams } from "@/lib/api-server";
+
+export const metadata: Metadata = { title: "Tugas anak" };
 
 async function Activities({ searchParams }: PageProps<"/guardian/activities">) {
   const requested = flatParams(await searchParams).studentId;

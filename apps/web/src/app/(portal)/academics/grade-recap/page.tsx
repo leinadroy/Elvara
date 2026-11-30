@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Picker } from "@/components/academics/picker";
 import { ApiErrorState, EmptyState, LoadingBlock, PageHeader } from "@/components/page-states";
 import { apiGet, flatParams } from "@/lib/api-server";
 import { GradeRecap } from "../../teacher/assessments/grade-recap";
+
+export const metadata: Metadata = { title: "Rekap nilai sekolah" };
 
 const path = "/academics/grade-recap";
 

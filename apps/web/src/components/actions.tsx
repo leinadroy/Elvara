@@ -1,13 +1,80 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import type { InvitationCreated } from "@smart-school/contracts";
 import { Button } from "@/components/ui/button";
 import { apiSend } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
 
-/** Tombol satu aksi API, dengan konfirmasi opsional untuk aksi berisiko dan pesan kesalahan di tempat. */
+type Variant = "default" | "outline" | "secondary" | "ghost" | "destructive";
+type Size = "sm" | "default" | "xs";
+
+/**
+ * Tombol dengan konfirmasi di dalam halaman (bukan dialog bawaan browser): klik pertama menampilkan pertanyaan
+ * beserta tombol "Ya" dan "Batal" tepat di bawahnya. Fokus pindah ke "Ya"; Esc atau "Batal" menutup.
+ */
+export function ConfirmButton({
+  label,
+  confirm,
+  confirmLabel = "Ya, lanjutkan",
+  onConfirm,
+  variant = "outline",
+  size = "sm",
+  disabled,
+}: {
+  label: string;
+  confirm: string;
+  confirmLabel?: string;
+  onConfirm: () => void;
+  variant?: Variant;
+  size?: Size;
+  disabled?: boolean;
+}) {
+  const [asking, setAsking] = useState(false);
+  const yes = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (asking) yes.current?.focus();
+  }, [asking]);
+  if (!asking)
+    return (
+      <Button type="button" variant={variant} size={size} disabled={disabled} onClick={() => setAsking(true)}>
+        {label}
+      </Button>
+    );
+  return (
+    <span
+      role="alertdialog"
+      aria-label={label}
+      className="inline-flex max-w-md flex-col gap-2 rounded-lg border border-primary/40 bg-primary/5 p-3 text-sm"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") setAsking(false);
+      }}
+    >
+      <span>{confirm}</span>
+      <span className="flex flex-wrap gap-2">
+        <Button
+          ref={yes}
+          type="button"
+          variant={variant === "outline" || variant === "ghost" ? "default" : variant}
+          size={size}
+          disabled={disabled}
+          onClick={() => {
+            setAsking(false);
+            onConfirm();
+          }}
+        >
+          {confirmLabel}
+        </Button>
+        <Button type="button" variant="ghost" size={size} onClick={() => setAsking(false)}>
+          Batal
+        </Button>
+      </span>
+    </span>
+  );
+}
+
+/** Tombol satu aksi API, dengan konfirmasi di dalam halaman untuk aksi berisiko dan pesan kesalahan di tempat. */
 export function ActionButton({
   method = "POST",
   path,
@@ -25,33 +92,31 @@ export function ActionButton({
   label: string;
   pendingLabel?: string;
   confirm?: string;
-  variant?: "default" | "outline" | "secondary" | "ghost" | "destructive";
-  size?: "sm" | "default" | "xs";
+  variant?: Variant;
+  size?: Size;
   onSuccess?: (data: unknown) => void;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const run = () => {
+    setError(null);
+    start(async () => {
+      const res = await apiSend(method, path, body);
+      if (!res.ok) return setError(res.error.message);
+      onSuccess?.(res.data);
+      router.refresh();
+    });
+  };
   return (
     <span className="inline-flex flex-col gap-1">
-      <Button
-        type="button"
-        variant={variant}
-        size={size}
-        disabled={pending}
-        onClick={() => {
-          if (confirm && !window.confirm(confirm)) return;
-          setError(null);
-          start(async () => {
-            const res = await apiSend(method, path, body);
-            if (!res.ok) return setError(res.error.message);
-            onSuccess?.(res.data);
-            router.refresh();
-          });
-        }}
-      >
-        {pending ? (pendingLabel ?? "Memproses…") : label}
-      </Button>
+      {confirm && !pending ? (
+        <ConfirmButton label={label} confirm={confirm} onConfirm={run} variant={variant} size={size} />
+      ) : (
+        <Button type="button" variant={variant} size={size} disabled={pending} onClick={run}>
+          {pending ? (pendingLabel ?? "Memproses…") : label}
+        </Button>
+      )}
       {error && (
         <span role="alert" className="text-xs text-destructive">
           {error}

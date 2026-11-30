@@ -30,9 +30,9 @@ export async function PortalGrades({ studentId }: { studentId?: string }) {
       )}
       {result.data.items.map((item) => (
         <article key={item.assessmentId} className="rounded-lg border bg-card p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div><p className="text-xs text-muted-foreground">{item.subject} · {item.classCode} · {item.component}</p><h2 className="mt-1 font-semibold">{item.title}</h2><p className="mt-1 text-xs text-muted-foreground">Dinilai {formatDate(item.assessedOn)}</p></div>
-            <div className="text-right"><p className="text-xl font-semibold tabular-nums">{item.state === "SCORED" ? item.score : item.state === "MISSING" ? "0" : "—"}</p><p className="text-xs text-muted-foreground">{GRADE_STATE_LABELS[item.state]}</p></div>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0"><p className="text-xs text-muted-foreground">{item.subject} · {item.classCode} · {item.component}</p><h2 className="mt-1 font-semibold">{item.title}</h2><p className="mt-1 text-xs text-muted-foreground">Dinilai {formatDate(item.assessedOn)}</p></div>
+            <div className="shrink-0 text-right"><p className="text-xl font-semibold tabular-nums">{item.state === "SCORED" ? item.score : item.state === "MISSING" ? "0" : "—"}</p><p className="text-xs text-muted-foreground">{GRADE_STATE_LABELS[item.state]}</p></div>
           </div>
           {item.feedback && <p className="mt-3 border-t pt-3 text-sm">{item.feedback}</p>}
         </article>
