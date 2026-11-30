@@ -10,6 +10,7 @@ import { addDays, atTimeIn, isoDayOfWeek, todayIn } from '../common/school-time.
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { datesBetween, holidayDates } from './staff-calendar.js';
+import { StaffAttendanceService } from './staff-attendance.service.js';
 
 const INCLUDE = {
   employee: { select: { id: true, position: true, person: { select: { fullName: true } } } },
@@ -26,6 +27,7 @@ export class WorkSchedulesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly attendance: StaffAttendanceService,
   ) {}
 
   private async tz(schoolId: string) {
@@ -38,7 +40,7 @@ export class WorkSchedulesService {
       id: r.id,
       employee: { id: r.employee.id, fullName: r.employee.person.fullName, position: r.employee.position },
       title: r.title,
-      weekdays: [...r.weekdays].sort(),
+      weekdays: [...r.weekdays].sort((a, b) => a - b),
       startTime: r.startTime,
       endTime: r.endTime,
       room: r.room,
@@ -63,7 +65,7 @@ export class WorkSchedulesService {
     const row = await this.prisma.$transaction(async (tx) => {
       const created = await tx.workSchedule.create({
         data: {
-          schoolId: auth.schoolId, employeeId: input.employeeId, title: input.title, weekdays: [...new Set(input.weekdays)].sort(),
+          schoolId: auth.schoolId, employeeId: input.employeeId, title: input.title, weekdays: [...new Set(input.weekdays)].sort((a, b) => a - b),
           startTime: input.startTime, endTime: input.endTime, roomId: input.roomId ?? null, validFrom: toDbDate(input.validFrom), createdById: auth.userId,
         },
       });
@@ -103,6 +105,8 @@ export class WorkSchedulesService {
     });
     const onLeave = (employeeId: string, date: string) => leaves.some((l) => l.employeeId === employeeId && fromDbDate(l.startDate) <= date && fromDbDate(l.endDate) >= date);
     const result: GenerateShiftsResult = { created: 0, skipped: [] };
+    const today = todayIn(tz);
+    const pastDays: [string, string][] = [];
     await this.prisma.$transaction(async (tx) => {
       for (const s of schedules) {
         const name = s.employee.person.fullName;
@@ -117,10 +121,13 @@ export class WorkSchedulesService {
           if (clash) { result.skipped.push({ date, employee: name, reason: `Bentrok dengan tugas "${clash.title}".` }); continue; }
           await tx.workShift.create({ data: { schoolId: auth.schoolId, employeeId: s.employeeId, scheduleId: s.id, title: s.title, startsAt, endsAt, roomId: s.roomId, createdById: auth.userId } });
           result.created++;
+          if (date <= today) pastDays.push([s.employeeId, date]);
         }
       }
       await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'work_schedule.generate', entityType: 'work_schedule', requestId: meta.requestId, metadata: { ...input, created: result.created, skipped: result.skipped.length } }, tx);
     }, { timeout: 60000 });
+    // Tugas untuk hari yang sudah lewat/hari ini langsung memengaruhi hasil kehadiran.
+    for (const [employeeId, date] of pastDays) await this.attendance.refreshDay(auth.schoolId, employeeId, date);
     return result;
   }
 }

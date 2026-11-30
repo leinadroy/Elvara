@@ -4,7 +4,7 @@ import { addDays, isoDayOfWeek } from '../src/common/school-time.js';
 import type { PrismaClient } from '../src/generated/prisma/client.js';
 import { StaffAttendanceService } from '../src/staff/staff-attendance.service.js';
 import { createApp, createPrisma, loginAs, resetDb, seedFixture, type Fixture } from './helpers.js';
-import { api, createUser, seedSchool, today, type School } from './school-fixture.js';
+import { api, createUser, seedSchool, setupClass, today, type School } from './school-fixture.js';
 
 vi.setConfig({ testTimeout: 120_000 });
 
@@ -100,6 +100,15 @@ describe('R3a kehadiran pegawai (E18)', () => {
     expect(absent).toMatchObject({ status: 'ABSENT' });
     expect(absent.finalizedAt).not.toBeNull();
 
+    // Tugas hari lalu yang ditambahkan admin langsung dihitung; dibatalkan → hari itu tidak lagi alpa.
+    let past2 = addDays(past, -1);
+    while (isoDayOfWeek(past2) > 5) past2 = addDays(past2, -1);
+    const adminEarly = await loginAs(app, fx.emails.admin);
+    const extra = await adminEarly.post(api('/work-shifts')).send({ employeeId: staffId, title: 'Rapat', date: past2, startTime: '08:00', endTime: '10:00' }).expect(201);
+    expect(await prisma.staffAttendanceRecord.findUniqueOrThrow({ where: { employeeId_workDate: { employeeId: staffId, workDate: d(past2) } } })).toMatchObject({ status: 'ABSENT' });
+    await adminEarly.post(api(`/work-shifts/${extra.body.id}/cancel`)).send({ reason: 'Rapat dibatalkan.' }).expect(204);
+    expect(await prisma.staffAttendanceRecord.findUnique({ where: { employeeId_workDate: { employeeId: staffId, workDate: d(past2) } } })).toBeNull();
+
     // Koreksi: pegawai mengajukan, admin memutuskan; kejadian mentah tidak berubah.
     await staff.post(api('/me/staff-attendance/corrections')).send({ date: past, reason: 'Lupa catat' }).expect(422);
     const corr = await staff.post(api('/me/staff-attendance/corrections')).send({ date: past, checkIn: '07:05', checkOut: '15:00', reason: 'Lupa mencatat masuk karena rapat pagi.' }).expect(201);
@@ -171,5 +180,36 @@ describe('R3a cuti dan izin (E19)', () => {
     const summary = (await head.get(api('/dashboard/summary')).expect(200)).body;
     expect(summary.metrics).toContainEqual(expect.objectContaining({ key: 'leave_pending', value: 1 }));
     expect(await prisma.auditEvent.count({ where: { action: { startsWith: 'leave.' } } })).toBeGreaterThanOrEqual(7);
+  });
+});
+
+describe('R3a guru pengganti (FR-19.6)', () => {
+  it('cuti guru memperlihatkan pertemuan terdampak, kurikulum diberi tahu dan menetapkan pengganti', async () => {
+    const a = await setupClass(app, fx, s);
+    await a.cur.post(api(`/timetable/versions/${a.draft}/publish`)).send({ effectiveFrom: addDays(today(), -100) }).expect(204);
+    const annual = await prisma.leaveType.create({ data: { schoolId: fx.schoolId, code: 'CUTI_TAHUNAN', name: 'Cuti tahunan', annualQuotaDays: 12 } });
+    const teacher = await loginAs(app, fx.emails.teacher);
+    const [x, y] = nextWeekdays(2) as [string, string];
+    const req = await teacher.post(api('/me/leave-requests')).send({ leaveTypeId: annual.id, startDate: x, endDate: y, reason: 'Pelatihan kurikulum di dinas.' }).expect(201);
+    const head = await loginAs(app, 'kepsek@tes.test');
+    // Slot 07:00 setiap hari; hari x..y mencakup akhir pekan bila melompati Sabtu–Minggu.
+    const expected = (await head.get(api('/leave-requests?status=PENDING')).expect(200)).body[0].affectedLessons as number;
+    expect(expected).toBeGreaterThanOrEqual(2);
+    await teacher.get(api('/leave-requests/coverage')).expect(403);
+    const before = (await a.cur.get(api('/leave-requests/coverage')).expect(200)).body;
+    expect(before).toEqual([expect.objectContaining({ leave: expect.objectContaining({ id: req.body.id, status: 'PENDING' }), open: expected })]);
+    await head.post(api(`/leave-requests/${req.body.id}/decision`)).send({ approve: true }).expect(204);
+    expect((await a.cur.get(api('/notifications')).expect(200)).body.items).toContainEqual(expect.objectContaining({ eventType: 'leave.coverage_needed', link: '/academics/substitutes' }));
+    expect((await a.cur.get(api('/dashboard/summary')).expect(200)).body.metrics).toContainEqual(expect.objectContaining({ key: 'substitutes_needed', value: expected }));
+
+    // Pengganti untuk pertemuan pertama, sisanya ditiadakan; guru yang cuti tidak boleh jadi pengganti dirinya.
+    const lessons = before[0].lessons as { slotId: string; date: string }[];
+    const [first, ...rest] = lessons as [{ slotId: string; date: string }, ...{ slotId: string; date: string }[]];
+    await a.cur.post(api(`/timetable/slots/${first.slotId}/exceptions`)).send({ date: first.date, kind: 'SUBSTITUTED', substituteEmployeeId: s.homeroomEmployeeId, reason: 'Guru cuti (Cuti tahunan).' }).expect(201);
+    for (const l of rest) await a.cur.post(api(`/timetable/slots/${l.slotId}/exceptions`)).send({ date: l.date, kind: 'CANCELLED', reason: 'Guru cuti (Cuti tahunan).' }).expect(201);
+    const after = (await a.cur.get(api('/leave-requests/coverage')).expect(200)).body;
+    expect(after[0].open).toBe(0);
+    expect(after[0].lessons[0].change).toMatchObject({ kind: 'SUBSTITUTED', substitute: { id: s.homeroomEmployeeId } });
+    expect((await a.cur.get(api('/dashboard/summary')).expect(200)).body.metrics).toContainEqual(expect.objectContaining({ key: 'substitutes_needed', value: 0 }));
   });
 });

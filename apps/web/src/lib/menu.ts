@@ -47,6 +47,7 @@ const MENU: MenuDef[] = [
   { href: "/academics/calendar", label: "Kalender akademik", group: "Utama", icon: "calendar", roles: ["TEACHER", "STAFF", "STUDENT", "GUARDIAN"], keywords: "agenda ujian libur rapor semester" },
   { href: "/academics/classes", label: "Rombel", group: "Akademik", icon: "classes", permission: "classes:read", keywords: "kelas rombongan belajar wali kelas penempatan" },
   { href: "/academics/timetable", label: "Jadwal pelajaran", group: "Akademik", icon: "timetable", permission: "classes:read", keywords: "jadwal benturan terbit" },
+  { href: "/academics/substitutes", label: "Guru pengganti", group: "Akademik", icon: "timetable", permission: "curriculum:manage", keywords: "cuti guru pengganti perubahan jadwal tiadakan" },
   { href: "/academics/grading", label: "Skema nilai", group: "Akademik", icon: "chart", permission: "grading:read", keywords: "bobot komponen nilai kktp capaian pembelajaran rapor" },
   { href: "/academics/grade-recap", label: "Rekap nilai sekolah", group: "Akademik", icon: "chart", permission: "grading:read" },
   { href: "/academics/report-progress", label: "Progres rapor", group: "Akademik", icon: "chart", permission: "grading:read", keywords: "rapor rombel kelengkapan baca" },

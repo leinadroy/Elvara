@@ -41,7 +41,7 @@ R3 terlalu besar untuk satu rilis. Dibagi empat tahap yang bisa dirilis sendiri-
 | --- | --- | --- |
 | FR-18.1 | Pegawai mencatat masuk dan pulang lewat web. Setiap catatan disimpan sebagai kejadian mentah yang tidak diubah (waktu, sumber, pencatat); kiriman ulang tidak menggandakan kejadian. | Must |
 | FR-18.2 | Sistem menghitung satu hasil harian per pegawai: jam masuk pertama, jam pulang terakhir, status (hadir, terlambat, cuti/izin, alpa, belum ada catatan). Terlambat bila masuk melewati jam mulai tugas pertama hari itu ditambah toleransi. | Must |
-| FR-18.3 | Hari yang sudah lewat, ada tugas terjadwal, tanpa catatan masuk dan tanpa cuti disetujui, menjadi **alpa** saat difinalisasi. Hari tanpa tugas tidak dihitung alpa. | Must |
+| FR-18.3 | Hari yang sudah lewat, ada tugas terjadwal, tanpa catatan masuk dan tanpa cuti disetujui, menjadi **alpa** saat difinalisasi. Hari tanpa tugas tidak dihitung alpa. Menambah atau membatalkan tugas untuk hari ini atau hari lalu langsung menghitung ulang hasil hari itu. | Must |
 | FR-18.4 | Pegawai mengajukan koreksi untuk satu tanggal (jam masuk/pulang usulan dan alasan). Admin kepegawaian menyetujui atau menolak; pengaju tidak dapat memutuskan koreksinya sendiri. Persetujuan memperbarui hasil harian; kejadian mentah tetap ada, nilai lama dan baru tersimpan. | Must |
 | FR-18.5 | Admin dan pimpinan melihat rekap harian semua pegawai dan rekap bulanan per pegawai. | Must |
 
@@ -54,7 +54,7 @@ R3 terlalu besar untuk satu rilis. Dibagi empat tahap yang bisa dirilis sendiri-
 | FR-19.3 | Pimpinan/admin menyetujui atau menolak dengan catatan; tidak dapat memutuskan pengajuannya sendiri. Persetujuan yang melebihi kuota ditolak. | Must |
 | FR-19.4 | Cuti yang disetujui mengubah hasil kehadiran hari-hari itu menjadi cuti/izin (tidak dihitung alpa) dan tidak dihitung dua kali pada saldo. | Must |
 | FR-19.5 | Pegawai dapat membatalkan pengajuan yang masih menunggu. Cuti yang sudah disetujui dibatalkan oleh pemberi persetujuan dengan alasan; saldo dan kehadiran dihitung ulang. | Must |
-| FR-19.6 | Untuk guru, pengajuan memperlihatkan jumlah pertemuan mengajar yang terdampak agar kurikulum dapat menetapkan guru pengganti (perubahan jadwal R1). | Should |
+| FR-19.6 | Untuk guru, pengajuan memperlihatkan jumlah pertemuan mengajar yang terdampak (di luar hari libur). Halaman **Guru pengganti** untuk kurikulum menampilkan setiap pertemuan pada cuti guru yang menunggu/disetujui mulai hari ini, dan kurikulum menetapkan guru pengganti atau meniadakan pertemuan per tanggal (perubahan jadwal R1; pengganti yang sedang mengajar ditolak). Kurikulum diberi tahu saat cuti guru disetujui. | Should |
 | FR-19.7 | Notifikasi dalam aplikasi ke pemberi persetujuan saat ada pengajuan baru, dan ke pegawai saat diputuskan. | Should |
 
 ### E20. Beranda R3a
@@ -64,6 +64,7 @@ R3 terlalu besar untuk satu rilis. Dibagi empat tahap yang bisa dirilis sendiri-
 | FR-20.1 | **Pegawai:** status kehadiran hari ini (sudah masuk/pulang), sisa kuota cuti, pengajuan menunggu. | Must |
 | FR-20.2 | **Pimpinan:** cuti menunggu persetujuan, pegawai belum masuk/terlambat hari ini. | Must |
 | FR-20.3 | **Admin:** koreksi kehadiran menunggu. | Must |
+| FR-20.4 | **Kurikulum:** pertemuan 14 hari ke depan pada cuti guru disetujui yang belum punya pengganti. | Should |
 
 Semua angka mengikuti aturan FR-8.8 (definisi, sumber, waktu pembaruan).
 

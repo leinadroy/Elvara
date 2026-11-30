@@ -14,9 +14,9 @@ export function datesBetween(from: string, to: string): string[] {
 }
 
 /** Hari libur sekolah (agenda kalender terbit kategori libur, audiens semua atau guru & staf) dalam rentang. */
-export async function holidayDates(db: Db, schoolId: string, from: string, to: string): Promise<Set<string>> {
+export async function holidayDates(db: Db, schoolId: string, from: string, to: string, audiences: ('ALL' | 'STAFF' | 'STUDENTS_GUARDIANS')[] = ['ALL', 'STAFF']): Promise<Set<string>> {
   const events = await db.academicCalendarEvent.findMany({
-    where: { schoolId, status: 'PUBLISHED', category: 'HOLIDAY', audience: { in: ['ALL', 'STAFF'] }, startsOn: { lte: toDbDate(to) }, endsOn: { gte: toDbDate(from) } },
+    where: { schoolId, status: 'PUBLISHED', category: 'HOLIDAY', audience: { in: audiences }, startsOn: { lte: toDbDate(to) }, endsOn: { gte: toDbDate(from) } },
     select: { startsOn: true, endsOn: true },
   });
   const out = new Set<string>();

@@ -372,7 +372,7 @@ async function main() {
     }
   }
 
-  // Staf non-guru dengan jadwal tugas 7 hari mulai hari ini (ADR 0004).
+  // Staf non-guru dengan jadwal tugas hari kerja (Senin–Jumat) selama 7 hari mulai hari ini (ADR 0004).
   await employee('P-005', 'Staf Tata Usaha', 'Staf Tata Usaha', false, 'staf@smartschool.test', ['STAFF']);
   const stafId = await emp('P-005');
   if (!(await prisma.workShift.findFirst({ where: { employeeId: stafId } }))) {
@@ -382,6 +382,7 @@ async function main() {
     const lib = await prisma.room.findFirst({ where: { code: 'B-PUS', floor: { building: { schoolId: school.id } } } });
     for (let i = 0; i < 7; i++) {
       const day = addDays(start, i);
+      if (new Date(`${day}T12:00:00Z`).getUTCDay() % 6 === 0) continue; // Sabtu/Minggu libur
       const shifts: [string, string, string, string | null][] = [
         ['Layanan tata usaha', '07:00', '12:00', gate?.id ?? null],
         ['Jaga perpustakaan', '12:30', '15:00', lib?.id ?? null],
@@ -390,8 +391,10 @@ async function main() {
         await prisma.workShift.create({ data: { schoolId: school.id, employeeId: stafId, title, startsAt: atTimeIn(day, from, tz), endsAt: atTimeIn(day, to, tz), roomId, createdById: admin.id } });
       }
     }
-    // Guru piket gerbang hari ini.
-    await prisma.workShift.create({ data: { schoolId: school.id, employeeId: guruId, title: 'Piket gerbang pagi', startsAt: atTimeIn(start, '06:30', tz), endsAt: atTimeIn(start, '07:00', tz), roomId: null, createdById: admin.id } });
+    // Guru piket gerbang pada hari kerja terdekat.
+    let piket = start;
+    while (new Date(`${piket}T12:00:00Z`).getUTCDay() % 6 === 0) piket = addDays(piket, 1);
+    await prisma.workShift.create({ data: { schoolId: school.id, employeeId: guruId, title: 'Piket gerbang pagi', startsAt: atTimeIn(piket, '06:30', tz), endsAt: atTimeIn(piket, '07:00', tz), roomId: null, createdById: admin.id } });
   }
   if (!(await prisma.announcement.findFirst({ where: { schoolId: school.id } }))) {
     await prisma.announcement.create({

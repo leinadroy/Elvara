@@ -1,5 +1,5 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import type { LeaveBalance, LeaveDecisionSchema, LeaveRequestSchema, LeaveRequestView, LeaveTypeSchema, LeaveTypeView, MyLeave } from '@smart-school/contracts';
+import type { LeaveBalance, LeaveCoverage, LeaveCoverageLesson, LeaveDecisionSchema, LeaveRequestSchema, LeaveRequestView, LeaveTypeSchema, LeaveTypeView, MyLeave } from '@smart-school/contracts';
 import type { z } from 'zod';
 import { ScopeService } from '../academics/scope.service.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -7,12 +7,12 @@ import type { AuthContext } from '../auth/auth.types.js';
 import { conflict, validationFailed } from '../common/api-exception.filter.js';
 import { fromDbDate, toDbDate } from '../common/dates.js';
 import type { RequestMeta } from '../common/request-meta.js';
-import { isoDayOfWeek, todayIn } from '../common/school-time.js';
+import { addDays, isoDayOfWeek, todayIn } from '../common/school-time.js';
 import { NotificationsService } from '../communications/notifications.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StaffAttendanceService } from './staff-attendance.service.js';
-import { countWorkingDays, datesBetween } from './staff-calendar.js';
+import { countWorkingDays, datesBetween, holidayDates } from './staff-calendar.js';
 
 const INCLUDE = {
   employee: { select: { id: true, position: true, isTeacher: true, personId: true, person: { select: { fullName: true, user: { select: { id: true } } } } } },
@@ -84,18 +84,86 @@ export class LeaveService {
   }
 
   /** Jumlah pertemuan mengajar terjadwal guru dalam rentang cuti (FR-19.6). */
-  private async affectedLessons(employeeId: string, isTeacher: boolean, from: string, to: string): Promise<number> {
-    if (!isTeacher) return 0;
-    const slots = await this.prisma.timetableSlot.findMany({
-      where: { teachingAssignment: { employeeId }, version: { status: 'PUBLISHED', term: { startDate: { lte: toDbDate(to) }, endDate: { gte: toDbDate(from) } } } },
-      select: { weekday: true, version: { select: { term: { select: { startDate: true, endDate: true } } } } },
-    });
-    let n = 0;
+  /**
+   * Pertemuan mengajar guru pada rentang tanggal: slot jadwal terbit yang harinya cocok dan sudah berlaku,
+   * di luar hari libur sekolah (untuk siswa maupun pegawai, karena pada hari itu tidak ada pelajaran).
+   */
+  private async lessonsFor(schoolId: string, employeeId: string, from: string, to: string) {
+    const [slots, holidays] = await Promise.all([
+      this.prisma.timetableSlot.findMany({
+        where: { teachingAssignment: { employeeId }, version: { status: 'PUBLISHED', term: { startDate: { lte: toDbDate(to) }, endDate: { gte: toDbDate(from) } } } },
+        select: {
+          id: true, weekday: true, startTime: true, endTime: true,
+          version: { select: { effectiveFrom: true, term: { select: { startDate: true, endDate: true } }, classGroup: { select: { id: true, code: true } } } },
+          teachingAssignment: { select: { subject: { select: { code: true, name: true } } } },
+        },
+        orderBy: { startTime: 'asc' },
+      }),
+      holidayDates(this.prisma, schoolId, from, to, ['ALL', 'STAFF', 'STUDENTS_GUARDIANS']),
+    ]);
+    const out: { date: string; slot: (typeof slots)[number] }[] = [];
     for (const date of datesBetween(from, to)) {
+      if (holidays.has(date)) continue;
       const wd = isoDayOfWeek(date);
-      n += slots.filter((s) => s.weekday === wd && fromDbDate(s.version.term.startDate) <= date && fromDbDate(s.version.term.endDate) >= date).length;
+      for (const s of slots) {
+        const v = s.version;
+        if (s.weekday !== wd || fromDbDate(v.term.startDate) > date || fromDbDate(v.term.endDate) < date) continue;
+        if (v.effectiveFrom && fromDbDate(v.effectiveFrom) > date) continue;
+        out.push({ date, slot: s });
+      }
     }
-    return n;
+    return out;
+  }
+
+  private async affectedLessons(schoolId: string, employeeId: string, isTeacher: boolean, from: string, to: string): Promise<number> {
+    if (!isTeacher) return 0;
+    return (await this.lessonsFor(schoolId, employeeId, from, to)).length;
+  }
+
+  /**
+   * FR-19.6: cuti guru yang menunggu/disetujui dan belum selesai, dengan setiap pertemuan yang terdampak mulai hari ini
+   * serta perubahan jadwal (guru pengganti / ditiadakan) yang sudah ditetapkan kurikulum.
+   */
+  async coverage(auth: AuthContext): Promise<LeaveCoverage[]> {
+    const today = todayIn(await this.tz(auth.schoolId));
+    const rows = await this.prisma.leaveRequest.findMany({
+      where: { schoolId: auth.schoolId, status: { in: ['PENDING', 'APPROVED'] }, endDate: { gte: toDbDate(today) }, employee: { isTeacher: true } },
+      include: INCLUDE,
+      orderBy: { startDate: 'asc' },
+      take: 50,
+    });
+    const out: LeaveCoverage[] = [];
+    for (const r of rows) {
+      const from = fromDbDate(r.startDate) < today ? today : fromDbDate(r.startDate);
+      const to = fromDbDate(r.endDate);
+      const found = await this.lessonsFor(auth.schoolId, r.employeeId, from, to);
+      const changes = found.length
+        ? await this.prisma.scheduleException.findMany({
+            where: { timetableSlotId: { in: [...new Set(found.map((f) => f.slot.id))] }, exceptionDate: { gte: toDbDate(from), lte: toDbDate(to) } },
+            select: { id: true, kind: true, timetableSlotId: true, exceptionDate: true, substituteEmployee: { select: { id: true, person: { select: { fullName: true } } } } },
+          })
+        : [];
+      const byKey = new Map(changes.map((c) => [`${c.timetableSlotId}|${fromDbDate(c.exceptionDate)}`, c]));
+      const lessons: LeaveCoverageLesson[] = found.map(({ date, slot }) => {
+        const c = byKey.get(`${slot.id}|${date}`);
+        return {
+          date, slotId: slot.id, startTime: slot.startTime, endTime: slot.endTime,
+          classGroup: slot.version.classGroup, subject: slot.teachingAssignment.subject,
+          change: c ? { id: c.id, kind: c.kind, substitute: c.substituteEmployee ? { id: c.substituteEmployee.id, fullName: c.substituteEmployee.person.fullName } : null } : null,
+        };
+      });
+      out.push({ leave: await this.view(r), lessons, open: lessons.filter((l) => !l.change).length });
+    }
+    return out;
+  }
+
+  /** Jumlah pertemuan 14 hari ke depan pada cuti guru yang disetujui tetapi belum punya perubahan jadwal (beranda kurikulum). */
+  async openCoverage(auth: AuthContext): Promise<number> {
+    const today = todayIn(await this.tz(auth.schoolId));
+    const limit = addDays(today, 14);
+    return (await this.coverage(auth))
+      .filter((c) => c.leave.status === 'APPROVED')
+      .reduce((n, c) => n + c.lessons.filter((l) => !l.change && l.date <= limit).length, 0);
   }
 
   private async view(r: Row): Promise<LeaveRequestView> {
@@ -107,7 +175,7 @@ export class LeaveService {
       type: { id: r.leaveType.id, code: r.leaveType.code, name: r.leaveType.name },
       startDate, endDate, days: r.days, reason: r.reason, status: r.status,
       decisionNote: r.decisionNote, decidedAt: r.decidedAt?.toISOString() ?? null, cancelReason: r.cancelReason, createdAt: r.createdAt.toISOString(),
-      affectedLessons: r.status === 'REJECTED' || r.status === 'CANCELLED' ? 0 : await this.affectedLessons(r.employee.id, r.employee.isTeacher, startDate, endDate),
+      affectedLessons: r.status === 'REJECTED' || r.status === 'CANCELLED' ? 0 : await this.affectedLessons(r.schoolId, r.employee.id, r.employee.isTeacher, startDate, endDate),
     };
   }
 
@@ -185,6 +253,11 @@ export class LeaveService {
     const row = await this.loadRow(auth, id);
     if (row.employee.personId === auth.personId) throw new ForbiddenException('Pengajuan milik sendiri diputuskan oleh pimpinan lain.');
     const tz = await this.tz(auth.schoolId);
+    // Dihitung sebelum transaksi (pool koneksi tunggal): pertemuan yang perlu guru pengganti.
+    const today = todayIn(tz);
+    const lessonCount = input.approve && row.employee.isTeacher && fromDbDate(row.endDate) >= today
+      ? await this.affectedLessons(auth.schoolId, row.employeeId, true, fromDbDate(row.startDate) < today ? today : fromDbDate(row.startDate), fromDbDate(row.endDate))
+      : 0;
     await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM employee WHERE id = ${row.employeeId}::uuid FOR UPDATE`;
       if (input.approve && row.leaveType.annualQuotaDays !== null) {
@@ -201,6 +274,12 @@ export class LeaveService {
         await this.notifications.emit(tx, { schoolId: auth.schoolId, sourceEventId: `leave.decided:${id}`, eventType: 'leave.decided' }, [
           { recipientId: userId, title: `${row.leaveType.name} ${input.approve ? 'disetujui' : 'ditolak'}`, body: `${fromDbDate(row.startDate)} s.d. ${fromDbDate(row.endDate)}.${input.note ? ` ${input.note}` : ''}`, link: '/staff/leave' },
         ]);
+      }
+      // FR-19.6: kurikulum menetapkan guru pengganti untuk pertemuan yang terdampak.
+      if (lessonCount > 0) {
+        const curriculum = await tx.user.findMany({ where: { status: 'ACTIVE', id: { not: userId ?? undefined }, roles: { some: { schoolId: auth.schoolId, role: 'CURRICULUM' } } }, select: { id: true } });
+        await this.notifications.emit(tx, { schoolId: auth.schoolId, sourceEventId: `leave.coverage:${id}`, eventType: 'leave.coverage_needed' },
+          curriculum.map((u) => ({ recipientId: u.id, title: 'Perlu guru pengganti', body: `${row.employee.person.fullName} cuti ${fromDbDate(row.startDate)} s.d. ${fromDbDate(row.endDate)}: ${lessonCount} pertemuan.`, link: '/academics/substitutes' })));
       }
     }, { timeout: 30000 });
   }

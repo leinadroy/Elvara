@@ -9,6 +9,7 @@ import type { RequestMeta } from '../common/request-meta.js';
 import { addDays, atTimeIn, localParts, todayIn } from '../common/school-time.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { StaffAttendanceService } from './staff-attendance.service.js';
 
 const INCLUDE = {
   employee: { select: { id: true, position: true, person: { select: { fullName: true } } } },
@@ -26,6 +27,7 @@ export class WorkShiftsService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly scope: ScopeService,
+    private readonly attendance: StaffAttendanceService,
   ) {}
 
   private async tz(schoolId: string) {
@@ -110,6 +112,7 @@ export class WorkShiftsService {
       data: { schoolId: auth.schoolId, employeeId: input.employeeId, title: input.title, startsAt, endsAt, roomId: input.roomId ?? null, note: input.note ?? null, createdById: auth.userId },
     });
     await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'work_shift.create', entityType: 'work_shift', entityId: row.id, requestId: meta.requestId, metadata: input });
+    await this.attendance.refreshDay(auth.schoolId, input.employeeId, input.date);
     return { id: row.id };
   }
 
@@ -119,6 +122,7 @@ export class WorkShiftsService {
     if (row.status === 'CANCELLED') throw conflict('Tugas sudah dibatalkan.');
     await this.prisma.workShift.update({ where: { id }, data: { status: 'CANCELLED', cancelReason: reason } });
     await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'work_shift.cancel', entityType: 'work_shift', entityId: id, requestId: meta.requestId, metadata: { reason } });
+    await this.attendance.refreshDay(auth.schoolId, row.employeeId, localParts(row.startsAt, await this.tz(auth.schoolId)).date);
   }
 
   /** Jumlah tugas terjadwal pegawai pada hari ini (untuk angka beranda). */

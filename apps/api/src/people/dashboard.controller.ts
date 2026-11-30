@@ -177,6 +177,13 @@ export class DashboardController {
         definition: 'Pengajuan koreksi jam masuk/pulang pegawai yang belum diputuskan.', source: 'staff_attendance_correction',
       });
     }
+    // FR-19.6 kurikulum: pertemuan pada cuti guru yang belum punya pengganti.
+    if (auth.permissions.has('curriculum:manage') && role === 'CURRICULUM') {
+      out.push({
+        key: 'substitutes_needed', label: 'Pertemuan perlu guru pengganti', value: await this.leave.openCoverage(auth), warn: true, href: '/academics/substitutes',
+        definition: 'Pertemuan 14 hari ke depan pada cuti guru yang sudah disetujui, yang belum diberi guru pengganti atau ditiadakan.', source: 'leave_request, timetable_slot, schedule_exception',
+      });
+    }
     return out;
   }
 }

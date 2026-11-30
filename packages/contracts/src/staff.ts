@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ScheduleExceptionKind } from './academics.js';
 import { isoDate } from './common.js';
 
 // Jadwal tugas staf (work_shift, architecture_blueprint 05 bagian D). R1: diisi admin per tanggal (ADR 0004).
@@ -228,4 +229,24 @@ export interface MyLeave {
   academicYear: { id: string; name: string } | null;
   balances: LeaveBalance[];
   requests: LeaveRequestView[];
+}
+
+/** Satu pertemuan mengajar guru yang jatuh pada hari cutinya (FR-19.6). */
+export interface LeaveCoverageLesson {
+  date: string;
+  slotId: string;
+  startTime: string;
+  endTime: string;
+  classGroup: { id: string; code: string };
+  subject: { code: string; name: string };
+  /** Perubahan jadwal R1 yang sudah ditetapkan untuk pertemuan ini, bila ada. */
+  change: { id: string; kind: ScheduleExceptionKind; substitute: { id: string; fullName: string } | null } | null;
+}
+
+/** Cuti guru (menunggu/disetujui) beserta pertemuan yang perlu guru pengganti, mulai hari ini. */
+export interface LeaveCoverage {
+  leave: LeaveRequestView;
+  lessons: LeaveCoverageLesson[];
+  /** Pertemuan yang belum punya perubahan jadwal (belum ada pengganti dan belum ditiadakan). */
+  open: number;
 }

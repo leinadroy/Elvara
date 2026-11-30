@@ -5,7 +5,7 @@ import { LEAVE_STATUS_LABELS, type LeaveRequestView, type LeaveStatus } from "@s
 import { ApiErrorState, EmptyState, LoadingBlock, PageHeader } from "@/components/page-states";
 import { LeaveBadge } from "@/components/staff/r3a-bits";
 import { CancelLeave, DecisionButtons } from "@/components/staff/r3a-forms";
-import { apiGet, flatParams } from "@/lib/api-server";
+import { apiGet, flatParams, getMe } from "@/lib/api-server";
 import { formatDate, formatDateTime } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Persetujuan cuti" };
@@ -15,7 +15,8 @@ const TABS: LeaveStatus[] = ["PENDING", "APPROVED", "REJECTED", "CANCELLED"];
 async function Content({ searchParams }: PageProps<"/management/leave">) {
   const sp = flatParams(await searchParams);
   const status = (TABS as string[]).includes(sp.status ?? "") ? (sp.status as LeaveStatus) : "PENDING";
-  const res = await apiGet<LeaveRequestView[]>(`/leave-requests?status=${status}`);
+  const [res, me] = await Promise.all([apiGet<LeaveRequestView[]>(`/leave-requests?status=${status}`), getMe()]);
+  const canCover = me.permissions.includes("curriculum:manage");
   return (
     <div className="flex flex-col gap-4">
       <nav aria-label="Status" className="flex flex-wrap gap-4 text-sm">
@@ -29,7 +30,12 @@ async function Content({ searchParams }: PageProps<"/management/leave">) {
                 <p className="flex flex-wrap items-center gap-2"><span className="font-medium">{r.employee.fullName}</span><span className="text-muted-foreground">{r.employee.position}</span><LeaveBadge status={r.status} /></p>
                 <p>{r.type.name} · {formatDate(r.startDate)}{r.endDate !== r.startDate ? ` – ${formatDate(r.endDate)}` : ""} · <span className="font-medium">{r.days} hari kerja</span></p>
                 <p className="text-muted-foreground">Alasan: {r.reason}</p>
-                {r.employee.isTeacher && r.affectedLessons > 0 && <p className="text-primary">{r.affectedLessons} pertemuan mengajar terdampak. Tetapkan guru pengganti lewat perubahan jadwal.</p>}
+                {r.employee.isTeacher && r.affectedLessons > 0 && (
+                  <p className="text-primary">
+                    {r.affectedLessons} pertemuan mengajar terdampak.{" "}
+                    {canCover && (r.status === "PENDING" || r.status === "APPROVED") ? <Link href="/academics/substitutes" className="underline">Atur guru pengganti</Link> : "Kurikulum menetapkan guru pengganti setelah cuti disetujui."}
+                  </p>
+                )}
                 {r.decisionNote && <p className="text-muted-foreground">Catatan: {r.decisionNote}</p>}
                 {r.cancelReason && <p className="text-muted-foreground">Dibatalkan: {r.cancelReason}</p>}
                 <p className="text-xs text-muted-foreground">Diajukan {formatDateTime(r.createdAt)}</p>

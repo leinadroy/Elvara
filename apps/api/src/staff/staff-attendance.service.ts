@@ -41,6 +41,7 @@ interface DayResult {
   corrected: boolean;
   /** Ada sesuatu untuk dicatat (kejadian, tugas, cuti, atau koreksi). */
   relevant: boolean;
+  hasRecord: boolean;
 }
 
 /**
@@ -70,6 +71,13 @@ export class StaffAttendanceService {
     const emp = await this.scope.employee(auth);
     if (!emp) throw new ForbiddenException('Akun ini tidak terhubung ke data pegawai.');
     return emp;
+  }
+
+  /** Hitung ulang satu hari sampai hari ini setelah tugas ditambah/dibatalkan (hari depan belum punya hasil). */
+  async refreshDay(schoolId: string, employeeId: string, date: string) {
+    const tz = await this.tz(schoolId);
+    if (date > todayIn(tz)) return;
+    await this.recompute(this.prisma, schoolId, employeeId, date, tz);
   }
 
   private dayRange(date: string, tz: string) {
@@ -107,7 +115,8 @@ export class StaffAttendanceService {
     return {
       status, checkInAt, checkOutAt, expectedStartAt, lateMinutes, corrected: record?.corrected ?? false,
       leaveRequestId: leave?.id ?? null, leaveType: leave?.leaveType.name ?? null,
-      relevant: !!record || events.length > 0 || shifts.length > 0 || !!leave,
+      relevant: !!record?.corrected || events.length > 0 || shifts.length > 0 || !!leave,
+      hasRecord: !!record,
     };
   }
 
@@ -115,7 +124,11 @@ export class StaffAttendanceService {
   async recompute(db: Db, schoolId: string, employeeId: string, date: string, tz: string) {
     const today = todayIn(tz);
     const r = await this.compute(db, employeeId, date, tz, today);
-    if (!r.relevant) return null;
+    if (!r.relevant) {
+      // Tugas dibatalkan dan tidak ada catatan/cuti/koreksi: hari itu tidak lagi dihitung (bukan alpa).
+      if (r.hasRecord) await db.staffAttendanceRecord.delete({ where: { employeeId_workDate: { employeeId, workDate: toDbDate(date) } } });
+      return null;
+    }
     const data = {
       status: r.status, checkInAt: r.checkInAt, checkOutAt: r.checkOutAt, expectedStartAt: r.expectedStartAt, lateMinutes: r.lateMinutes,
       leaveRequestId: r.leaveRequestId, finalizedAt: date < today ? new Date() : null,

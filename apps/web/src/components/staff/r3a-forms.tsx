@@ -271,3 +271,31 @@ export function LeaveTypeForm() {
     />
   );
 }
+
+/** FR-19.6: tetapkan guru pengganti atau tiadakan satu pertemuan pada hari cuti guru (perubahan jadwal R1). */
+export function CoverLesson({ slotId, date, teachers, reason, label }: { slotId: string; date: string; teachers: Opt[]; reason: string; label: string }) {
+  const router = useRouter();
+  const [teacher, setTeacher] = useState("");
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const send = (kind: "SUBSTITUTED" | "CANCELLED") =>
+    start(async () => {
+      setError(null);
+      const res = await apiSend("POST", `/timetable/slots/${slotId}/exceptions`, { date, kind, substituteEmployeeId: kind === "SUBSTITUTED" ? teacher : null, reason });
+      if (!res.ok) return setError(res.error.fieldErrors?.substituteEmployeeId?.[0] ?? res.error.message);
+      router.refresh();
+    });
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <select value={teacher} onChange={(e) => setTeacher(e.target.value)} aria-label={`Guru pengganti ${label}`} className="h-8 max-w-[220px] rounded-md border bg-background px-2 text-sm">
+          <option value="">Pilih guru pengganti…</option>
+          {teachers.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+        </select>
+        <Button type="button" size="sm" disabled={pending || !teacher} onClick={() => send("SUBSTITUTED")}>Tetapkan</Button>
+        <ConfirmButton label="Tiadakan" size="sm" disabled={pending} confirm={`Tiadakan pertemuan ${label}?`} confirmLabel="Ya, tiadakan" onConfirm={() => send("CANCELLED")} />
+      </div>
+      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+    </div>
+  );
+}
