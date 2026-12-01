@@ -203,6 +203,7 @@ export function EditBookingForm({ booking, rooms }: { booking: RoomBookingView; 
           </div>
           <TextField name="title" label="Keperluan" required defaultValue={booking.title} errors={e} />
           <TextField name="participants" label="Jumlah peserta" type="number" inputMode="numeric" defaultValue={booking.participants} errors={e} />
+          <input type="hidden" name="category" value={booking.category} />
         </>
       )}
     />

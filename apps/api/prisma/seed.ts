@@ -635,6 +635,29 @@ async function main() {
     }
   }
 
+  // ───────────── Ruang berulang dan garansi contoh (ADR 0007) ─────────────
+  {
+    const t0 = todayIn(school.timezone);
+    for (const [assetTag, warranty, vendor, price] of [['AC-001', 20, 'CV Sejuk Selalu', 4500000], ['PRJ-001', -30, 'Toko Elektronik Maju', 6200000], ['PRJ-002', 200, 'Toko Elektronik Maju', 7800000]] as const) {
+      await prisma.asset.updateMany({ where: { schoolId: school.id, assetTag, warrantyUntil: null }, data: { warrantyUntil: d(addDays(t0, warranty)), vendor, purchasePrice: price } });
+    }
+    if (!(await prisma.roomBooking.findFirst({ where: { schoolId: school.id, seriesId: { not: null } } }))) {
+      const tz = school.timezone;
+      let mon = addDays(t0, 1);
+      while (new Date(`${mon}T12:00:00Z`).getUTCDay() !== 1) mon = addDays(mon, 1);
+      const aula = await roomByCode('B-AULA');
+      const lab = await roomByCode('A-LAB');
+      const guruUser = await prisma.user.findUniqueOrThrow({ where: { email: 'guru@smartschool.test' } });
+      const kurUser = await prisma.user.findUniqueOrThrow({ where: { email: 'kurikulum@smartschool.test' } });
+      const seriesId = randomUUID();
+      for (let w = 0; w < 4; w++) {
+        const day = addDays(mon, w * 7);
+        await prisma.roomBooking.create({ data: { schoolId: school.id, roomId: aula.id, requestedById: guruUser.id, title: 'Rapat guru mingguan', participants: 30, seriesId, startsAt: atTimeIn(day, '14:30', tz), endsAt: atTimeIn(day, '15:30', tz) } });
+      }
+      await prisma.roomBooking.create({ data: { schoolId: school.id, roomId: lab.id, requestedById: kurUser.id, title: 'Ujian praktik IPA kelas 7', participants: 32, category: 'ACADEMIC', startsAt: atTimeIn(addDays(mon, 2), '08:00', tz), endsAt: atTimeIn(addDays(mon, 2), '10:00', tz) } });
+    }
+  }
+
   console.log(`Seed selesai: ${school.name}. Akun contoh memakai kata sandi dari prisma/seed.ts (DEV_PASSWORD).`);
 }
 

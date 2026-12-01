@@ -291,3 +291,11 @@ Ditambahkan untuk [PRD R3](prd-r3.md) tahap R3b dengan aturan default [ADR 0007]
 | `guardian_consent` | `memberId`, `guardianId`, `decision` (`GIVEN`/`DECLINED`/`REVOKED`), `note`, `decidedAt` | Riwayat keputusan wali, tidak diubah |
 | `achievement` | `studentId`, `extracurricularId`, `title`, `level`, `result`, `organizer`, `eventDate`, `status` (`SUBMITTED`/`VERIFIED`/`REJECTED`), verifikasi, bukti (`proof*`) | Wali hanya melihat yang terverifikasi; bukti file privat |
 
+**Tambahan pemesanan berulang dan garansi aset (1 tabel + 5 kolom).**
+
+| Tabel | Kolom utama | Aturan |
+| --- | --- | --- |
+| `room_booking` (+`category`, `seriesId`) | `GENERAL`/`ACADEMIC`; seri mingguan berbagi `seriesId` | Akademik menggeser pemesanan umum yang disetujui saat disetujui; seri maks. 26 pekan |
+| `asset` (+`warrantyUntil`, `vendor`, `purchasePrice`) | tanggal garansi, pemasok, harga perolehan (≥ 0) | Pengingat sekali per aset per tanggal garansi (≤ 30 hari) |
+| `asset_document` | `assetId`, `title`, `fileName`, `mimeType`, `sizeBytes`, `sha256`, `storageKey`, `uploadedById` | File privat, maks. 20 per aset |
+

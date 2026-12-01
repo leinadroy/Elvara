@@ -1,7 +1,10 @@
+import type { Readable } from 'node:stream';
 import { ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Interval } from '@nestjs/schedule';
 import {
   OPEN_TICKET_STATUSES,
+  WARRANTY_REMINDER_DAYS,
   TICKET_STATUS_LABELS,
   type AssetDetail,
   type AssetSchema,
@@ -35,9 +38,13 @@ import { addDays, todayIn } from '../common/school-time.js';
 import { JobStatusService } from '../common/job-status.service.js';
 import { NotificationsService } from '../communications/notifications.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import type { Env } from '../config/env.js';
+import type { UploadedFile } from '../documents/documents.service.js';
+import { storePrivateUpload } from '../documents/private-upload.js';
+import { StorageService } from '../documents/storage.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RoomsService } from './rooms.service.js';
-import { type Db, isUniqueViolation, schoolTz, USER_NAME_SELECT, userName, usersWithRoles } from './service-helpers.js';
+import { daysBetween, type Db, isUniqueViolation, schoolTz, USER_NAME_SELECT, userName, usersWithRoles } from './service-helpers.js';
 
 const ROOM_SELECT = { id: true, code: true, name: true } as const;
 const TICKET_INCLUDE = {
@@ -62,6 +69,7 @@ const WORKABLE: TicketStatus[] = ['ASSIGNED', 'IN_PROGRESS', 'WAITING_PARTS'];
 @Injectable()
 export class MaintenanceService {
   private readonly logger = new Logger(MaintenanceService.name);
+  private readonly maxBytes: number;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -69,8 +77,11 @@ export class MaintenanceService {
     private readonly notifications: NotificationsService,
     private readonly rooms: RoomsService,
     private readonly jobs: JobStatusService,
+    private readonly storage: StorageService,
+    config: ConfigService<Env, true>,
   ) {
     this.jobs.register(PLAN_JOB, PLAN_INTERVAL_MS);
+    this.maxBytes = config.get('MAX_UPLOAD_MB', { infer: true }) * 1024 * 1024;
   }
 
   private isManager(auth: AuthContext) {
@@ -99,14 +110,18 @@ export class MaintenanceService {
 
   // ───────────── Aset (FR-23.1) ─────────────
 
-  private assetView(a: Prisma.AssetGetPayload<{ include: { room: { select: typeof ROOM_SELECT } } }>, openTickets: number): AssetView {
+  private assetView(a: Prisma.AssetGetPayload<{ include: { room: { select: typeof ROOM_SELECT } } }>, openTickets: number, today: string): AssetView {
+    const warrantyUntil = a.warrantyUntil ? fromDbDate(a.warrantyUntil) : null;
     return {
       id: a.id, assetTag: a.assetTag, name: a.name, category: a.category, room: a.room, condition: a.condition, status: a.status,
-      serialNumber: a.serialNumber, acquiredOn: a.acquiredOn ? fromDbDate(a.acquiredOn) : null, note: a.note, openTickets,
+      serialNumber: a.serialNumber, acquiredOn: a.acquiredOn ? fromDbDate(a.acquiredOn) : null,
+      warrantyUntil, warrantyDaysLeft: warrantyUntil ? daysBetween(today, warrantyUntil) : null, vendor: a.vendor, purchasePrice: a.purchasePrice,
+      note: a.note, openTickets,
     };
   }
 
   async assets(auth: AuthContext, q: { q?: string; roomId?: string; status?: AssetStatus }): Promise<AssetView[]> {
+    const today = todayIn(await schoolTz(this.prisma, auth.schoolId));
     const rows = await this.prisma.asset.findMany({
       where: {
         schoolId: auth.schoolId, roomId: q.roomId, status: q.status,
@@ -117,7 +132,7 @@ export class MaintenanceService {
       take: 300,
     });
     const open = await this.prisma.maintenanceTicket.groupBy({ by: ['assetId'], where: { assetId: { in: rows.map((r) => r.id) }, status: { in: OPEN_TICKET_STATUSES } }, _count: { _all: true } });
-    return rows.map((r) => this.assetView(r, open.find((o) => o.assetId === r.id)?._count._all ?? 0));
+    return rows.map((r) => this.assetView(r, open.find((o) => o.assetId === r.id)?._count._all ?? 0, today));
   }
 
   async asset(auth: AuthContext, id: string): Promise<AssetDetail> {
@@ -126,13 +141,16 @@ export class MaintenanceService {
       include: {
         room: { select: ROOM_SELECT },
         movements: { orderBy: { movedAt: 'desc' }, include: { fromRoom: { select: { code: true } }, toRoom: { select: { code: true } } } },
+        documents: { orderBy: { createdAt: 'desc' } },
       },
     });
     if (!a) throw new NotFoundException('Aset tidak ditemukan.');
     const tickets = await this.prisma.maintenanceTicket.findMany({ where: { assetId: id }, include: TICKET_INCLUDE, orderBy: { createdAt: 'desc' }, take: 50 });
     const me = await this.myEmployeeId(auth);
+    const today = todayIn(await schoolTz(this.prisma, auth.schoolId));
     return {
-      asset: this.assetView(a, tickets.filter((t) => OPEN_TICKET_STATUSES.includes(t.status)).length),
+      documents: a.documents.map((d) => ({ id: d.id, title: d.title, fileName: d.fileName, mimeType: d.mimeType, sizeBytes: d.sizeBytes, createdAt: d.createdAt.toISOString() })),
+      asset: this.assetView(a, tickets.filter((t) => OPEN_TICKET_STATUSES.includes(t.status)).length, today),
       movements: a.movements.map((m) => ({ id: m.id, from: m.fromRoom?.code ?? null, to: m.toRoom?.code ?? null, movedAt: m.movedAt.toISOString(), note: m.note })),
       tickets: tickets.map((t) => this.ticketView(t, auth, me)),
     };
@@ -149,7 +167,7 @@ export class MaintenanceService {
         const a = await tx.asset.create({
           data: {
             schoolId: auth.schoolId, assetTag: input.assetTag, name: input.name, category: input.category, roomId: input.roomId ?? null, condition: input.condition, status: input.status,
-            serialNumber: input.serialNumber, acquiredOn: toDbDate(input.acquiredOn ?? null), note: input.note, createdById: auth.userId,
+            serialNumber: input.serialNumber, acquiredOn: toDbDate(input.acquiredOn ?? null), warrantyUntil: toDbDate(input.warrantyUntil ?? null), vendor: input.vendor, purchasePrice: input.purchasePrice, note: input.note, createdById: auth.userId,
           },
         });
         if (input.roomId) await tx.assetMovement.create({ data: { assetId: a.id, toRoomId: input.roomId, movedById: auth.userId, note: 'Lokasi awal' } });
@@ -165,7 +183,7 @@ export class MaintenanceService {
   async updateAsset(auth: AuthContext, id: string, input: z.infer<typeof UpdateAssetSchema>, meta: RequestMeta) {
     const n = await this.prisma.asset.updateMany({
       where: { id, schoolId: auth.schoolId },
-      data: { name: input.name, category: input.category, condition: input.condition, status: input.status, serialNumber: input.serialNumber, acquiredOn: toDbDate(input.acquiredOn ?? null), note: input.note },
+      data: { name: input.name, category: input.category, condition: input.condition, status: input.status, serialNumber: input.serialNumber, acquiredOn: toDbDate(input.acquiredOn ?? null), warrantyUntil: toDbDate(input.warrantyUntil ?? null), vendor: input.vendor, purchasePrice: input.purchasePrice, note: input.note },
     });
     if (!n.count) throw new NotFoundException('Aset tidak ditemukan.');
     await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'asset.update', entityType: 'asset', entityId: id, requestId: meta.requestId, metadata: input });
@@ -181,6 +199,68 @@ export class MaintenanceService {
       await tx.assetMovement.create({ data: { assetId: id, fromRoomId: a.roomId, toRoomId: input.toRoomId ?? null, movedById: auth.userId, note: input.note } });
       await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'asset.move', entityType: 'asset', entityId: id, requestId: meta.requestId, metadata: { from: a.roomId, to: input.toRoomId } }, tx);
     });
+  }
+
+  // ───────────── Dokumen dan garansi aset ─────────────
+
+  async uploadDocument(auth: AuthContext, assetId: string, title: string | undefined, file: UploadedFile | undefined, meta: RequestMeta) {
+    if (!(await this.prisma.asset.findFirst({ where: { id: assetId, schoolId: auth.schoolId } }))) throw new NotFoundException('Aset tidak ditemukan.');
+    if ((await this.prisma.assetDocument.count({ where: { assetId } })) >= 20) throw validationFailed('Maksimal 20 dokumen per aset.', { file: ['Batas dokumen tercapai.'] });
+    const stored = await storePrivateUpload(this.storage, file, this.maxBytes);
+    try {
+      const docTitle = (title?.trim() || stored.fileName.replace(/\.[^.]*$/, '')).slice(0, 120);
+      const d = await this.prisma.assetDocument.create({ data: { assetId, title: docTitle, ...stored, uploadedById: auth.userId } });
+      await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'asset.document_add', entityType: 'asset', entityId: assetId, requestId: meta.requestId, metadata: { documentId: d.id, fileName: stored.fileName } });
+      return { id: d.id };
+    } catch (err) {
+      await this.storage.remove(stored.storageKey);
+      throw err;
+    }
+  }
+
+  private async documentOf(auth: AuthContext, id: string) {
+    const d = await this.prisma.assetDocument.findFirst({ where: { id, asset: { schoolId: auth.schoolId } } });
+    if (!d) throw new NotFoundException('Dokumen tidak ditemukan.');
+    return d;
+  }
+
+  async removeDocument(auth: AuthContext, id: string, meta: RequestMeta) {
+    const d = await this.documentOf(auth, id);
+    await this.prisma.assetDocument.delete({ where: { id } });
+    await this.storage.remove(d.storageKey);
+    await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'asset.document_remove', entityType: 'asset', entityId: d.assetId, requestId: meta.requestId, metadata: { fileName: d.fileName } });
+  }
+
+  async openDocument(auth: AuthContext, id: string): Promise<{ stream: Readable; size: number; mimeType: string; fileName: string }> {
+    const d = await this.documentOf(auth, id);
+    const file = await this.storage.open(d.storageKey).catch(() => {
+      throw new NotFoundException('File dokumen tidak tersedia.');
+    });
+    return { ...file, mimeType: d.mimeType, fileName: d.fileName };
+  }
+
+  /** Aset aktif dengan garansi yang habis dalam WARRANTY_REMINDER_DAYS hari (termasuk hari ini). */
+  async warrantyExpiring(schoolId: string) {
+    const today = todayIn(await schoolTz(this.prisma, schoolId));
+    return this.prisma.asset.findMany({
+      where: { schoolId, status: { in: ['ACTIVE', 'IN_REPAIR'] }, warrantyUntil: { gte: toDbDate(today), lte: toDbDate(addDays(today, WARRANTY_REMINDER_DAYS)) } },
+      select: { id: true, assetTag: true, name: true, warrantyUntil: true },
+      orderBy: { warrantyUntil: 'asc' },
+    });
+  }
+
+  /** Pengingat garansi: satu notifikasi per aset per tanggal garansi ke staf/admin (idempoten). */
+  async notifyWarranty(schoolId: string) {
+    const list = await this.warrantyExpiring(schoolId);
+    if (!list.length) return 0;
+    const managers = await usersWithRoles(this.prisma, schoolId, ['ADMIN', 'STAFF']);
+    let n = 0;
+    for (const a of list) {
+      const until = fromDbDate(a.warrantyUntil!);
+      n += await this.notifications.emit(null, { schoolId, sourceEventId: `asset.warranty:${a.id}:${until}`, eventType: 'asset.warranty' },
+        managers.map((u) => ({ recipientId: u.id, title: `Garansi ${a.assetTag} segera habis`, body: `${a.name}: garansi sampai ${until}. Periksa kondisi atau klaim sebelum habis.`, link: `/maintenance/assets/${a.id}` })));
+    }
+    return n;
   }
 
   // ───────────── Tiket (FR-23.2–23.5) ─────────────
@@ -481,7 +561,10 @@ export class MaintenanceService {
     try {
       const schools = await this.prisma.school.findMany({ select: { id: true } });
       let created = 0;
-      for (const s of schools) created += (await this.generateDue(s.id)).created;
+      for (const s of schools) {
+        created += (await this.generateDue(s.id)).created;
+        await this.notifyWarranty(s.id);
+      }
       this.jobs.succeeded(PLAN_JOB);
       if (created) this.logger.log({ job: PLAN_JOB, created });
     } catch (err) {

@@ -158,6 +158,10 @@ export class DashboardController {
       const t = await this.maintenance.openCount(auth.schoolId);
       out.push({ key: 'tickets_open', label: 'Tiket perbaikan terbuka', value: t.open, note: `${t.urgent} prioritas tinggi/mendesak`, warn: true, href: '/maintenance/tickets', definition: 'Tiket yang belum ditutup atau dibatalkan (termasuk yang selesai dikerjakan tetapi belum diperiksa pelapor).', source: 'maintenance_ticket' });
     }
+    if (p.has('assets:manage') && (role === 'STAFF' || role === 'ADMIN')) {
+      const w = await this.maintenance.warrantyExpiring(auth.schoolId);
+      if (w.length) out.push({ key: 'asset_warranty_expiring', label: 'Garansi aset segera habis', value: w.length, note: w.slice(0, 3).map((x) => x.assetTag).join(', '), warn: true, href: '/maintenance/assets', definition: 'Aset aktif yang garansinya habis dalam 30 hari ke depan.', source: 'asset' });
+    }
     if (p.has('facilities:manage') && role === 'ADMIN') {
       out.push({ key: 'room_bookings_pending', label: 'Pemesanan ruang menunggu', value: await this.rooms.pendingCount(auth.schoolId), warn: true, href: '/facilities/bookings?status=PENDING', definition: 'Pengajuan pemesanan ruang yang belum disetujui atau ditolak.', source: 'room_booking' });
     }

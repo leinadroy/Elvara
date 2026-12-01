@@ -1819,6 +1819,11 @@ model LibraryFine {
   @@map("library_fine")
 }
 
+enum RoomBookingCategory {
+  GENERAL
+  ACADEMIC
+}
+
 enum RoomBookingStatus {
   PENDING
   APPROVED
@@ -1828,27 +1833,32 @@ enum RoomBookingStatus {
 
 /// Pemesanan ruang oleh pegawai (satu rentang waktu pada satu hari).
 model RoomBooking {
-  id            String            @id @default(uuid()) @db.Uuid
-  schoolId      String            @db.Uuid
-  roomId        String            @db.Uuid
-  room          Room              @relation(fields: [roomId], references: [id])
-  requestedById String            @db.Uuid
-  requestedBy   User              @relation("RoomBookingRequester", fields: [requestedById], references: [id])
+  id            String              @id @default(uuid()) @db.Uuid
+  schoolId      String              @db.Uuid
+  roomId        String              @db.Uuid
+  room          Room                @relation(fields: [roomId], references: [id])
+  requestedById String              @db.Uuid
+  requestedBy   User                @relation("RoomBookingRequester", fields: [requestedById], references: [id])
   title         String
   participants  Int?
+  /// Kegiatan akademik mendapat prioritas atas pemesanan umum (ADR 0007).
+  category      RoomBookingCategory @default(GENERAL)
+  /// Pemesanan mingguan berulang: semua kejadian dalam satu seri berbagi seriesId.
+  seriesId      String?             @db.Uuid
   startsAt      DateTime
   endsAt        DateTime
-  status        RoomBookingStatus @default(PENDING)
-  decidedById   String?           @db.Uuid
+  status        RoomBookingStatus   @default(PENDING)
+  decidedById   String?             @db.Uuid
   decidedAt     DateTime?
   decisionNote  String?
   cancelledAt   DateTime?
-  createdAt     DateTime          @default(now())
-  updatedAt     DateTime          @updatedAt
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
 
   @@index([roomId, startsAt])
   @@index([schoolId, status])
   @@index([requestedById])
+  @@index([seriesId])
   @@map("room_booking")
 }
 
@@ -1885,26 +1895,33 @@ enum AssetStatus {
 }
 
 model Asset {
-  id           String         @id @default(uuid()) @db.Uuid
-  schoolId     String         @db.Uuid
-  assetTag     String
-  name         String
-  category     String
-  roomId       String?        @db.Uuid
-  room         Room?          @relation(fields: [roomId], references: [id])
-  condition    AssetCondition @default(GOOD)
-  status       AssetStatus    @default(ACTIVE)
-  serialNumber String?
-  acquiredOn   DateTime?      @db.Date
-  note         String?
-  createdById  String         @db.Uuid
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
+  id            String         @id @default(uuid()) @db.Uuid
+  schoolId      String         @db.Uuid
+  assetTag      String
+  name          String
+  category      String
+  roomId        String?        @db.Uuid
+  room          Room?          @relation(fields: [roomId], references: [id])
+  condition     AssetCondition @default(GOOD)
+  status        AssetStatus    @default(ACTIVE)
+  serialNumber  String?
+  acquiredOn    DateTime?      @db.Date
+  /// Garansi berlaku sampai tanggal ini.
+  warrantyUntil DateTime?      @db.Date
+  vendor        String?
+  /// Harga perolehan (rupiah), referensi.
+  purchasePrice Int?
+  note          String?
+  createdById   String         @db.Uuid
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
 
   movements AssetMovement[]
   tickets   MaintenanceTicket[]
 
   plans MaintenancePlan[]
+
+  documents AssetDocument[]
 
   @@unique([schoolId, assetTag])
   @@index([schoolId, category])
@@ -2321,4 +2338,22 @@ model Achievement {
   @@index([schoolId, status])
   @@index([extracurricularId])
   @@map("achievement")
+}
+
+/// Dokumen aset (nota, manual, kartu garansi). File disimpan privat.
+model AssetDocument {
+  id           String   @id @default(uuid()) @db.Uuid
+  assetId      String   @db.Uuid
+  asset        Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  title        String
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  sha256       String
+  storageKey   String   @unique
+  uploadedById String   @db.Uuid
+  createdAt    DateTime @default(now())
+
+  @@index([assetId])
+  @@map("asset_document")
 }

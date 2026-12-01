@@ -130,6 +130,8 @@ Dasar: modul [perpustakaan](library_learning_resource_management.md), [fasilitas
 | FR-22.3 | Admin menyetujui atau menolak dengan catatan; persetujuan diperiksa ulang secara atomik sehingga dua pemesanan bentrok tidak bisa sama-sama disetujui. Pemohon membatalkan pemesanannya sendiri. | Must |
 | FR-22.4 | Agenda ruang per minggu menampilkan pemesanan disetujui, penutupan, dan jadwal pelajaran. Penutupan memperlihatkan pemesanan disetujui yang terdampak (tidak dibatalkan otomatis). | Must |
 | FR-22.5 | Notifikasi ke admin saat ada pengajuan baru, dan ke pemohon saat diputuskan. | Should |
+| FR-22.6 | Pemesanan dapat diulang tiap pekan sampai tanggal tertentu (satu seri); tanggal bentrok dilewati dan dilaporkan; seri dapat diputuskan atau dibatalkan sekaligus. | Should |
+| FR-22.7 | Pemesanan kategori akademik (kurikulum/pengelola) diprioritaskan: saat disetujui menggeser pemesanan umum yang bentrok, pemohonnya diberi tahu. | Should |
 
 ### E23. Aset dan tiket perbaikan
 
@@ -142,6 +144,7 @@ Dasar: modul [perpustakaan](library_learning_resource_management.md), [fasilitas
 | FR-23.5 | Notifikasi ke pengelola saat ada laporan baru, ke petugas saat ditugaskan, dan ke pelapor saat selesai. | Should |
 | FR-23.6 | Pengelola membuat rencana pemeliharaan rutin per aset (interval hari, daftar periksa, petugas). Saat jatuh tempo dibuat tiket otomatis, satu per rencana; jatuh tempo berikutnya dihitung dari penutupan tiket; penundaan wajib alasan. | Should |
 | FR-23.7 | Petugas atau pengelola mencatat material dan biaya referensi pada tiket yang masih terbuka; total tampil di tiket. | Should |
+| FR-23.8 | Aset mencatat garansi, pemasok, harga perolehan, dan dokumen (nota, manual, kartu garansi); pengelola diingatkan saat garansi tinggal 30 hari. | Could |
 
 ### E24. Ekstrakurikuler
 

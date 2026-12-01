@@ -125,6 +125,9 @@ export function AssetForm({ rooms }: { rooms: { value: string; label: string }[]
           <SelectField name="condition" label="Kondisi" defaultValue="GOOD" options={conditionOpts} errors={e} />
           <TextField name="serialNumber" label="Nomor seri" errors={e} />
           <TextField name="acquiredOn" label="Tanggal perolehan" type="date" errors={e} />
+          <TextField name="warrantyUntil" label="Garansi sampai" type="date" errors={e} />
+          <TextField name="vendor" label="Pemasok/toko" errors={e} />
+          <TextField name="purchasePrice" label="Harga perolehan (Rp)" type="number" inputMode="numeric" errors={e} />
           <div className="sm:col-span-2"><TextField name="note" label="Catatan" errors={e} /></div>
         </>
       )}
@@ -149,6 +152,9 @@ export function AssetEditForm({ asset }: { asset: AssetView }) {
           <SelectField name="status" label="Status" defaultValue={asset.status} options={statusOpts} errors={e} />
           <TextField name="serialNumber" label="Nomor seri" defaultValue={asset.serialNumber} errors={e} />
           <TextField name="acquiredOn" label="Tanggal perolehan" type="date" defaultValue={asset.acquiredOn} errors={e} />
+          <TextField name="warrantyUntil" label="Garansi sampai" type="date" defaultValue={asset.warrantyUntil} errors={e} />
+          <TextField name="vendor" label="Pemasok/toko" defaultValue={asset.vendor} errors={e} />
+          <TextField name="purchasePrice" label="Harga perolehan (Rp)" type="number" inputMode="numeric" defaultValue={asset.purchasePrice} errors={e} />
           <div className="sm:col-span-2 lg:col-span-3"><TextField name="note" label="Catatan" defaultValue={asset.note} errors={e} /></div>
         </>
       )}

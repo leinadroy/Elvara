@@ -6,6 +6,7 @@ import { ApiErrorState, EmptyState, LoadingBlock, PageHeader } from "@/component
 import { Section, StatusPill } from "@/components/services/bits";
 import { AssetForm } from "@/components/services/maintenance-forms";
 import { apiGet, flatParams } from "@/lib/api-server";
+import { WarrantyPill } from "@/components/services/bits";
 
 export const metadata: Metadata = { title: "Aset sekolah" };
 
@@ -39,6 +40,7 @@ async function Content({ searchParams }: PageProps<"/maintenance/assets">) {
                 <th className="px-3 py-2 font-medium">Nama</th>
                 <th className="px-3 py-2 font-medium">Lokasi</th>
                 <th className="px-3 py-2 font-medium">Kondisi</th>
+                <th className="px-3 py-2 font-medium">Garansi</th>
                 <th className="px-3 py-2 font-medium">Status</th>
               </tr>
             </thead>
@@ -49,6 +51,7 @@ async function Content({ searchParams }: PageProps<"/maintenance/assets">) {
                   <td className="px-3 py-2">{a.name}<span className="block text-xs text-muted-foreground">{a.category}</span></td>
                   <td className="px-3 py-2">{a.room?.code ?? "—"}</td>
                   <td className="px-3 py-2">{ASSET_CONDITION_LABELS[a.condition]}</td>
+                  <td className="px-3 py-2"><WarrantyPill daysLeft={a.warrantyDaysLeft} until={a.warrantyUntil} /></td>
                   <td className="px-3 py-2">
                     <span className="flex flex-wrap gap-1">
                       <StatusPill tone={a.status === "ACTIVE" ? "ok" : a.status === "IN_REPAIR" ? "warn" : "muted"}>{ASSET_STATUS_LABELS[a.status]}</StatusPill>

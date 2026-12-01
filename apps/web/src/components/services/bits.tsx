@@ -49,3 +49,13 @@ export function TicketStatusPill({ t }: { t: Pick<TicketView, "status" | "priori
   const tone = t.status === "CLOSED" || t.status === "CANCELLED" ? "muted" : t.status === "RESOLVED" ? "ok" : t.priority === "URGENT" || t.priority === "HIGH" ? "bad" : "module";
   return <StatusPill tone={tone}>{TICKET_STATUS_LABELS[t.status]}</StatusPill>;
 }
+
+/** Status garansi: tanggal habis dan peringatan bila tinggal ≤ 30 hari atau sudah habis. */
+export function WarrantyPill({ daysLeft, until }: { daysLeft: number | null; until: string | null }) {
+  if (daysLeft === null || !until) return <span className="text-muted-foreground">—</span>;
+  const date = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${until}T00:00:00Z`));
+  if (daysLeft < 0) return <StatusPill tone="muted">Habis {date}</StatusPill>;
+  if (daysLeft <= 30) return <StatusPill tone="bad">{daysLeft === 0 ? "Habis hari ini" : `Habis dalam ${daysLeft} hari`}</StatusPill>;
+  return <span className="text-xs">s.d. {date}</span>;
+}
+

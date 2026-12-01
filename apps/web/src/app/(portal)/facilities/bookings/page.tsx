@@ -34,11 +34,15 @@ async function Content({ searchParams }: PageProps<"/facilities/bookings">) {
       ]
     : [{ key: "mine", label: "Semua pemesanan saya", href: "/facilities/bookings" }, ...ROOM_BOOKING_STATUSES.map((s) => ({ key: s, label: ROOM_BOOKING_STATUS_LABELS[s], href: `/facilities/bookings?status=${s}` }))];
   const current = manager ? (mine ? "mine" : (status ?? "PENDING")) : (status ?? "mine");
+  // Aksi seri cukup ditampilkan sekali, pada kejadian pertama tiap seri di daftar ini.
+  const seriesLead = new Set<string>();
+  const seenSeries = new Set<string>();
+  for (const b of res.ok ? res.data : []) if (b.series && !seenSeries.has(b.series.id)) { seenSeries.add(b.series.id); seriesLead.add(b.id); }
   return (
     <div className="flex flex-col gap-4">
       <Section title="Ajukan pemesanan" description="Benturan dengan pemesanan lain, penutupan ruang, dan jadwal pelajaran diperiksa saat diajukan dan saat disetujui.">
         {bookable.length ? (
-          <BookingForm rooms={bookable.map((r) => ({ value: r.id, label: `${r.code} · ${r.name}${r.capacity ? ` (${r.capacity} orang)` : ""}${r.blockedNow ? " · sedang ditutup" : ""}` }))} today={today} />
+          <BookingForm rooms={bookable.map((r) => ({ value: r.id, label: `${r.code} · ${r.name}${r.capacity ? ` (${r.capacity} orang)` : ""}${r.blockedNow ? " · sedang ditutup" : ""}` }))} today={today} canAcademic={manager || me.permissions.includes("curriculum:manage")} />
         ) : (
           <p className="text-sm text-muted-foreground">Belum ada ruang yang dapat dipesan.{manager ? " Tandai ruang di Pengaturan ruang." : ""}</p>
         )}
@@ -49,10 +53,20 @@ async function Content({ searchParams }: PageProps<"/facilities/bookings">) {
           {res.data.map((b) => (
             <li key={b.id} className="grid gap-3 rounded-2xl border bg-card p-4 text-sm md:grid-cols-[1fr_auto]">
               <div className="flex flex-col gap-1">
-                <p className="flex flex-wrap items-center gap-2"><span className="font-medium">{b.title}</span><StatusPill tone={tone(b.status)}>{ROOM_BOOKING_STATUS_LABELS[b.status]}</StatusPill></p>
+                <p className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">{b.title}</span><StatusPill tone={tone(b.status)}>{ROOM_BOOKING_STATUS_LABELS[b.status]}</StatusPill>
+                  {b.category === "ACADEMIC" && <StatusPill tone="warn">Akademik</StatusPill>}
+                  {b.series && <StatusPill>Seri mingguan · {b.series.active} aktif</StatusPill>}
+                </p>
                 <p>{b.room.code} · {b.room.name} · {formatDate(b.date)}, {b.startTime}–{b.endTime}{b.participants ? ` · ${b.participants} orang` : ""}</p>
                 <p className="text-xs text-muted-foreground">Diajukan {b.requester.name}, {formatDateTime(b.createdAt)}</p>
                 {b.decisionNote && <p className="text-muted-foreground">Catatan: {b.decisionNote}</p>}
+                {b.displaces.length > 0 && (
+                  <div role="note" className="text-xs">
+                    Bila disetujui akan menggeser:
+                    <ul className="list-disc pl-5">{b.displaces.map((d) => <li key={d}>{d}</li>)}</ul>
+                  </div>
+                )}
                 {b.conflicts.length > 0 && (
                   <div role="note" className="text-primary">
                     Bentrok saat ini:
@@ -62,6 +76,12 @@ async function Content({ searchParams }: PageProps<"/facilities/bookings">) {
               </div>
               <div className="flex flex-col items-start gap-2">
                 {manager && b.status === "PENDING" && <DecisionButtons path={`/facilities/bookings/${b.id}/decision`} subject={`pemesanan ${b.room.code} "${b.title}"`} />}
+                {manager && b.status === "PENDING" && b.series && b.series.active > 1 && seriesLead.has(b.id) && (
+                  <EditToggle label="Putuskan seluruh seri"><DecisionButtons path={`/facilities/bookings/series/${b.series.id}/decision`} subject={`semua pertemuan seri "${b.title}" yang menunggu`} /></EditToggle>
+                )}
+                {b.series && b.series.active > 1 && seriesLead.has(b.id) && (b.requester.id === me.user.id || manager) && (b.status === "PENDING" || b.status === "APPROVED") && (
+                  <ActionButton path={`/facilities/bookings/series/${b.series.id}/cancel`} label="Batalkan sisa seri" variant="ghost" confirm={`Batalkan semua pertemuan "${b.title}" yang belum lewat?`} />
+                )}
                 {(b.status === "PENDING" || b.status === "APPROVED") && (b.requester.id === me.user.id || manager) && (
                   <ActionButton path={`/facilities/bookings/${b.id}/cancel`} label="Batalkan pemesanan" variant="ghost" confirm={`Batalkan pemesanan "${b.title}"?`} />
                 )}

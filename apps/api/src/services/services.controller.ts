@@ -65,6 +65,7 @@ const StudentQuery = z.object({ studentId: z.uuid().optional() });
 const AchievementQuery = z.object({ status: z.enum(['SUBMITTED', 'VERIFIED', 'REJECTED']).optional(), extracurricularId: z.uuid().optional() });
 /** Batas keras parser multipart; batas sebenarnya (MAX_UPLOAD_MB) diperiksa di service. */
 const HARD_LIMIT = 50 * 1024 * 1024;
+const AssetDocumentBody = z.object({ title: z.string().trim().max(120).optional() });
 
 /** R3b layanan sekolah (PRD R3 E21–E24, ADR 0007). Scope milik sendiri, pembina, dan petugas diperiksa di service. */
 @ApiTags('Layanan')
@@ -271,6 +272,18 @@ export class ServicesController {
     return this.rooms.decide(auth, id, body, requestMeta(req));
   }
 
+  @Post('facilities/bookings/series/:seriesId/decision')
+  @RequirePermissions('facilities:manage')
+  decideSeries(@CurrentAuth() auth: AuthContext, @Param('seriesId', { schema: UuidParamSchema }) seriesId: string, @Body({ schema: BookingDecisionSchema }) body: z.infer<typeof BookingDecisionSchema>, @Req() req: Request) {
+    return this.rooms.decideSeries(auth, seriesId, body, requestMeta(req));
+  }
+
+  @Post('facilities/bookings/series/:seriesId/cancel')
+  @RequirePermissions('room-bookings:request')
+  cancelSeries(@CurrentAuth() auth: AuthContext, @Param('seriesId', { schema: UuidParamSchema }) seriesId: string, @Req() req: Request) {
+    return this.rooms.cancelSeries(auth, seriesId, requestMeta(req));
+  }
+
   @Post('facilities/bookings/:id/cancel')
   @HttpCode(204)
   @RequirePermissions('room-bookings:request')
@@ -348,6 +361,28 @@ export class ServicesController {
   @RequirePermissions('assets:manage')
   moveAsset(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Body({ schema: MoveAssetSchema }) body: z.infer<typeof MoveAssetSchema>, @Req() req: Request) {
     return this.maintenance.moveAsset(auth, id, body, requestMeta(req));
+  }
+
+  @Post('assets/:id/documents')
+  @RequirePermissions('assets:manage')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: HARD_LIMIT, files: 1 } }))
+  uploadAssetDocument(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Body({ schema: AssetDocumentBody }) body: z.infer<typeof AssetDocumentBody>, @UploadedFile() file: Upload | undefined, @Req() req: Request) {
+    return this.maintenance.uploadDocument(auth, id, body.title, file, requestMeta(req));
+  }
+
+  @Delete('asset-documents/:id')
+  @HttpCode(204)
+  @RequirePermissions('assets:manage')
+  removeAssetDocument(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Req() req: Request) {
+    return this.maintenance.removeDocument(auth, id, requestMeta(req));
+  }
+
+  @Get('asset-documents/:id/content')
+  @RequirePermissions('assets:manage')
+  async assetDocument(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Res({ passthrough: true }) res: Response) {
+    const file = await this.maintenance.openDocument(auth, id);
+    res.set({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" });
+    return new StreamableFile(file.stream, { type: file.mimeType, length: file.size, disposition: `attachment; filename*=UTF-8''${encodeURIComponent(file.fileName)}` });
   }
 
   @Get('maintenance/tickets')

@@ -186,6 +186,13 @@ export const ROOM_BOOKING_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'CANCEL
 export type RoomBookingStatus = (typeof ROOM_BOOKING_STATUSES)[number];
 export const ROOM_BOOKING_STATUS_LABELS: Record<RoomBookingStatus, string> = { PENDING: 'Menunggu', APPROVED: 'Disetujui', REJECTED: 'Ditolak', CANCELLED: 'Dibatalkan' };
 
+export const ROOM_BOOKING_CATEGORIES = ['GENERAL', 'ACADEMIC'] as const;
+export type RoomBookingCategory = (typeof ROOM_BOOKING_CATEGORIES)[number];
+export const ROOM_BOOKING_CATEGORY_LABELS: Record<RoomBookingCategory, string> = { GENERAL: 'Umum', ACADEMIC: 'Akademik (prioritas)' };
+
+/** Batas pemesanan berulang: paling lama 26 pekan dari tanggal pertama. */
+export const MAX_REPEAT_WEEKS = 26;
+
 export const RoomBookingSchema = z
   .object({
     roomId: z.uuid({ error: 'Pilih ruang.' }),
@@ -198,8 +205,29 @@ export const RoomBookingSchema = z
       .optional()
       .nullable()
       .transform((v) => (v === '' || v === undefined ? null : v)),
+    category: z.enum(ROOM_BOOKING_CATEGORIES).default('GENERAL'),
+    /** Isi untuk mengulang tiap pekan pada hari yang sama sampai tanggal ini. */
+    repeatUntil: isoDate.optional().nullable().or(z.literal('').transform(() => null)),
   })
-  .refine((v) => v.endTime > v.startTime, { path: ['endTime'], message: 'Jam selesai harus setelah jam mulai.' });
+  .refine((v) => v.endTime > v.startTime, { path: ['endTime'], message: 'Jam selesai harus setelah jam mulai.' })
+  .refine((v) => !v.repeatUntil || v.repeatUntil > v.date, { path: ['repeatUntil'], message: 'Tanggal akhir pengulangan harus setelah tanggal pertama.' })
+  .refine((v) => !v.repeatUntil || (Date.parse(v.repeatUntil) - Date.parse(v.date)) / 86_400_000 <= MAX_REPEAT_WEEKS * 7, { path: ['repeatUntil'], message: `Pengulangan paling lama ${MAX_REPEAT_WEEKS} pekan.` });
+
+export interface BookingRequestResult {
+  /** Kejadian pertama (sama dengan ids[0]). */
+  id: string;
+  ids: string[];
+  seriesId: string | null;
+  created: number;
+  /** Tanggal yang dilewati karena bentrok (pemesanan berulang). */
+  skipped: { date: string; reason: string }[];
+}
+
+export interface SeriesDecisionResult {
+  approved: number;
+  rejected: number;
+  skipped: { date: string; reason: string }[];
+}
 
 export const BookingDecisionSchema = z.object({ approve: z.boolean(), note: optionalText(300) });
 
@@ -236,14 +264,19 @@ export interface RoomBookingView {
   requester: { id: string; name: string };
   title: string;
   participants: number | null;
+  category: RoomBookingCategory;
+  /** Seri mingguan: id seri dan jumlah kejadian aktif (menunggu/disetujui) dalam seri. */
+  series: { id: string; active: number } | null;
   date: string;
   startTime: string;
   endTime: string;
   status: RoomBookingStatus;
   decisionNote: string | null;
   createdAt: string;
-  /** Benturan saat ini (untuk pemesanan menunggu). */
+  /** Benturan saat ini yang menghalangi persetujuan (untuk pemesanan menunggu). */
   conflicts: string[];
+  /** Pemesanan umum yang akan digeser bila pemesanan akademik ini disetujui. */
+  displaces: string[];
 }
 
 export interface RoomBlockView {
@@ -309,8 +342,18 @@ export const AssetSchema = z.object({
   status: z.enum(ASSET_STATUSES).default('ACTIVE'),
   serialNumber: optionalText(80),
   acquiredOn: isoDate.optional().nullable().or(z.literal('').transform(() => null)),
+  warrantyUntil: isoDate.optional().nullable().or(z.literal('').transform(() => null)),
+  vendor: optionalText(120),
+  purchasePrice: z
+    .union([z.literal(''), z.coerce.number().int().min(0, { error: 'Harga tidak boleh negatif.' }).max(10_000_000_000)])
+    .optional()
+    .nullable()
+    .transform((v) => (v === '' || v === undefined ? null : v)),
   note: optionalText(300),
 });
+
+/** Batas pengingat garansi (hari sebelum habis). */
+export const WARRANTY_REMINDER_DAYS = 30;
 
 /** Ubah data aset tanpa lokasi (lokasi lewat perpindahan agar ada riwayat). */
 export const UpdateAssetSchema = AssetSchema.omit({ roomId: true, assetTag: true });
@@ -347,8 +390,22 @@ export interface AssetView {
   status: AssetStatus;
   serialNumber: string | null;
   acquiredOn: string | null;
+  warrantyUntil: string | null;
+  /** Sisa hari garansi (negatif = sudah habis), null bila tidak ada garansi. */
+  warrantyDaysLeft: number | null;
+  vendor: string | null;
+  purchasePrice: number | null;
   note: string | null;
   openTickets: number;
+}
+
+export interface AssetDocumentView {
+  id: string;
+  title: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: string;
 }
 
 export interface AssetMovementView {
@@ -402,6 +459,7 @@ export interface AssetDetail {
   asset: AssetView;
   movements: AssetMovementView[];
   tickets: TicketView[];
+  documents: AssetDocumentView[];
 }
 
 export interface MaintenanceOptions {
