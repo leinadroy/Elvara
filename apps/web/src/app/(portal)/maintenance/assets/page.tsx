@@ -17,6 +17,9 @@ async function Content({ searchParams }: PageProps<"/maintenance/assets">) {
   const rooms = options.ok ? options.data.rooms.map((r) => ({ value: r.id, label: `${r.code} · ${r.name}` })) : [];
   return (
     <div className="flex flex-col gap-4">
+      <Section title="Tambah aset" description="Tag aset unik per sekolah. Lokasi awal tercatat di riwayat perpindahan.">
+        <AssetForm rooms={rooms} />
+      </Section>
       <form role="search" action="/maintenance/assets" className="flex flex-wrap items-end gap-2 text-sm">
         <label className="flex flex-col gap-1"><span className="font-medium">Cari tag, nama, kategori</span><input name="q" defaultValue={sp.q ?? ""} className="h-9 w-60 max-w-full rounded-md border bg-background px-3" /></label>
         <label className="flex flex-col gap-1"><span className="font-medium">Lokasi</span>
@@ -58,9 +61,6 @@ async function Content({ searchParams }: PageProps<"/maintenance/assets">) {
           </table>
         </div>
       )}
-      <Section title="Tambah aset" description="Tag aset unik per sekolah. Lokasi awal tercatat di riwayat perpindahan.">
-        <AssetForm rooms={rooms} />
-      </Section>
     </div>
   );
 }
