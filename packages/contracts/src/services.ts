@@ -439,6 +439,7 @@ export const ExtracurricularSchema = z.object({
   scheduleText: optionalText(120),
   roomId: z.uuid().optional().nullable().or(z.literal('').transform(() => null)),
   capacity: intIn(1, 500, 'Kapasitas'),
+  requiresConsent: z.boolean().default(false),
 });
 
 export const ExtracurricularStatusSchema = z.object({ status: z.enum(EXTRACURRICULAR_STATUSES) });
@@ -460,6 +461,8 @@ export interface ExtracurricularView {
   scheduleText: string | null;
   room: { id: string; code: string; name: string } | null;
   capacity: number;
+  /** Pendaftaran perlu persetujuan wali sebelum dapat diterima. */
+  requiresConsent: boolean;
   status: ExtracurricularStatus;
   academicYear: { id: string; name: string };
   coaches: { id: string; fullName: string }[];
@@ -472,6 +475,7 @@ export interface MemberView {
   id: string;
   student: { id: string; fullName: string; nis: string; classGroup: string | null };
   status: MemberStatus;
+  consentStatus: ConsentStatus;
   appliedAt: string;
   decisionNote: string | null;
   attendance: { present: number; total: number };
@@ -496,13 +500,17 @@ export interface ExtracurricularDetail {
 export interface ExSessionDetail {
   session: ExSessionView;
   extracurricular: { id: string; name: string };
+  /** Peserta yang punya pelajaran pada jam sesi ini (peringatan, tidak memblokir). */
+  clashes: string[];
   roster: { studentId: string; fullName: string; nis: string; status: ExAttendanceStatus | null }[];
 }
 
 /** Ekskul untuk siswa (atau anak wali): yang dibuka dan keanggotaannya sendiri. */
 export interface MyExtracurriculars {
   open: (ExtracurricularView & { myStatus: MemberStatus | null; memberId: string | null })[];
-  mine: { memberId: string; extracurricular: ExtracurricularView; status: MemberStatus; attendance: { present: number; total: number } }[];
+  mine: { memberId: string; extracurricular: ExtracurricularView; status: MemberStatus; consentStatus: ConsentStatus; attendance: { present: number; total: number } }[];
+  /** Prestasi siswa (wali hanya melihat yang terverifikasi). */
+  achievements: AchievementView[];
 }
 
 export interface ExtracurricularOptions {
@@ -615,3 +623,64 @@ export interface TicketMaterialView {
   createdAt: string;
 }
 
+// ───────────── Persetujuan wali dan prestasi ekskul (ADR 0007) ─────────────
+
+export const CONSENT_STATUSES = ['NOT_REQUIRED', 'PENDING', 'GIVEN', 'DECLINED', 'REVOKED'] as const;
+export type ConsentStatus = (typeof CONSENT_STATUSES)[number];
+export const CONSENT_STATUS_LABELS: Record<ConsentStatus, string> = {
+  NOT_REQUIRED: 'Tidak perlu persetujuan wali',
+  PENDING: 'Menunggu persetujuan wali',
+  GIVEN: 'Disetujui wali',
+  DECLINED: 'Ditolak wali',
+  REVOKED: 'Persetujuan dicabut',
+};
+
+export const ConsentDecisionSchema = z
+  .object({ decision: z.enum(['GIVEN', 'DECLINED', 'REVOKED']), note: optionalText(300) })
+  .refine((v) => v.decision === 'GIVEN' || !!v.note, { path: ['note'], message: 'Tulis alasannya.' });
+
+export const ACHIEVEMENT_LEVELS = ['SCHOOL', 'DISTRICT', 'REGENCY', 'PROVINCE', 'NATIONAL', 'INTERNATIONAL'] as const;
+export type AchievementLevel = (typeof ACHIEVEMENT_LEVELS)[number];
+export const ACHIEVEMENT_LEVEL_LABELS: Record<AchievementLevel, string> = {
+  SCHOOL: 'Sekolah',
+  DISTRICT: 'Kecamatan',
+  REGENCY: 'Kabupaten/Kota',
+  PROVINCE: 'Provinsi',
+  NATIONAL: 'Nasional',
+  INTERNATIONAL: 'Internasional',
+};
+
+export const ACHIEVEMENT_STATUSES = ['SUBMITTED', 'VERIFIED', 'REJECTED'] as const;
+export type AchievementStatus = (typeof ACHIEVEMENT_STATUSES)[number];
+export const ACHIEVEMENT_STATUS_LABELS: Record<AchievementStatus, string> = { SUBMITTED: 'Menunggu verifikasi', VERIFIED: 'Terverifikasi', REJECTED: 'Ditolak' };
+
+export const AchievementSchema = z.object({
+  /** Wajib bila dicatat pembina/koordinator; diabaikan bila siswa mengajukan sendiri. */
+  studentId: z.uuid().optional().nullable().or(z.literal('').transform(() => null)),
+  extracurricularId: z.uuid().optional().nullable().or(z.literal('').transform(() => null)),
+  title: z.string().trim().min(3, { error: 'Nama lomba/kegiatan minimal 3 karakter.' }).max(200),
+  level: z.enum(ACHIEVEMENT_LEVELS),
+  result: z.string().trim().min(2, { error: 'Isi hasil, mis. Juara 1.' }).max(80),
+  organizer: optionalText(150),
+  eventDate: isoDate,
+});
+
+export const VerifyAchievementSchema = z
+  .object({ approve: z.boolean(), note: optionalText(300) })
+  .refine((v) => v.approve || !!v.note, { path: ['note'], message: 'Tulis alasan penolakan.' });
+
+export interface AchievementView {
+  id: string;
+  student: { id: string; fullName: string; nis: string };
+  extracurricular: { id: string; name: string } | null;
+  title: string;
+  level: AchievementLevel;
+  result: string;
+  organizer: string | null;
+  eventDate: string;
+  status: AchievementStatus;
+  verifyNote: string | null;
+  proof: { fileName: string; sizeBytes: number } | null;
+  /** Aksi yang boleh dilakukan pengguna saat ini. */
+  can: { verify: boolean; uploadProof: boolean };
+}

@@ -21,6 +21,13 @@ async function Content({ params }: PageProps<"/extracurriculars/sessions/[sessio
       <p className="text-sm">
         <span className="font-medium">{extracurricular.name}</span> · {weekdayOf(s.date)}, {formatDate(s.date)} · {s.startTime}–{s.endTime}{s.topic ? ` · ${s.topic}` : ""}
       </p>
+      {res.data.clashes.length > 0 && (
+        <div role="note" className="rounded-2xl border border-primary bg-card p-3 text-sm">
+          <p className="font-medium text-primary">Bentrok dengan jadwal kelas ({res.data.clashes.length} peserta)</p>
+          <ul className="list-disc pl-5 text-xs">{res.data.clashes.map((c) => <li key={c}>{c}</li>)}</ul>
+          <p className="text-xs text-muted-foreground">Hanya peringatan. Pertimbangkan mengubah jam sesi.</p>
+        </div>
+      )}
       <EditToggle label="Ubah jadwal sesi" size="sm"><EditSessionForm session={s} /></EditToggle>
       <AttendanceSheet detail={res.data} />
     </div>

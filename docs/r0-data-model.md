@@ -280,3 +280,14 @@ Ditambahkan untuk [PRD R3](prd-r3.md) tahap R3b dengan aturan default [ADR 0007]
 | `maintenance_ticket` (+`planId`) | tiket yang dibuat dari rencana | Penutupan tiket menggeser `nextDueOn` rencana |
 
 **Angka beranda R3b (E25).** Staf/admin: pinjaman terlambat, tiket terbuka (prioritas tinggi). Admin: pemesanan ruang menunggu. Petugas: tiket yang ditugaskan. Pembina/kurikulum: pendaftar ekskul menunggu. Peminjam: buku yang sedang dipinjam.
+
+**Tambahan lampiran cuti dan ekskul lanjutan (3 tabel + 3 kolom).**
+
+| Tabel | Kolom utama | Aturan |
+| --- | --- | --- |
+| `leave_type` (+`requiresAttachment`) | kolom R3a + penanda wajib lampiran | Pengajuan jenis ini tidak dapat disetujui tanpa lampiran |
+| `leave_attachment` | `leaveRequestId`, `fileName`, `mimeType`, `sizeBytes`, `sha256`, `storageKey`, `uploadedById` | Maks. 3 per pengajuan, hanya selama menunggu; file privat |
+| `extracurricular` (+`requiresConsent`), `extracurricular_member` (+`consentStatus`) | `NOT_REQUIRED`/`PENDING`/`GIVEN`/`DECLINED`/`REVOKED` | Pendaftar dengan persetujuan menunggu tidak dapat diterima |
+| `guardian_consent` | `memberId`, `guardianId`, `decision` (`GIVEN`/`DECLINED`/`REVOKED`), `note`, `decidedAt` | Riwayat keputusan wali, tidak diubah |
+| `achievement` | `studentId`, `extracurricularId`, `title`, `level`, `result`, `organizer`, `eventDate`, `status` (`SUBMITTED`/`VERIFIED`/`REJECTED`), verifikasi, bukti (`proof*`) | Wali hanya melihat yang terverifikasi; bukti file privat |
+

@@ -25,7 +25,10 @@ R3b ([PRD R3](../prd-r3.md) bagian 8) membutuhkan pemilik proses tiap layanan, k
 | Material dan biaya | Dicatat petugas atau pengelola selama tiket terbuka: nama, jumlah, satuan, harga satuan (rupiah). Hanya referensi laporan, bukan transaksi keuangan. |
 | Belum termasuk (aset) | Garansi/dokumen aset, stok gudang material, integrasi pengadaan dan keuangan. |
 | Ekstrakurikuler | Per tahun ajaran; status draf → dibuka → ditutup. Siswa mendaftar sendiri; koordinator atau pembina menerima/menolak; bila penuh masuk **daftar tunggu**; pengunduran diri menaikkan daftar tunggu pertama. Tanpa persetujuan wali (wali dapat melihat). Kehadiran latihan dicatat pembina, terpisah dari absensi kelas. |
-| Belum termasuk (ekskul) | Persetujuan wali, biaya, prestasi/kompetisi, benturan dengan jadwal kelas. |
+| Persetujuan wali | Diatur per ekskul ("wajib persetujuan wali"). Pendaftar menunggu wali terverifikasi menyetujui sebelum dapat diterima; wali dapat menolak (pendaftaran ditolak) atau mencabut persetujuan (keanggotaan berakhir, daftar tunggu naik). Setiap keputusan wali tersimpan sebagai riwayat. |
+| Prestasi | Siswa mengajukan prestasinya (dengan bukti) dan menunggu verifikasi pembina ekskul terkait atau koordinator. Prestasi yang dicatat pembina/koordinator langsung terverifikasi. Wali hanya melihat yang terverifikasi. |
+| Benturan jadwal | Sesi latihan menampilkan peringatan bila peserta punya pelajaran terbit pada jam itu (tidak memblokir). |
+| Belum termasuk (ekskul) | Biaya ekskul (menunggu R3c), publikasi prestasi ke luar aplikasi. |
 
 ## Alasan
 
@@ -33,9 +36,9 @@ Default ini cukup untuk pilot dan dapat dijelaskan dalam satu halaman. Kuota, la
 
 ## Konsekuensi
 
-- Skema: `library_policy`, `catalog_item`, `book_copy`, `loan`, `library_fine`, `reservation`, `digital_resource`; `room.bookable`, `room_booking`, `room_block`; `asset`, `asset_movement`, `maintenance_ticket` (+`planId`), `ticket_event`, `maintenance_plan`, `ticket_material`; `extracurricular`, `extracurricular_coach`, `extracurricular_member`, `extracurricular_session`, `extracurricular_attendance`.
+- Skema: `library_policy`, `catalog_item`, `book_copy`, `loan`, `library_fine`, `reservation`, `digital_resource`; `room.bookable`, `room_booking`, `room_block`; `asset`, `asset_movement`, `maintenance_ticket` (+`planId`), `ticket_event`, `maintenance_plan`, `ticket_material`; `extracurricular` (+`requiresConsent`), `extracurricular_coach`, `extracurricular_member` (+`consentStatus`), `extracurricular_session`, `extracurricular_attendance`, `guardian_consent`, `achievement`.
 - Pemetaan izin peran ada di `apps/api/src/auth/permissions.ts`; kebijakan pinjam awal dibuat seed dan dapat diubah di halaman Perpustakaan.
 
 ## Masih terbuka
 
-Pemilik proses sebenarnya tiap layanan, besaran denda dan cara bayar, lama simpan reservasi, pemesanan ruang berulang dan prioritas akademik, SLA tiket, persetujuan wali dan biaya ekskul, publikasi prestasi.
+Pemilik proses sebenarnya tiap layanan, besaran denda dan cara bayar, lama simpan reservasi, pemesanan ruang berulang dan prioritas akademik, SLA tiket, biaya ekskul, publikasi prestasi.

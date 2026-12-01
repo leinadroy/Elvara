@@ -21,8 +21,9 @@ async function Content() {
         <ul className="flex flex-col divide-y rounded-2xl border bg-card">
           {res.data.map((t) => (
             <li key={t.id} className={`flex flex-wrap items-center gap-3 p-4 text-sm ${t.isActive ? "" : "text-muted-foreground"}`}>
-              <span className="min-w-0 flex-1"><span className="font-medium">{t.name}</span> <span className="text-xs text-muted-foreground">{t.code}</span><span className="block text-xs text-muted-foreground">{t.annualQuotaDays === null ? "Tanpa kuota" : `Kuota ${t.annualQuotaDays} hari per tahun ajaran`}{t.isActive ? "" : " · nonaktif"}</span></span>
-              <ActionButton method="PUT" path={`/leave-types/${t.id}`} body={{ code: t.code, name: t.name, annualQuotaDays: t.annualQuotaDays, isActive: !t.isActive }} label={t.isActive ? "Nonaktifkan" : "Aktifkan"} variant="ghost" />
+              <span className="min-w-0 flex-1"><span className="font-medium">{t.name}</span> <span className="text-xs text-muted-foreground">{t.code}</span><span className="block text-xs text-muted-foreground">{t.annualQuotaDays === null ? "Tanpa kuota" : `Kuota ${t.annualQuotaDays} hari per tahun ajaran`}{t.requiresAttachment ? " · wajib lampiran" : ""}{t.isActive ? "" : " · nonaktif"}</span></span>
+              <ActionButton method="PUT" path={`/leave-types/${t.id}`} body={{ code: t.code, name: t.name, annualQuotaDays: t.annualQuotaDays, isActive: t.isActive, requiresAttachment: !t.requiresAttachment }} label={t.requiresAttachment ? "Lampiran tidak wajib" : "Wajibkan lampiran"} variant="ghost" />
+              <ActionButton method="PUT" path={`/leave-types/${t.id}`} body={{ code: t.code, name: t.name, annualQuotaDays: t.annualQuotaDays, isActive: !t.isActive, requiresAttachment: t.requiresAttachment }} label={t.isActive ? "Nonaktifkan" : "Aktifkan"} variant="ghost" />
             </li>
           ))}
         </ul>

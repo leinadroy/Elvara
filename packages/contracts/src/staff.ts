@@ -172,6 +172,7 @@ export const LeaveTypeSchema = z.object({
   name: z.string().trim().min(3).max(60),
   annualQuotaDays: z.number().int().min(0).max(365).nullable(),
   isActive: z.boolean().default(true),
+  requiresAttachment: z.boolean().default(false),
 });
 
 export interface LeaveTypeView {
@@ -180,6 +181,8 @@ export interface LeaveTypeView {
   name: string;
   annualQuotaDays: number | null;
   isActive: boolean;
+  /** Wajib lampiran bukti sebelum disetujui (mis. sakit → surat dokter). */
+  requiresAttachment: boolean;
 }
 
 export const LEAVE_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'] as const;
@@ -210,7 +213,7 @@ export interface LeaveBalance {
 export interface LeaveRequestView {
   id: string;
   employee: { id: string; fullName: string; position: string; isTeacher: boolean };
-  type: { id: string; code: string; name: string };
+  type: { id: string; code: string; name: string; requiresAttachment: boolean };
   startDate: string;
   endDate: string;
   days: number;
@@ -222,6 +225,15 @@ export interface LeaveRequestView {
   createdAt: string;
   /** Guru: jumlah pertemuan mengajar terjadwal dalam rentang cuti (FR-19.6). */
   affectedLessons: number;
+  attachments: LeaveAttachmentView[];
+}
+
+export interface LeaveAttachmentView {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: string;
 }
 
 export interface MyLeave {

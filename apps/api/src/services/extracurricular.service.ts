@@ -1,5 +1,6 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type {
+  ConsentDecisionSchema,
   ExAttendanceSchema,
   ExSessionDetail,
   ExSessionSchema,
@@ -15,13 +16,14 @@ import type {
 } from '@smart-school/contracts';
 import type { z } from 'zod';
 import { activeOn } from '../academics/classes.service.js';
+import { AchievementsService } from './achievements.service.js';
 import { ScopeService } from '../academics/scope.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthContext } from '../auth/auth.types.js';
 import { conflict, validationFailed } from '../common/api-exception.filter.js';
 import { fromDbDate, toDbDate } from '../common/dates.js';
 import type { RequestMeta } from '../common/request-meta.js';
-import { todayIn } from '../common/school-time.js';
+import { isoDayOfWeek, todayIn } from '../common/school-time.js';
 import { NotificationsService } from '../communications/notifications.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -47,6 +49,7 @@ export class ExtracurricularService {
     private readonly audit: AuditService,
     private readonly scope: ScopeService,
     private readonly notifications: NotificationsService,
+    private readonly achievements: AchievementsService,
   ) {}
 
   private isCoordinator(auth: AuthContext) {
@@ -70,7 +73,7 @@ export class ExtracurricularService {
 
   private view(r: ExRow, counts: ExtracurricularView['counts'], auth: AuthContext, me: string | null): ExtracurricularView {
     return {
-      id: r.id, code: r.code, name: r.name, category: r.category, description: r.description, scheduleText: r.scheduleText, room: r.room, capacity: r.capacity, status: r.status,
+      id: r.id, code: r.code, name: r.name, category: r.category, description: r.description, scheduleText: r.scheduleText, room: r.room, capacity: r.capacity, requiresConsent: r.requiresConsent, status: r.status,
       academicYear: r.academicYear, coaches: r.coaches.map((c) => ({ id: c.employee.id, fullName: c.employee.person.fullName })), counts,
       myRole: this.isCoordinator(auth) ? 'COORDINATOR' : me && r.coaches.some((c) => c.employeeId === me) ? 'COACH' : null,
     };
@@ -127,7 +130,7 @@ export class ExtracurricularService {
         .map((m) => ({
           id: m.id,
           student: { id: m.student.id, fullName: m.student.person.fullName, nis: m.student.nis, classGroup: m.student.enrollments[0]?.classGroup.code ?? null },
-          status: m.status, appliedAt: m.appliedAt.toISOString(), decisionNote: m.decisionNote,
+          status: m.status, consentStatus: m.consentStatus, appliedAt: m.appliedAt.toISOString(), decisionNote: m.decisionNote,
           attendance: { present: att.filter((a) => a.studentId === m.studentId && a.status === 'PRESENT').length, total: att.filter((a) => a.studentId === m.studentId).length },
         }))
         .sort((a, b) => order[a.status] - order[b.status]),
@@ -226,7 +229,17 @@ export class ExtracurricularService {
     if (!year || year.id !== ex.academicYearId) throw conflict('Ekskul ini bukan untuk tahun ajaran berjalan.');
     try {
       const m = await this.prisma.$transaction(async (tx) => {
-        const row = await tx.extracurricularMember.create({ data: { extracurricularId: id, studentId: student.id } });
+        const row = await tx.extracurricularMember.create({ data: { extracurricularId: id, studentId: student.id, consentStatus: ex.requiresConsent ? 'PENDING' : 'NOT_REQUIRED' } });
+        if (ex.requiresConsent) {
+          const now = new Date();
+          const guardians = await tx.studentGuardian.findMany({
+            where: { studentId: student.id, status: 'VERIFIED', validFrom: { lte: now }, OR: [{ validUntil: null }, { validUntil: { gt: now } }] },
+            select: { guardian: { select: { person: { select: { user: { select: { id: true } } } } } } },
+          });
+          const uids = guardians.map((g) => g.guardian.person.user?.id).filter((u): u is string => !!u);
+          await this.notifications.emit(tx, { schoolId: auth.schoolId, sourceEventId: `extracurricular.consent_needed:${row.id}`, eventType: 'extracurricular.consent_needed' },
+            uids.map((u) => ({ recipientId: u, title: `Persetujuan ekskul ${ex.name}`, body: 'Anak Anda mendaftar ekskul yang memerlukan persetujuan wali.', link: '/guardian/extracurriculars' })));
+        }
         await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'extracurricular.apply', entityType: 'extracurricular_member', entityId: row.id, requestId: meta.requestId, metadata: { extracurricularId: id } }, tx);
         const coachUsers = ex.coaches.map((c) => c.employee.person.user?.id).filter((u): u is string => !!u);
         await this.notifications.emit(tx, { schoolId: auth.schoolId, sourceEventId: `extracurricular.applied:${row.id}`, eventType: 'extracurricular.applied' },
@@ -257,6 +270,7 @@ export class ExtracurricularService {
     if (!m) throw new NotFoundException('Pendaftaran tidak ditemukan.');
     const { row } = await this.manageable(auth, m.extracurricularId);
     if (m.status !== 'APPLIED' && m.status !== 'WAITLISTED') throw conflict('Pendaftaran sudah diputuskan.');
+    if (input.accept && m.consentStatus === 'PENDING') throw validationFailed('Menunggu persetujuan wali; pendaftar belum dapat diterima.');
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM extracurricular WHERE id = ${row.id}::uuid FOR UPDATE`;
       let to: MemberStatus = 'REJECTED';
@@ -276,6 +290,43 @@ export class ExtracurricularService {
         ]);
       }
       return { status: to };
+    }, { timeout: 20000 });
+  }
+
+  // ───────────── Persetujuan wali (ADR 0007) ─────────────
+
+  /**
+   * Wali (hubungan terverifikasi) memutuskan pendaftaran anaknya: setuju, tolak (pendaftaran ditolak), atau cabut
+   * persetujuan yang sudah diberikan (keanggotaan berakhir; daftar tunggu naik). Setiap keputusan disimpan sebagai riwayat.
+   */
+  async consent(auth: AuthContext, memberId: string, input: z.infer<typeof ConsentDecisionSchema>, meta: RequestMeta) {
+    if (auth.activeRole !== 'GUARDIAN' || !auth.personId) throw new ForbiddenException('Persetujuan diberikan orang tua/wali.');
+    const m = await this.prisma.extracurricularMember.findFirst({
+      where: { id: memberId, extracurricular: { schoolId: auth.schoolId } },
+      include: { extracurricular: { select: { id: true, name: true, coaches: { select: { employee: { select: { person: { select: { user: { select: { id: true } } } } } } } } } }, student: { select: { person: { select: { fullName: true } } } } },
+    });
+    if (!m || !(await this.scope.guardianChildIds(auth, 'academic')).includes(m.studentId)) throw new NotFoundException('Pendaftaran tidak ditemukan.');
+    const guardian = await this.prisma.guardian.findFirst({ where: { personId: auth.personId, schoolId: auth.schoolId }, select: { id: true } });
+    if (!guardian) throw new ForbiddenException('Akun ini tidak terhubung ke data wali.');
+    const active = m.status === 'APPLIED' || m.status === 'ACCEPTED' || m.status === 'WAITLISTED';
+    if (input.decision === 'REVOKED' ? m.consentStatus !== 'GIVEN' || !active : m.consentStatus !== 'PENDING' || !active) {
+      throw conflict(input.decision === 'REVOKED' ? 'Hanya persetujuan yang sudah diberikan dan masih berlaku yang dapat dicabut.' : 'Pendaftaran ini tidak sedang menunggu persetujuan wali.');
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await tx.guardianConsent.create({ data: { memberId, guardianId: guardian.id, decision: input.decision, note: input.note } });
+      if (input.decision === 'GIVEN') {
+        await tx.extracurricularMember.update({ where: { id: memberId }, data: { consentStatus: 'GIVEN' } });
+      } else if (input.decision === 'DECLINED') {
+        await tx.extracurricularMember.update({ where: { id: memberId }, data: { consentStatus: 'DECLINED', status: 'REJECTED', decidedAt: new Date(), decisionNote: `Wali tidak menyetujui: ${input.note}` } });
+      } else {
+        await tx.extracurricularMember.update({ where: { id: memberId }, data: { consentStatus: 'REVOKED', status: 'WITHDRAWN', withdrawnAt: new Date(), decisionNote: `Persetujuan wali dicabut: ${input.note}` } });
+        if (m.status === 'ACCEPTED') await this.promoteWaitlist(tx, m.extracurricularId, auth.userId);
+      }
+      await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: `extracurricular.consent_${input.decision.toLowerCase()}`, entityType: 'extracurricular_member', entityId: memberId, requestId: meta.requestId, metadata: { note: input.note } }, tx);
+      const coachUsers = m.extracurricular.coaches.map((c) => c.employee.person.user?.id).filter((u): u is string => !!u);
+      const verb = input.decision === 'GIVEN' ? 'menyetujui' : input.decision === 'DECLINED' ? 'menolak' : 'mencabut persetujuan';
+      await this.notifications.emit(tx, { schoolId: auth.schoolId, sourceEventId: `extracurricular.consent:${memberId}:${input.decision}`, eventType: 'extracurricular.consent' },
+        coachUsers.map((u) => ({ recipientId: u, title: `Wali ${verb}: ${m.extracurricular.name}`, body: m.student.person.fullName, link: `/extracurriculars/${m.extracurricularId}` })));
     }, { timeout: 20000 });
   }
 
@@ -321,10 +372,33 @@ export class ExtracurricularService {
     return {
       session: this.sessionView(s),
       extracurricular: { id: row.id, name: row.name },
+      clashes: await this.clashes(row.schoolId, s, members.map((m) => ({ studentId: m.studentId, name: m.student.person.fullName }))),
       roster: members
         .map((m) => ({ studentId: m.studentId, fullName: m.student.person.fullName, nis: m.student.nis, status: s.attendance.find((a) => a.studentId === m.studentId)?.status ?? null }))
         .sort((a, b) => a.fullName.localeCompare(b.fullName)),
     };
+  }
+
+  /** Peserta yang punya pelajaran terbit pada jam sesi (memperhitungkan pelajaran yang ditiadakan). */
+  private async clashes(schoolId: string, s: { date: Date; startTime: string; endTime: string }, members: { studentId: string; name: string }[]) {
+    const date = fromDbDate(s.date);
+    const d = s.date;
+    const out: string[] = [];
+    for (const m of members) {
+      const cls = await this.scope.classOf(m.studentId, date);
+      if (!cls) continue;
+      const slots = await this.prisma.timetableSlot.findMany({
+        where: {
+          weekday: isoDayOfWeek(date), startTime: { lt: s.endTime }, endTime: { gt: s.startTime },
+          version: { schoolId, classGroupId: cls.id, status: 'PUBLISHED', term: { startDate: { lte: d }, endDate: { gte: d } }, OR: [{ effectiveFrom: null }, { effectiveFrom: { lte: d } }] },
+          NOT: { exceptions: { some: { exceptionDate: d, kind: 'CANCELLED' } } },
+        },
+        select: { startTime: true, endTime: true, teachingAssignment: { select: { subject: { select: { name: true } } } } },
+        orderBy: { startTime: 'asc' },
+      });
+      for (const sl of slots) out.push(`${m.name} (${cls.code}): ${sl.teachingAssignment.subject.name} ${sl.startTime}–${sl.endTime}`);
+    }
+    return out;
   }
 
   async saveAttendance(auth: AuthContext, sessionId: string, input: z.infer<typeof ExAttendanceSchema>, meta: RequestMeta) {
@@ -372,8 +446,9 @@ export class ExtracurricularService {
         .filter((m) => m.status !== 'WITHDRAWN')
         .map((m) => {
           const mine = att.filter((a) => a.session.extracurricularId === m.extracurricularId);
-          return { memberId: m.id, extracurricular: this.view(m.extracurricular, c(m.extracurricularId), auth, null), status: m.status, attendance: { present: mine.filter((a) => a.status === 'PRESENT').length, total: mine.length } };
+          return { memberId: m.id, extracurricular: this.view(m.extracurricular, c(m.extracurricularId), auth, null), status: m.status, consentStatus: m.consentStatus, attendance: { present: mine.filter((a) => a.status === 'PRESENT').length, total: mine.length } };
         }),
+      achievements: await this.achievements.forStudent(auth, sid, auth.activeRole !== 'STUDENT'),
     };
   }
 

@@ -38,6 +38,10 @@ async function Content({ searchParams }: PageProps<"/management/leave">) {
                 )}
                 {r.decisionNote && <p className="text-muted-foreground">Catatan: {r.decisionNote}</p>}
                 {r.cancelReason && <p className="text-muted-foreground">Dibatalkan: {r.cancelReason}</p>}
+                {r.attachments.length > 0 && (
+                  <p className="flex flex-wrap gap-2">Lampiran: {r.attachments.map((a) => <a key={a.id} href={`/api/v1/leave-attachments/${a.id}/content`} className="text-primary underline">{a.fileName}</a>)}</p>
+                )}
+                {r.type.requiresAttachment && !r.attachments.length && r.status === "PENDING" && <p className="text-primary">Wajib lampiran bukti: belum diunggah, belum dapat disetujui.</p>}
                 <p className="text-xs text-muted-foreground">Diajukan {formatDateTime(r.createdAt)}</p>
               </div>
               {r.status === "PENDING" && <DecisionButtons path={`/leave-requests/${r.id}/decision`} subject={`${r.type.name} ${r.employee.fullName}`} />}

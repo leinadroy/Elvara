@@ -13,7 +13,7 @@ import {
   type ExtracurricularView,
 } from "@smart-school/contracts";
 import { ConfirmButton } from "@/components/actions";
-import { SelectField, TextAreaField, TextField } from "@/components/form";
+import { CheckboxField, SelectField, TextAreaField, TextField } from "@/components/form";
 import { InlineForm } from "@/components/inline-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,6 +29,7 @@ export function ExtracurricularForm({ rooms, current }: { rooms: Opt[]; current?
       schema={ExtracurricularSchema}
       submitLabel={current ? "Simpan perubahan" : "Buat ekskul"}
       resetOnSuccess={!current}
+      booleans={["requiresConsent"]}
       className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
       fields={(e) => (
         <>
@@ -36,6 +37,7 @@ export function ExtracurricularForm({ rooms, current }: { rooms: Opt[]; current?
           <TextField name="name" label="Nama" required defaultValue={current?.name} errors={e} />
           <TextField name="category" label="Kategori" required defaultValue={current?.category} errors={e} placeholder="mis. Olahraga, Seni, Sosial" />
           <TextField name="capacity" label="Kapasitas" type="number" inputMode="numeric" required defaultValue={current?.capacity ?? 30} errors={e} />
+          <div className="self-end"><CheckboxField name="requiresConsent" label="Wajib persetujuan wali" defaultChecked={current?.requiresConsent ?? false} description="Pendaftar baru dapat diterima setelah wali menyetujui." /></div>
           <TextField name="scheduleText" label="Jadwal latihan" defaultValue={current?.scheduleText} errors={e} placeholder="mis. Jumat 14.00–16.00" />
           <SelectField name="roomId" label="Lokasi" placeholder="Belum ditentukan" defaultValue={current?.room?.id} options={rooms} errors={e} />
           <div className="sm:col-span-2 lg:col-span-3"><TextAreaField name="description" label="Uraian" defaultValue={current?.description} errors={e} /></div>

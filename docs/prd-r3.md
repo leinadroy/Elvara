@@ -56,6 +56,7 @@ R3 terlalu besar untuk satu rilis. Dibagi empat tahap yang bisa dirilis sendiri-
 | FR-19.5 | Pegawai dapat membatalkan pengajuan yang masih menunggu. Cuti yang sudah disetujui dibatalkan oleh pemberi persetujuan dengan alasan; saldo dan kehadiran dihitung ulang. | Must |
 | FR-19.6 | Untuk guru, pengajuan memperlihatkan jumlah pertemuan mengajar yang terdampak (di luar hari libur). Halaman **Guru pengganti** untuk kurikulum menampilkan setiap pertemuan pada cuti guru yang menunggu/disetujui mulai hari ini, dan kurikulum menetapkan guru pengganti atau meniadakan pertemuan per tanggal (perubahan jadwal R1; pengganti yang sedang mengajar ditolak). Kurikulum diberi tahu saat cuti guru disetujui. | Should |
 | FR-19.7 | Notifikasi dalam aplikasi ke pemberi persetujuan saat ada pengajuan baru, dan ke pegawai saat diputuskan. | Should |
+| FR-19.8 | Pegawai melampirkan bukti (PDF/gambar) pada pengajuan yang menunggu. Jenis yang ditandai wajib lampiran (default: sakit) tidak dapat disetujui tanpa lampiran; lampiran hanya dibuka pemilik dan pemberi persetujuan. | Should |
 
 ### E20. Beranda R3a
 
@@ -151,6 +152,9 @@ Dasar: modul [perpustakaan](library_learning_resource_management.md), [fasilitas
 | FR-24.3 | Koordinator atau pembina menerima/menolak. Penerimaan melebihi kapasitas tidak mungkin (atomik); bila penuh pendaftar masuk daftar tunggu, dan pengunduran diri menaikkan daftar tunggu pertama. | Must |
 | FR-24.4 | Pembina membuat sesi latihan dan mencatat kehadiran peserta (hadir, izin, alpa), terpisah dari absensi kelas. Pembina hanya melihat ekskul yang ditugaskan kepadanya. | Must |
 | FR-24.5 | Wali melihat ekskul anaknya beserta status dan rekap kehadiran latihan. | Should |
+| FR-24.6 | Ekskul dapat mewajibkan persetujuan wali: pendaftar baru diterima setelah wali terverifikasi menyetujui; wali dapat menolak atau mencabut persetujuan; riwayat keputusan tersimpan. | Should |
+| FR-24.7 | Prestasi siswa (lomba, tingkat, hasil, tanggal, bukti) diajukan siswa atau dicatat pembina/koordinator; pengajuan siswa diverifikasi sebelum tampil ke wali. | Should |
+| FR-24.8 | Sesi latihan memperingatkan bila peserta punya pelajaran terbit pada jam yang sama. | Could |
 
 ### E25. Beranda R3b
 

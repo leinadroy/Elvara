@@ -611,6 +611,30 @@ async function main() {
     }
   }
 
+  // ───────────── Lampiran cuti dan ekskul contoh: wajib lampiran, persetujuan wali, prestasi (ADR 0006/0007) ─────────────
+  await prisma.leaveType.updateMany({ where: { schoolId: school.id, code: 'SAKIT' }, data: { requiresAttachment: true } });
+  {
+    const pramuka = await prisma.extracurricular.findFirst({ where: { schoolId: school.id, code: 'PRAMUKA' } });
+    if (pramuka && !pramuka.requiresConsent) {
+      // Pramuka berkemah: wajib persetujuan wali. Andi sudah disetujui ayahnya; pendaftar lain menunggu wali.
+      await prisma.extracurricular.update({ where: { id: pramuka.id }, data: { requiresConsent: true } });
+      const andi = await prisma.extracurricularMember.findFirst({ where: { extracurricularId: pramuka.id, studentId: studentIds[0]! } });
+      const wali = await prisma.guardian.findFirst({ where: { schoolId: school.id, person: { user: { email: 'wali@smartschool.test' } } } });
+      if (andi && wali) {
+        await prisma.extracurricularMember.update({ where: { id: andi.id }, data: { consentStatus: 'GIVEN' } });
+        await prisma.guardianConsent.create({ data: { memberId: andi.id, guardianId: wali.id, decision: 'GIVEN' } });
+      }
+      await prisma.extracurricularMember.updateMany({ where: { extracurricularId: pramuka.id, status: 'APPLIED' }, data: { consentStatus: 'PENDING' } });
+    }
+    if (pramuka && !(await prisma.achievement.findFirst({ where: { schoolId: school.id } }))) {
+      const guruUser = await prisma.user.findUniqueOrThrow({ where: { email: 'guru@smartschool.test' } });
+      const andiUser = await prisma.user.findUniqueOrThrow({ where: { email: 'siswa@smartschool.test' } });
+      const t0 = todayIn(school.timezone);
+      await prisma.achievement.create({ data: { schoolId: school.id, studentId: studentIds[0]!, extracurricularId: pramuka.id, title: 'Lomba Tali-temali Penggalang', level: 'REGENCY', result: 'Juara 2', organizer: 'Kwartir Cabang', eventDate: d(addDays(t0, -20)), status: 'VERIFIED', submittedById: guruUser.id, verifiedById: guruUser.id, verifiedAt: new Date() } });
+      await prisma.achievement.create({ data: { schoolId: school.id, studentId: studentIds[0]!, extracurricularId: pramuka.id, title: 'Jambore Ranting', level: 'DISTRICT', result: 'Peserta terbaik', eventDate: d(addDays(t0, -5)), status: 'SUBMITTED', submittedById: andiUser.id } });
+    }
+  }
+
   console.log(`Seed selesai: ${school.name}. Akun contoh memakai kata sandi dari prisma/seed.ts (DEV_PASSWORD).`);
 }
 

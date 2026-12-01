@@ -1,8 +1,10 @@
-import { MEMBER_STATUS_LABELS, type MemberStatus, type MyExtracurriculars } from "@smart-school/contracts";
+import { CONSENT_STATUS_LABELS, MEMBER_STATUS_LABELS, type MemberStatus, type MyExtracurriculars } from "@smart-school/contracts";
 import { ActionButton } from "@/components/actions";
 import { ApiErrorState, EmptyState } from "@/components/page-states";
 import { Section, StatusPill, type Tone } from "@/components/services/bits";
 import { apiGet } from "@/lib/api-server";
+import { AchievementList } from "@/components/services/achievement-list";
+import { AchievementForm, ConsentButtons } from "@/components/services/ekskul-extra";
 
 const tone = (s: MemberStatus): Tone => (s === "ACCEPTED" ? "ok" : s === "APPLIED" ? "module" : s === "WAITLISTED" ? "warn" : "muted");
 
@@ -19,10 +21,16 @@ export async function MyExtracurricularList({ studentId, canAct }: { studentId?:
             {mine.map((m) => (
               <li key={m.memberId} className="flex flex-wrap items-center justify-between gap-2 py-2">
                 <span className="flex flex-col">
-                  <span className="flex flex-wrap items-center gap-2 font-medium">{m.extracurricular.name} <StatusPill tone={tone(m.status)}>{MEMBER_STATUS_LABELS[m.status]}</StatusPill></span>
+                  <span className="flex flex-wrap items-center gap-2 font-medium">
+                    {m.extracurricular.name} <StatusPill tone={tone(m.status)}>{MEMBER_STATUS_LABELS[m.status]}</StatusPill>
+                    {m.consentStatus !== "NOT_REQUIRED" && <StatusPill tone={m.consentStatus === "GIVEN" ? "ok" : m.consentStatus === "PENDING" ? "warn" : "muted"}>{CONSENT_STATUS_LABELS[m.consentStatus]}</StatusPill>}
+                  </span>
                   <span className="text-xs text-muted-foreground">{m.extracurricular.scheduleText ?? "Jadwal menyusul"}{m.extracurricular.room ? ` · ${m.extracurricular.room.code}` : ""} · pembina {m.extracurricular.coaches.map((c) => c.fullName).join(", ") || "—"}</span>
                   {m.status === "ACCEPTED" && <span className="text-xs">Hadir latihan {m.attendance.present} dari {m.attendance.total} sesi tercatat</span>}
                 </span>
+                {!canAct && (m.status === "APPLIED" || m.status === "ACCEPTED" || m.status === "WAITLISTED") && (m.consentStatus === "PENDING" || m.consentStatus === "GIVEN") && (
+                  <ConsentButtons memberId={m.memberId} consentStatus={m.consentStatus} name={m.extracurricular.name} />
+                )}
                 {canAct && (m.status === "APPLIED" || m.status === "ACCEPTED" || m.status === "WAITLISTED") && (
                   <ActionButton path={`/extracurricular-members/${m.memberId}/withdraw`} label="Mundur" variant="ghost" size="xs" confirm={`Mundur dari ${m.extracurricular.name}?`} />
                 )}
@@ -30,6 +38,10 @@ export async function MyExtracurricularList({ studentId, canAct }: { studentId?:
             ))}
           </ul>
         )}
+      </Section>
+      <Section title={canAct ? "Prestasi saya" : "Prestasi anak"} description={canAct ? "Ajukan prestasi beserta bukti (piagam/sertifikat); pembina atau koordinator memverifikasinya." : "Hanya prestasi yang sudah diverifikasi sekolah."}>
+        <AchievementList items={res.data.achievements} showStudent={false} />
+        {canAct && <AchievementForm ekskul={mine.filter((m) => m.status === "ACCEPTED").map((m) => ({ value: m.extracurricular.id, label: m.extracurricular.name }))} />}
       </Section>
       {canAct && (
         <Section title="Pendaftaran dibuka" description="Pendaftaran diputuskan pembina. Bila penuh, Anda masuk daftar tunggu dan naik otomatis saat ada tempat.">

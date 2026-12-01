@@ -429,6 +429,8 @@ model Student {
   extracurricularMemberships ExtracurricularMember[]
   extracurricularAttendance  ExtracurricularAttendance[]
 
+  achievements Achievement[]
+
   @@unique([schoolId, nis])
   @@unique([schoolId, nisn])
   @@index([schoolId, status])
@@ -497,6 +499,8 @@ model Guardian {
   updatedAt  DateTime @updatedAt
 
   students StudentGuardian[]
+
+  extracurricularConsents GuardianConsent[]
 
   @@map("guardian")
 }
@@ -1615,14 +1619,16 @@ model StaffAttendanceCorrection {
 
 /// Jenis cuti/izin dan kuota hari per tahun ajaran (kosong = tanpa kuota).
 model LeaveType {
-  id              String   @id @default(uuid()) @db.Uuid
-  schoolId        String   @db.Uuid
-  code            String
-  name            String
-  annualQuotaDays Int?
-  isActive        Boolean  @default(true)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id                 String   @id @default(uuid()) @db.Uuid
+  schoolId           String   @db.Uuid
+  code               String
+  name               String
+  annualQuotaDays    Int?
+  /// Pengajuan jenis ini wajib berlampiran bukti (mis. surat dokter) sebelum disetujui.
+  requiresAttachment Boolean  @default(false)
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 
   requests LeaveRequest[]
 
@@ -1662,6 +1668,8 @@ model LeaveRequest {
   cancelReason   String?
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
+
+  attachments LeaveAttachment[]
 
   @@index([employeeId, startDate])
   @@index([schoolId, status])
@@ -2001,27 +2009,31 @@ enum ExtracurricularStatus {
 
 /// Ekstrakurikuler per tahun ajaran (blueprint activity; dinamai lain agar tidak tertukar dengan tugas belajar R2).
 model Extracurricular {
-  id             String                @id @default(uuid()) @db.Uuid
-  schoolId       String                @db.Uuid
-  academicYearId String                @db.Uuid
-  academicYear   AcademicYear          @relation(fields: [academicYearId], references: [id])
-  code           String
-  name           String
-  category       String
-  description    String?
+  id              String                @id @default(uuid()) @db.Uuid
+  schoolId        String                @db.Uuid
+  academicYearId  String                @db.Uuid
+  academicYear    AcademicYear          @relation(fields: [academicYearId], references: [id])
+  code            String
+  name            String
+  category        String
+  description     String?
   /// Jadwal latihan sebagai teks, mis. "Jumat 14.00–16.00".
-  scheduleText   String?
-  roomId         String?               @db.Uuid
-  room           Room?                 @relation(fields: [roomId], references: [id])
-  capacity       Int
-  status         ExtracurricularStatus @default(DRAFT)
-  createdById    String                @db.Uuid
-  createdAt      DateTime              @default(now())
-  updatedAt      DateTime              @updatedAt
+  scheduleText    String?
+  roomId          String?               @db.Uuid
+  room            Room?                 @relation(fields: [roomId], references: [id])
+  capacity        Int
+  /// Pendaftaran perlu persetujuan wali sebelum dapat diterima.
+  requiresConsent Boolean               @default(false)
+  status          ExtracurricularStatus @default(DRAFT)
+  createdById     String                @db.Uuid
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
 
   coaches  ExtracurricularCoach[]
   members  ExtracurricularMember[]
   sessions ExtracurricularSession[]
+
+  achievements Achievement[]
 
   @@unique([academicYearId, code])
   @@index([schoolId, status])
@@ -2058,11 +2070,14 @@ model ExtracurricularMember {
   studentId         String                      @db.Uuid
   student           Student                     @relation(fields: [studentId], references: [id])
   status            ExtracurricularMemberStatus @default(APPLIED)
+  consentStatus     ConsentStatus               @default(NOT_REQUIRED)
   appliedAt         DateTime                    @default(now())
   decidedAt         DateTime?
   decidedById       String?                     @db.Uuid
   decisionNote      String?
   withdrawnAt       DateTime?
+
+  consents GuardianConsent[]
 
   @@index([extracurricularId, status])
   @@index([studentId])
@@ -2212,4 +2227,98 @@ model TicketMaterial {
 
   @@index([ticketId])
   @@map("ticket_material")
+}
+
+// ───────────── Lampiran cuti (ADR 0006) dan ekskul lanjutan (ADR 0007) ─────────────
+
+/// Lampiran bukti pengajuan cuti/izin (mis. surat dokter). File disimpan privat.
+model LeaveAttachment {
+  id             String       @id @default(uuid()) @db.Uuid
+  leaveRequestId String       @db.Uuid
+  leaveRequest   LeaveRequest @relation(fields: [leaveRequestId], references: [id], onDelete: Cascade)
+  fileName       String
+  mimeType       String
+  sizeBytes      Int
+  sha256         String
+  storageKey     String       @unique
+  uploadedById   String       @db.Uuid
+  createdAt      DateTime     @default(now())
+
+  @@index([leaveRequestId])
+  @@map("leave_attachment")
+}
+
+enum ConsentStatus {
+  NOT_REQUIRED
+  PENDING
+  GIVEN
+  DECLINED
+  REVOKED
+}
+
+enum ConsentDecision {
+  GIVEN
+  DECLINED
+  REVOKED
+}
+
+/// Riwayat keputusan wali atas pendaftaran ekskul (tidak diubah; status ringkas ada di extracurricular_member).
+model GuardianConsent {
+  id         String                @id @default(uuid()) @db.Uuid
+  memberId   String                @db.Uuid
+  member     ExtracurricularMember @relation(fields: [memberId], references: [id])
+  guardianId String                @db.Uuid
+  guardian   Guardian              @relation(fields: [guardianId], references: [id])
+  decision   ConsentDecision
+  note       String?
+  decidedAt  DateTime              @default(now())
+
+  @@index([memberId, decidedAt])
+  @@map("guardian_consent")
+}
+
+enum AchievementLevel {
+  SCHOOL
+  DISTRICT
+  REGENCY
+  PROVINCE
+  NATIONAL
+  INTERNATIONAL
+}
+
+enum AchievementStatus {
+  SUBMITTED
+  VERIFIED
+  REJECTED
+}
+
+/// Prestasi siswa. Diajukan siswa atau dicatat pembina/koordinator; tampil untuk wali setelah terverifikasi.
+model Achievement {
+  id                String            @id @default(uuid()) @db.Uuid
+  schoolId          String            @db.Uuid
+  studentId         String            @db.Uuid
+  student           Student           @relation(fields: [studentId], references: [id])
+  extracurricularId String?           @db.Uuid
+  extracurricular   Extracurricular?  @relation(fields: [extracurricularId], references: [id])
+  title             String
+  level             AchievementLevel
+  result            String
+  organizer         String?
+  eventDate         DateTime          @db.Date
+  status            AchievementStatus @default(SUBMITTED)
+  submittedById     String            @db.Uuid
+  verifiedById      String?           @db.Uuid
+  verifiedAt        DateTime?
+  verifyNote        String?
+  proofFileName     String?
+  proofMimeType     String?
+  proofSizeBytes    Int?
+  proofStorageKey   String?           @unique
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  @@index([studentId, status])
+  @@index([schoolId, status])
+  @@index([extracurricularId])
+  @@map("achievement")
 }

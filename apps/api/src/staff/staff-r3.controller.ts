@@ -1,6 +1,7 @@
 import { ApiTags } from '@nestjs/swagger';
-import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req } from '@nestjs/common';
-import type { Request } from 'express';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, Req, Res, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Request, Response } from 'express';
 import {
   CancelLeaveSchema,
   CheckInOutSchema,
@@ -21,6 +22,7 @@ import { z } from 'zod';
 import type { AuthContext } from '../auth/auth.types.js';
 import { CurrentAuth, RequirePermissions } from '../auth/decorators.js';
 import { requestMeta } from '../common/request-meta.js';
+import type { UploadedFile as Upload } from '../documents/documents.service.js';
 import { LeaveService } from './leave.service.js';
 import { StaffAttendanceService } from './staff-attendance.service.js';
 import { WorkSchedulesService } from './work-schedules.service.js';
@@ -144,6 +146,26 @@ export class StaffR3Controller {
   @Put('me/leave-requests/:id')
   updateLeave(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Body({ schema: LeaveRequestSchema }) body: z.infer<typeof LeaveRequestSchema>, @Req() req: Request) {
     return this.leave.updateRequest(auth, id, body, requestMeta(req));
+  }
+
+  @Post('me/leave-requests/:id/attachments')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 50 * 1024 * 1024, files: 1 } }))
+  uploadLeaveAttachment(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @UploadedFile() file: Upload | undefined, @Req() req: Request) {
+    return this.leave.uploadAttachment(auth, id, file, requestMeta(req));
+  }
+
+  @Delete('me/leave-attachments/:id')
+  @HttpCode(204)
+  removeLeaveAttachment(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Req() req: Request) {
+    return this.leave.removeAttachment(auth, id, requestMeta(req));
+  }
+
+  /** Isi lampiran: tidak di-cache, diunduh sebagai file, browser dilarang menebak tipe. */
+  @Get('leave-attachments/:id/content')
+  async leaveAttachment(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const file = await this.leave.openAttachment(auth, id, requestMeta(req));
+    res.set({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" });
+    return new StreamableFile(file.stream, { type: file.mimeType, length: file.size, disposition: `attachment; filename*=UTF-8''${encodeURIComponent(file.fileName)}` });
   }
 
   @Get('leave-requests/coverage')

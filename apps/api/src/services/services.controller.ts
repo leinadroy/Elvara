@@ -3,7 +3,10 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Request, Response } from 'express';
 import {
+  AchievementSchema,
   AssetQuerySchema,
+  ConsentDecisionSchema,
+  VerifyAchievementSchema,
   AssetSchema,
   BookCopySchema,
   BookingDecisionSchema,
@@ -50,6 +53,7 @@ import type { AuthContext } from '../auth/auth.types.js';
 import { CurrentAuth, RequirePermissions } from '../auth/decorators.js';
 import { requestMeta } from '../common/request-meta.js';
 import type { UploadedFile as Upload } from '../documents/documents.service.js';
+import { AchievementsService } from './achievements.service.js';
 import { DigitalLibraryService } from './digital-library.service.js';
 import { ExtracurricularService } from './extracurricular.service.js';
 import { LibraryService } from './library.service.js';
@@ -58,6 +62,7 @@ import { RoomsService } from './rooms.service.js';
 
 const ItemStatusSchema = z.object({ status: z.enum(['ACTIVE', 'WITHDRAWN']) });
 const StudentQuery = z.object({ studentId: z.uuid().optional() });
+const AchievementQuery = z.object({ status: z.enum(['SUBMITTED', 'VERIFIED', 'REJECTED']).optional(), extracurricularId: z.uuid().optional() });
 /** Batas keras parser multipart; batas sebenarnya (MAX_UPLOAD_MB) diperiksa di service. */
 const HARD_LIMIT = 50 * 1024 * 1024;
 
@@ -71,6 +76,7 @@ export class ServicesController {
     private readonly rooms: RoomsService,
     private readonly maintenance: MaintenanceService,
     private readonly ex: ExtracurricularService,
+    private readonly achievements: AchievementsService,
   ) {}
 
   // ───────────── Perpustakaan ─────────────
@@ -525,6 +531,43 @@ export class ServicesController {
   @HttpCode(204)
   saveAttendance(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Body({ schema: ExAttendanceSchema }) body: z.infer<typeof ExAttendanceSchema>, @Req() req: Request) {
     return this.ex.saveAttendance(auth, id, body, requestMeta(req));
+  }
+
+  @Post('extracurricular-members/:id/consent')
+  @HttpCode(204)
+  consent(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Body({ schema: ConsentDecisionSchema }) body: z.infer<typeof ConsentDecisionSchema>, @Req() req: Request) {
+    return this.ex.consent(auth, id, body, requestMeta(req));
+  }
+
+  // Prestasi
+  @Get('achievements')
+  achievementList(@CurrentAuth() auth: AuthContext, @Query({ schema: AchievementQuery }) q: z.infer<typeof AchievementQuery>) {
+    return this.achievements.list(auth, q);
+  }
+
+  @Post('achievements')
+  createAchievement(@CurrentAuth() auth: AuthContext, @Body({ schema: AchievementSchema }) body: z.infer<typeof AchievementSchema>, @Req() req: Request) {
+    return this.achievements.create(auth, body, requestMeta(req));
+  }
+
+  @Post('achievements/:id/proof')
+  @HttpCode(204)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: HARD_LIMIT, files: 1 } }))
+  achievementProof(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @UploadedFile() file: Upload | undefined, @Req() req: Request) {
+    return this.achievements.uploadProof(auth, id, file, requestMeta(req));
+  }
+
+  @Get('achievements/:id/proof')
+  async achievementProofContent(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const file = await this.achievements.openProof(auth, id, requestMeta(req));
+    res.set({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" });
+    return new StreamableFile(file.stream, { type: file.mimeType, length: file.size, disposition: `attachment; filename*=UTF-8''${encodeURIComponent(file.fileName)}` });
+  }
+
+  @Post('achievements/:id/verify')
+  @HttpCode(204)
+  verifyAchievement(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Body({ schema: VerifyAchievementSchema }) body: z.infer<typeof VerifyAchievementSchema>, @Req() req: Request) {
+    return this.achievements.verify(auth, id, body, requestMeta(req));
   }
 
   @Get('me/extracurriculars')

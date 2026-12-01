@@ -257,7 +257,7 @@ export function LeaveTypeForm() {
       path="/leave-types"
       schema={LeaveTypeSchema}
       submitLabel="Tambah jenis"
-      booleans={["isActive"]}
+      booleans={["isActive", "requiresAttachment"]}
       className="grid gap-3 sm:grid-cols-4"
       transform={(v) => ({ ...v, annualQuotaDays: v.annualQuotaDays === "" || v.annualQuotaDays === undefined ? null : Number(v.annualQuotaDays) })}
       fields={(e) => (
@@ -266,6 +266,7 @@ export function LeaveTypeForm() {
           <TextField name="name" label="Nama" required errors={e} />
           <TextField name="annualQuotaDays" label="Kuota hari/tahun ajaran" type="number" errors={e} description="Kosongkan bila tanpa kuota." />
           <CheckboxField name="isActive" label="Aktif" defaultChecked />
+          <CheckboxField name="requiresAttachment" label="Wajib lampiran bukti" description="Mis. sakit → surat dokter." />
         </>
       )}
     />

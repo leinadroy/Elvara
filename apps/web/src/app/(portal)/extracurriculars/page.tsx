@@ -31,6 +31,7 @@ async function Content() {
                 <Link href={`/extracurriculars/${x.id}`} className="font-medium text-primary underline">{x.name}</Link>
                 <StatusPill tone={x.status === "OPEN" ? "ok" : x.status === "DRAFT" ? "module" : "muted"}>{EXTRACURRICULAR_STATUS_LABELS[x.status]}</StatusPill>
                 {x.myRole === "COACH" && <StatusPill>Pembina</StatusPill>}
+                {x.requiresConsent && <StatusPill>Wajib izin wali</StatusPill>}
               </p>
               <p className="text-muted-foreground">{x.category}{x.scheduleText ? ` · ${x.scheduleText}` : ""}{x.room ? ` · ${x.room.code}` : ""}</p>
               <p>{x.counts.accepted}/{x.capacity} peserta · {x.counts.applied} menunggu{x.counts.waitlisted ? ` · ${x.counts.waitlisted} daftar tunggu` : ""}</p>

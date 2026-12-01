@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { EXTRACURRICULAR_STATUS_LABELS, MEMBER_STATUS_LABELS, type ExtracurricularDetail, type ExtracurricularOptions, type MemberStatus } from "@smart-school/contracts";
+import { CONSENT_STATUS_LABELS, EXTRACURRICULAR_STATUS_LABELS, MEMBER_STATUS_LABELS, type AchievementView, type ExtracurricularDetail, type ExtracurricularOptions, type MemberStatus } from "@smart-school/contracts";
 import { ActionButton } from "@/components/actions";
 import { ApiErrorState, DefinitionList, LoadingBlock, PageHeader } from "@/components/page-states";
 import { Section, StatusPill, type Tone } from "@/components/services/bits";
@@ -10,6 +10,8 @@ import { CoachForm, ExtracurricularForm, MemberDecision, SessionForm } from "@/c
 import { weekdayOf } from "@/components/staff/r3a-bits";
 import { apiGet } from "@/lib/api-server";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { AchievementList } from "@/components/services/achievement-list";
+import { AchievementForm } from "@/components/services/ekskul-extra";
 
 export const metadata: Metadata = { title: "Ekskul" };
 
@@ -18,7 +20,7 @@ const memberTone = (s: MemberStatus): Tone => (s === "ACCEPTED" ? "ok" : s === "
 async function Content({ params }: PageProps<"/extracurriculars/[id]">) {
   await connection();
   const { id } = await params;
-  const res = await apiGet<ExtracurricularDetail>(`/extracurriculars/${id}`);
+  const [res, achievements] = await Promise.all([apiGet<ExtracurricularDetail>(`/extracurriculars/${id}`), apiGet<AchievementView[]>(`/achievements?extracurricularId=${id}`)]);
   if (!res.ok) return <ApiErrorState status={res.status} error={res.error} />;
   const { extracurricular: x, members, sessions } = res.data;
   const coordinator = x.myRole === "COORDINATOR";
@@ -54,10 +56,13 @@ async function Content({ params }: PageProps<"/extracurriculars/[id]">) {
             {pending.map((m) => (
               <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                 <span className="flex flex-col">
-                  <span className="flex items-center gap-2">{m.student.fullName} <StatusPill tone={memberTone(m.status)}>{MEMBER_STATUS_LABELS[m.status]}</StatusPill></span>
+                  <span className="flex flex-wrap items-center gap-2">
+                    {m.student.fullName} <StatusPill tone={memberTone(m.status)}>{MEMBER_STATUS_LABELS[m.status]}</StatusPill>
+                    {m.consentStatus !== "NOT_REQUIRED" && <StatusPill tone={m.consentStatus === "GIVEN" ? "ok" : m.consentStatus === "PENDING" ? "warn" : "muted"}>{CONSENT_STATUS_LABELS[m.consentStatus]}</StatusPill>}
+                  </span>
                   <span className="text-xs text-muted-foreground">NIS {m.student.nis}{m.student.classGroup ? ` · ${m.student.classGroup}` : ""} · daftar {formatDateTime(m.appliedAt)}</span>
                 </span>
-                <MemberDecision memberId={m.id} name={m.student.fullName} />
+                {m.consentStatus === "PENDING" ? <span className="text-xs text-muted-foreground">Menunggu persetujuan wali sebelum dapat diterima.</span> : <MemberDecision memberId={m.id} name={m.student.fullName} />}
               </li>
             ))}
           </ul>
@@ -81,6 +86,14 @@ async function Content({ params }: PageProps<"/extracurriculars/[id]">) {
             </table>
           </div>
         )}
+      </Section>
+
+      <Section title="Prestasi" description="Pembina mencatat prestasi peserta (langsung terverifikasi) dan memverifikasi pengajuan siswa. Wali hanya melihat yang terverifikasi.">
+        {achievements.ok && <AchievementList items={achievements.data} showStudent />}
+        {(() => {
+          const accepted = members.filter((m) => m.status === "ACCEPTED").map((m) => ({ value: m.student.id, label: `${m.student.fullName}${m.student.classGroup ? ` (${m.student.classGroup})` : ""}` }));
+          return accepted.length ? <AchievementForm ekskul={[{ value: x.id, label: x.name }]} students={accepted} defaultEkskulId={x.id} /> : <p className="text-sm text-muted-foreground">Belum ada peserta diterima.</p>;
+        })()}
       </Section>
 
       <Section title="Sesi latihan" description="Kehadiran latihan terpisah dari absensi kelas.">

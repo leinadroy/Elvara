@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AcademicsModule } from '../academics/academics.module.js';
 import { CommunicationsModule } from '../communications/communications.module.js';
+import { DocumentsModule } from '../documents/documents.module.js';
 import { LeaveService } from './leave.service.js';
 import { StaffAttendanceService } from './staff-attendance.service.js';
 import { StaffR3Controller } from './staff-r3.controller.js';
@@ -13,7 +14,7 @@ import { WorkShiftsService } from './work-shifts.service.js';
  * koreksi, cuti dan izin (PRD R3, ADR 0006).
  */
 @Module({
-  imports: [AcademicsModule, CommunicationsModule],
+  imports: [AcademicsModule, CommunicationsModule, DocumentsModule],
   controllers: [StaffController, StaffR3Controller],
   providers: [WorkShiftsService, WorkSchedulesService, StaffAttendanceService, LeaveService],
   exports: [WorkShiftsService, StaffAttendanceService, LeaveService],

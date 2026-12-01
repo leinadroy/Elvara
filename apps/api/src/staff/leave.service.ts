@@ -1,4 +1,6 @@
+import type { Readable } from 'node:stream';
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { LeaveBalance, LeaveCoverage, LeaveCoverageLesson, LeaveDecisionSchema, LeaveRequestSchema, LeaveRequestView, LeaveTypeSchema, LeaveTypeView, MyLeave } from '@smart-school/contracts';
 import type { z } from 'zod';
 import { ScopeService } from '../academics/scope.service.js';
@@ -10,13 +12,18 @@ import type { RequestMeta } from '../common/request-meta.js';
 import { addDays, isoDayOfWeek, todayIn } from '../common/school-time.js';
 import { NotificationsService } from '../communications/notifications.service.js';
 import { Prisma } from '../generated/prisma/client.js';
+import type { Env } from '../config/env.js';
+import type { UploadedFile } from '../documents/documents.service.js';
+import { storePrivateUpload } from '../documents/private-upload.js';
+import { StorageService } from '../documents/storage.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StaffAttendanceService } from './staff-attendance.service.js';
 import { countWorkingDays, datesBetween, holidayDates } from './staff-calendar.js';
 
 const INCLUDE = {
   employee: { select: { id: true, position: true, isTeacher: true, personId: true, person: { select: { fullName: true, user: { select: { id: true } } } } } },
-  leaveType: { select: { id: true, code: true, name: true, annualQuotaDays: true } },
+  leaveType: { select: { id: true, code: true, name: true, annualQuotaDays: true, requiresAttachment: true } },
+  attachments: { select: { id: true, fileName: true, mimeType: true, sizeBytes: true, createdAt: true }, orderBy: { createdAt: 'asc' } },
 } satisfies Prisma.LeaveRequestInclude;
 type Row = Prisma.LeaveRequestGetPayload<{ include: typeof INCLUDE }>;
 
@@ -27,20 +34,26 @@ type Row = Prisma.LeaveRequestGetPayload<{ include: typeof INCLUDE }>;
  */
 @Injectable()
 export class LeaveService {
+  private readonly maxBytes: number;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly scope: ScopeService,
     private readonly notifications: NotificationsService,
     private readonly attendance: StaffAttendanceService,
-  ) {}
+    private readonly storage: StorageService,
+    config: ConfigService<Env, true>,
+  ) {
+    this.maxBytes = config.get('MAX_UPLOAD_MB', { infer: true }) * 1024 * 1024;
+  }
 
   private async tz(schoolId: string) {
     return (await this.prisma.school.findUniqueOrThrow({ where: { id: schoolId }, select: { timezone: true } })).timezone;
   }
 
-  private typeView(t: { id: string; code: string; name: string; annualQuotaDays: number | null; isActive: boolean }): LeaveTypeView {
-    return { id: t.id, code: t.code, name: t.name, annualQuotaDays: t.annualQuotaDays, isActive: t.isActive };
+  private typeView(t: { id: string; code: string; name: string; annualQuotaDays: number | null; isActive: boolean; requiresAttachment: boolean }): LeaveTypeView {
+    return { id: t.id, code: t.code, name: t.name, annualQuotaDays: t.annualQuotaDays, isActive: t.isActive, requiresAttachment: t.requiresAttachment };
   }
 
   // ───────────── Jenis cuti (FR-19.1) ─────────────
@@ -83,7 +96,6 @@ export class LeaveService {
     });
   }
 
-  /** Jumlah pertemuan mengajar terjadwal guru dalam rentang cuti (FR-19.6). */
   /**
    * Pertemuan mengajar guru pada rentang tanggal: slot jadwal terbit yang harinya cocok dan sudah berlaku,
    * di luar hari libur sekolah (untuk siswa maupun pegawai, karena pada hari itu tidak ada pelajaran).
@@ -172,9 +184,10 @@ export class LeaveService {
     return {
       id: r.id,
       employee: { id: r.employee.id, fullName: r.employee.person.fullName, position: r.employee.position, isTeacher: r.employee.isTeacher },
-      type: { id: r.leaveType.id, code: r.leaveType.code, name: r.leaveType.name },
+      type: { id: r.leaveType.id, code: r.leaveType.code, name: r.leaveType.name, requiresAttachment: r.leaveType.requiresAttachment },
       startDate, endDate, days: r.days, reason: r.reason, status: r.status,
       decisionNote: r.decisionNote, decidedAt: r.decidedAt?.toISOString() ?? null, cancelReason: r.cancelReason, createdAt: r.createdAt.toISOString(),
+      attachments: r.attachments.map((a) => ({ id: a.id, fileName: a.fileName, mimeType: a.mimeType, sizeBytes: a.sizeBytes, createdAt: a.createdAt.toISOString() })),
       affectedLessons: r.status === 'REJECTED' || r.status === 'CANCELLED' ? 0 : await this.affectedLessons(r.schoolId, r.employee.id, r.employee.isTeacher, startDate, endDate),
     };
   }
@@ -261,6 +274,52 @@ export class LeaveService {
     return { days };
   }
 
+  // ───────────── Lampiran bukti (ADR 0006) ─────────────
+
+  /** Pegawai menambah lampiran pada pengajuannya yang masih menunggu (maks. 3 file). */
+  async uploadAttachment(auth: AuthContext, requestId: string, file: UploadedFile | undefined, meta: RequestMeta) {
+    const emp = await this.scope.employee(auth);
+    const req = await this.prisma.leaveRequest.findFirst({ where: { id: requestId, schoolId: auth.schoolId }, include: { _count: { select: { attachments: true } } } });
+    if (!req || !emp || req.employeeId !== emp.id) throw new NotFoundException('Pengajuan tidak ditemukan.');
+    if (req.status !== 'PENDING') throw conflict('Lampiran hanya ditambah selama pengajuan masih menunggu.');
+    if (req._count.attachments >= 3) throw validationFailed('Maksimal 3 lampiran per pengajuan.', { file: ['Batas lampiran tercapai.'] });
+    const stored = await storePrivateUpload(this.storage, file, this.maxBytes);
+    try {
+      const a = await this.prisma.leaveAttachment.create({ data: { leaveRequestId: requestId, ...stored, uploadedById: auth.userId } });
+      await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'leave.attachment_add', entityType: 'leave_request', entityId: requestId, requestId: meta.requestId, metadata: { attachmentId: a.id, fileName: stored.fileName, sizeBytes: stored.sizeBytes } });
+      return { id: a.id };
+    } catch (err) {
+      await this.storage.remove(stored.storageKey);
+      throw err;
+    }
+  }
+
+  private async attachmentOf(auth: AuthContext, id: string) {
+    const a = await this.prisma.leaveAttachment.findFirst({ where: { id, leaveRequest: { schoolId: auth.schoolId } }, include: { leaveRequest: { select: { id: true, status: true, employee: { select: { personId: true } } } } } });
+    if (!a) throw new NotFoundException('Lampiran tidak ditemukan.');
+    return { a, own: a.leaveRequest.employee.personId === auth.personId };
+  }
+
+  async removeAttachment(auth: AuthContext, id: string, meta: RequestMeta) {
+    const { a, own } = await this.attachmentOf(auth, id);
+    if (!own) throw new NotFoundException('Lampiran tidak ditemukan.');
+    if (a.leaveRequest.status !== 'PENDING') throw conflict('Lampiran pengajuan yang sudah diputuskan tidak dapat dihapus.');
+    await this.prisma.leaveAttachment.delete({ where: { id } });
+    await this.storage.remove(a.storageKey);
+    await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'leave.attachment_remove', entityType: 'leave_request', entityId: a.leaveRequest.id, requestId: meta.requestId, metadata: { fileName: a.fileName } });
+  }
+
+  /** Lampiran dibuka pemilik pengajuan atau pemberi persetujuan; setiap pembukaan dicatat. */
+  async openAttachment(auth: AuthContext, id: string, meta: RequestMeta): Promise<{ stream: Readable; size: number; mimeType: string; fileName: string }> {
+    const { a, own } = await this.attachmentOf(auth, id);
+    if (!own && !auth.permissions.has('leave:approve')) throw new NotFoundException('Lampiran tidak ditemukan.');
+    const file = await this.storage.open(a.storageKey).catch(() => {
+      throw new NotFoundException('File lampiran tidak tersedia.');
+    });
+    await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'leave.attachment_open', entityType: 'leave_request', entityId: a.leaveRequest.id, requestId: meta.requestId, metadata: { attachmentId: id } });
+    return { ...file, mimeType: a.mimeType, fileName: a.fileName };
+  }
+
   // ───────────── Keputusan dan pembatalan (FR-19.3–19.5) ─────────────
 
   private async loadRow(auth: AuthContext, id: string) {
@@ -281,6 +340,7 @@ export class LeaveService {
   async decide(auth: AuthContext, id: string, input: z.infer<typeof LeaveDecisionSchema>, meta: RequestMeta) {
     const row = await this.loadRow(auth, id);
     if (row.employee.personId === auth.personId) throw new ForbiddenException('Pengajuan milik sendiri diputuskan oleh pimpinan lain.');
+    if (input.approve && row.leaveType.requiresAttachment && !row.attachments.length) throw validationFailed(`${row.leaveType.name} wajib berlampiran bukti sebelum disetujui. Minta pegawai mengunggahnya, atau tolak dengan catatan.`);
     const tz = await this.tz(auth.schoolId);
     // Dihitung sebelum transaksi (pool koneksi tunggal): pertemuan yang perlu guru pengganti.
     const today = todayIn(tz);
