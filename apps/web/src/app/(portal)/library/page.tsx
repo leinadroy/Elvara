@@ -21,6 +21,11 @@ async function Content({ searchParams }: PageProps<"/library">) {
   const link = (p: number) => `/library?${new URLSearchParams({ page: String(p), ...(sp.q ? { q: sp.q } : {}) })}`;
   return (
     <div className="flex flex-col gap-4">
+      {manager && (
+        <Section title="Tambah judul" description="Setelah judul tersimpan, buka judulnya untuk menambah eksemplar (barcode).">
+          <CatalogItemForm />
+        </Section>
+      )}
       <form role="search" className="flex flex-wrap items-end gap-2" action="/library">
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-medium">Cari judul, penulis, ISBN, atau kategori</span>
@@ -29,7 +34,7 @@ async function Content({ searchParams }: PageProps<"/library">) {
         <button type="submit" className="h-9 rounded-md bg-primary px-3 text-sm text-primary-foreground">Cari</button>
       </form>
       {!items.length ? (
-        <EmptyState title={sp.q ? "Tidak ada judul yang cocok" : "Katalog masih kosong"} description={manager ? "Tambahkan judul lewat form di bawah." : undefined} />
+        <EmptyState title={sp.q ? "Tidak ada judul yang cocok" : "Katalog masih kosong"} description={manager ? "Tambahkan judul lewat form di atas." : undefined} />
       ) : (
         <div className="overflow-x-auto rounded-lg border bg-card">
           <table className="w-full min-w-[640px] text-sm">
@@ -66,11 +71,6 @@ async function Content({ searchParams }: PageProps<"/library">) {
           <span className="text-muted-foreground">Halaman {page} dari {pages} · {total} judul</span>
           {page < pages && <Link href={link(page + 1)} className="text-primary underline">Berikutnya</Link>}
         </nav>
-      )}
-      {manager && (
-        <Section title="Tambah judul" description="Setelah judul tersimpan, buka judulnya untuk menambah eksemplar (barcode).">
-          <CatalogItemForm />
-        </Section>
       )}
     </div>
   );
