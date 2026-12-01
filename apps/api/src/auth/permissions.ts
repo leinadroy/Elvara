@@ -39,8 +39,15 @@ export const ROLE_PERMISSIONS: Record<RoleKey, readonly Permission[]> = {
     'work-schedules:manage',
     'leave:approve',
     'leave:manage',
+    'library:manage',
+    'facilities:manage',
+    'room-bookings:request',
+    'assets:manage',
+    'maintenance:manage',
+    'maintenance:report',
+    'extracurricular:manage',
   ],
-  MANAGEMENT: ['school:read', 'academic-years:read', 'people:read', 'audit:read', 'classes:read', 'timetable:read', 'attendance:read', 'announcements:publish', 'work-shifts:read', 'grading:read', 'report-cards:approve', 'staff-attendance:read', 'leave:approve'],
+  MANAGEMENT: ['school:read', 'academic-years:read', 'people:read', 'audit:read', 'classes:read', 'timetable:read', 'attendance:read', 'announcements:publish', 'work-shifts:read', 'grading:read', 'report-cards:approve', 'staff-attendance:read', 'leave:approve', 'room-bookings:request', 'maintenance:report'],
   CURRICULUM: [
     'school:read',
     'academic-years:read',
@@ -55,10 +62,14 @@ export const ROLE_PERMISSIONS: Record<RoleKey, readonly Permission[]> = {
     'calendar:manage',
     'grading:manage',
     'grading:read',
+    'room-bookings:request',
+    'maintenance:report',
+    'extracurricular:manage',
   ],
   /** Guru: mengisi absensi kelas yang diajar. Wali kelas mendapat scope tambahan dari data (rombel yang diampu). */
-  TEACHER: ['school:read', 'academic-years:read', 'timetable:read', 'attendance:take'],
-  STAFF: ['school:read', 'academic-years:read', 'timetable:read'],
+  TEACHER: ['school:read', 'academic-years:read', 'timetable:read', 'attendance:take', 'room-bookings:request', 'maintenance:report'],
+  /** Staf tata usaha: juga pustakawan dan pengelola aset/tiket (default ADR 0007). */
+  STAFF: ['school:read', 'academic-years:read', 'timetable:read', 'room-bookings:request', 'maintenance:report', 'library:manage', 'assets:manage', 'maintenance:manage'],
   STUDENT: [],
   GUARDIAN: [],
 };

@@ -11,6 +11,10 @@ import { StaffAttendanceService } from '../staff/staff-attendance.service.js';
 import { STAFF_ATTENDANCE_STATUS_LABELS } from '@smart-school/contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { GuardiansService } from './guardians.service.js';
+import { ExtracurricularService } from '../services/extracurricular.service.js';
+import { LibraryService } from '../services/library.service.js';
+import { MaintenanceService } from '../services/maintenance.service.js';
+import { RoomsService } from '../services/rooms.service.js';
 
 /** Ringkasan beranda per peran. Angka dihitung langsung dari data (tanpa cache) dan disaring sesuai izin. */
 @ApiTags('Beranda')
@@ -25,6 +29,10 @@ export class DashboardController {
     private readonly shifts: WorkShiftsService,
     private readonly staffAttendance: StaffAttendanceService,
     private readonly leave: LeaveService,
+    private readonly library: LibraryService,
+    private readonly rooms: RoomsService,
+    private readonly maintenance: MaintenanceService,
+    private readonly ex: ExtracurricularService,
   ) {}
 
   @Get('summary')
@@ -127,7 +135,46 @@ export class DashboardController {
       this.logger.error('Angka beranda R3a gagal dihitung', err as Error);
       out.metricsUnavailable = true;
     }
+    // Angka R3b (PRD R3 E25): perpustakaan, ruang, tiket, ekskul.
+    try {
+      metrics.push(...(await this.r3bMetrics(auth)));
+    } catch (err) {
+      this.logger.error('Angka beranda R3b gagal dihitung', err as Error);
+      out.metricsUnavailable = true;
+    }
     out.metrics = metrics;
+    return out;
+  }
+
+  private async r3bMetrics(auth: AuthContext): Promise<DashboardMetric[]> {
+    const out: DashboardMetric[] = [];
+    const role = auth.activeRole;
+    const p = auth.permissions;
+    // FR-25.1 pengelola.
+    if (p.has('library:manage') && (role === 'STAFF' || role === 'ADMIN')) {
+      out.push({ key: 'library_overdue', label: 'Pinjaman buku terlambat', value: await this.library.overdueCount(auth.schoolId), warn: true, href: '/library/circulation?status=OVERDUE', definition: 'Pinjaman yang belum dikembalikan dan sudah melewati tanggal jatuh tempo.', source: 'loan' });
+    }
+    if (p.has('maintenance:manage') && (role === 'STAFF' || role === 'ADMIN')) {
+      const t = await this.maintenance.openCount(auth.schoolId);
+      out.push({ key: 'tickets_open', label: 'Tiket perbaikan terbuka', value: t.open, note: `${t.urgent} prioritas tinggi/mendesak`, warn: true, href: '/maintenance/tickets', definition: 'Tiket yang belum ditutup atau dibatalkan (termasuk yang selesai dikerjakan tetapi belum diperiksa pelapor).', source: 'maintenance_ticket' });
+    }
+    if (p.has('facilities:manage') && role === 'ADMIN') {
+      out.push({ key: 'room_bookings_pending', label: 'Pemesanan ruang menunggu', value: await this.rooms.pendingCount(auth.schoolId), warn: true, href: '/facilities/bookings?status=PENDING', definition: 'Pengajuan pemesanan ruang yang belum disetujui atau ditolak.', source: 'room_booking' });
+    }
+    // FR-25.2 petugas dan pembina.
+    if (role === 'TEACHER' || role === 'STAFF') {
+      const assigned = await this.maintenance.assignedToMe(auth);
+      if (assigned) out.push({ key: 'tickets_assigned', label: 'Perbaikan ditugaskan ke saya', value: assigned, warn: true, href: '/maintenance/tickets?scope=assigned', definition: 'Tiket yang ditugaskan kepada Anda dan belum selesai dikerjakan.', source: 'maintenance_ticket' });
+    }
+    if (role === 'TEACHER' || role === 'CURRICULUM' || role === 'ADMIN') {
+      const pending = await this.ex.pendingForMe(auth);
+      if (pending || role === 'CURRICULUM') out.push({ key: 'extracurricular_pending', label: 'Pendaftar ekskul menunggu', value: pending, warn: true, href: '/extracurriculars', definition: 'Pendaftaran siswa yang belum diterima atau ditolak pada ekskul yang Anda koordinasi atau bina.', source: 'extracurricular_member' });
+    }
+    // FR-25.3 peminjam.
+    if (role === 'STUDENT' || role === 'TEACHER' || role === 'STAFF') {
+      const mine = await this.library.myActive(auth);
+      if (mine?.count) out.push({ key: 'my_loans', label: 'Buku yang saya pinjam', value: mine.count, note: mine.nextDue ? `jatuh tempo terdekat ${mine.nextDue}` : undefined, href: '/library/my', definition: 'Pinjaman buku atas nama Anda yang belum dikembalikan.', source: 'loan' });
+    }
     return out;
   }
 

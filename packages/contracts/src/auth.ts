@@ -50,6 +50,14 @@ export const PERMISSIONS = [
   'work-schedules:manage',
   'leave:approve',
   'leave:manage',
+  // R3b
+  'library:manage',
+  'facilities:manage',
+  'room-bookings:request',
+  'assets:manage',
+  'maintenance:manage',
+  'maintenance:report',
+  'extracurricular:manage',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 

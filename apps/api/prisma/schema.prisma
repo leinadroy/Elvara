@@ -54,6 +54,9 @@ model User {
 
   notifications Notification[]
 
+  roomBookings    RoomBooking[]       @relation("RoomBookingRequester")
+  reportedTickets MaintenanceTicket[] @relation("TicketReporter")
+
   @@map("user_account")
 }
 
@@ -217,6 +220,8 @@ model Room {
   type       RoomType @default(CLASSROOM)
   capacity   Int?
   isActive   Boolean  @default(true)
+  /// Dapat dipesan lewat peminjaman ruang (R3b).
+  bookable   Boolean  @default(false)
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
@@ -227,6 +232,14 @@ model Room {
 
   workShifts    WorkShift[]
   workSchedules WorkSchedule[]
+
+  bookings         RoomBooking[]
+  blocks           RoomBlock[]
+  assets           Asset[]
+  assetMovesFrom   AssetMovement[]     @relation("AssetMovementFrom")
+  assetMovesTo     AssetMovement[]     @relation("AssetMovementTo")
+  tickets          MaintenanceTicket[]
+  extracurriculars Extracurricular[]
 
   @@unique([buildingId, code])
   @@map("room")
@@ -255,6 +268,8 @@ model AcademicYear {
   classGroups ClassGroup[]
 
   leaveRequests LeaveRequest[]
+
+  extracurriculars Extracurricular[]
 
   @@unique([schoolId, name])
   @@map("academic_year")
@@ -311,6 +326,8 @@ model Person {
   invitations        Invitation[]
   documents          PersonDocument[]
   correctionRequests ProfileCorrectionRequest[]
+
+  loans Loan[]
 
   @@index([schoolId, fullName])
   @@map("person")
@@ -407,6 +424,9 @@ model Student {
   gradeEntries GradeEntry[]
   reportCards  ReportCard[]
 
+  extracurricularMemberships ExtracurricularMember[]
+  extracurricularAttendance  ExtracurricularAttendance[]
+
   @@unique([schoolId, nis])
   @@unique([schoolId, nisn])
   @@index([schoolId, status])
@@ -453,6 +473,9 @@ model Employee {
   staffAttendanceRecords     StaffAttendanceRecord[]
   staffAttendanceCorrections StaffAttendanceCorrection[]
   leaveRequests              LeaveRequest[]
+
+  assignedTickets         MaintenanceTicket[]
+  extracurricularCoaching ExtracurricularCoach[]
 
   @@unique([schoolId, employeeNumber])
   @@unique([schoolId, nip])
@@ -1639,4 +1662,432 @@ model LeaveRequest {
   @@index([employeeId, startDate])
   @@index([schoolId, status])
   @@map("leave_request")
+}
+
+// ───────────── R3b Layanan sekolah (PRD R3 bagian 8, ADR 0007) ─────────────
+
+enum BorrowerKind {
+  STUDENT
+  EMPLOYEE
+}
+
+/// Kebijakan pinjam per jenis peminjam (pengganti sederhana loan_policy_version). Nilainya disalin ke setiap pinjaman.
+model LibraryPolicy {
+  id           String       @id @default(uuid()) @db.Uuid
+  schoolId     String       @db.Uuid
+  borrowerKind BorrowerKind
+  maxLoans     Int
+  loanDays     Int
+  maxRenewals  Int
+  /// Rupiah per hari kalender keterlambatan.
+  finePerDay   Int
+  updatedById  String?      @db.Uuid
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  @@unique([schoolId, borrowerKind])
+  @@map("library_policy")
+}
+
+enum CatalogStatus {
+  ACTIVE
+  WITHDRAWN
+}
+
+/// Judul koleksi perpustakaan (blueprint catalog_item).
+model CatalogItem {
+  id            String        @id @default(uuid()) @db.Uuid
+  schoolId      String        @db.Uuid
+  title         String
+  author        String?
+  publisher     String?
+  publishedYear Int?
+  isbn          String?
+  category      String?
+  status        CatalogStatus @default(ACTIVE)
+  createdById   String        @db.Uuid
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  copies BookCopy[]
+
+  @@index([schoolId, title])
+  @@index([schoolId, isbn])
+  @@map("catalog_item")
+}
+
+enum CopyCondition {
+  GOOD
+  DAMAGED
+  LOST
+}
+
+enum CopyStatus {
+  AVAILABLE
+  WITHDRAWN
+}
+
+/// Eksemplar fisik. "Sedang dipinjam" diturunkan dari pinjaman aktif, bukan kolom status.
+model BookCopy {
+  id            String        @id @default(uuid()) @db.Uuid
+  schoolId      String        @db.Uuid
+  catalogItemId String        @db.Uuid
+  catalogItem   CatalogItem   @relation(fields: [catalogItemId], references: [id])
+  barcode       String
+  /// Rak/lokasi bebas, mis. "Rak A3".
+  location      String?
+  condition     CopyCondition @default(GOOD)
+  status        CopyStatus    @default(AVAILABLE)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  loans Loan[]
+
+  @@unique([schoolId, barcode])
+  @@index([catalogItemId])
+  @@map("book_copy")
+}
+
+/// Pinjaman buku. Satu pinjaman aktif per eksemplar dijaga indeks unik parsial (returnedAt IS NULL).
+model Loan {
+  id                  String         @id @default(uuid()) @db.Uuid
+  schoolId            String         @db.Uuid
+  copyId              String         @db.Uuid
+  copy                BookCopy       @relation(fields: [copyId], references: [id])
+  borrowerPersonId    String         @db.Uuid
+  borrower            Person         @relation(fields: [borrowerPersonId], references: [id])
+  borrowerKind        BorrowerKind
+  borrowedAt          DateTime       @default(now())
+  /// Tanggal jatuh tempo (zona waktu sekolah).
+  dueOn               DateTime       @db.Date
+  renewals            Int            @default(0)
+  /// Salinan kebijakan saat dipinjam.
+  loanDaysSnapshot    Int
+  maxRenewalsSnapshot Int
+  finePerDaySnapshot  Int
+  returnedAt          DateTime?
+  returnCondition     CopyCondition?
+  lentById            String         @db.Uuid
+  returnedById        String?        @db.Uuid
+  note                String?
+
+  fine LibraryFine?
+
+  @@index([borrowerPersonId, returnedAt])
+  @@index([schoolId, dueOn])
+  @@map("loan")
+}
+
+enum FineStatus {
+  UNPAID
+  PAID
+  WAIVED
+}
+
+/// Denda keterlambatan satu pinjaman. Penagihan lewat keuangan menunggu R3c.
+model LibraryFine {
+  id          String     @id @default(uuid()) @db.Uuid
+  schoolId    String     @db.Uuid
+  loanId      String     @unique @db.Uuid
+  loan        Loan       @relation(fields: [loanId], references: [id])
+  lateDays    Int
+  amount      Int
+  status      FineStatus @default(UNPAID)
+  settledById String?    @db.Uuid
+  settledAt   DateTime?
+  note        String?
+  createdAt   DateTime   @default(now())
+
+  @@index([schoolId, status])
+  @@map("library_fine")
+}
+
+enum RoomBookingStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+/// Pemesanan ruang oleh pegawai (satu rentang waktu pada satu hari).
+model RoomBooking {
+  id            String            @id @default(uuid()) @db.Uuid
+  schoolId      String            @db.Uuid
+  roomId        String            @db.Uuid
+  room          Room              @relation(fields: [roomId], references: [id])
+  requestedById String            @db.Uuid
+  requestedBy   User              @relation("RoomBookingRequester", fields: [requestedById], references: [id])
+  title         String
+  participants  Int?
+  startsAt      DateTime
+  endsAt        DateTime
+  status        RoomBookingStatus @default(PENDING)
+  decidedById   String?           @db.Uuid
+  decidedAt     DateTime?
+  decisionNote  String?
+  cancelledAt   DateTime?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  @@index([roomId, startsAt])
+  @@index([schoolId, status])
+  @@index([requestedById])
+  @@map("room_booking")
+}
+
+/// Penutupan ruang (perbaikan, acara). Dari tiket "ruang tidak aman": endsAt kosong sampai tiket ditutup.
+model RoomBlock {
+  id          String             @id @default(uuid()) @db.Uuid
+  schoolId    String             @db.Uuid
+  roomId      String             @db.Uuid
+  room        Room               @relation(fields: [roomId], references: [id])
+  startsAt    DateTime
+  endsAt      DateTime?
+  reason      String
+  ticketId    String?            @unique @db.Uuid
+  ticket      MaintenanceTicket? @relation(fields: [ticketId], references: [id])
+  createdById String             @db.Uuid
+  createdAt   DateTime           @default(now())
+
+  @@index([roomId, startsAt])
+  @@map("room_block")
+}
+
+enum AssetCondition {
+  GOOD
+  FAIR
+  POOR
+  BROKEN
+}
+
+enum AssetStatus {
+  ACTIVE
+  IN_REPAIR
+  DISPOSED
+  LOST
+}
+
+model Asset {
+  id           String         @id @default(uuid()) @db.Uuid
+  schoolId     String         @db.Uuid
+  assetTag     String
+  name         String
+  category     String
+  roomId       String?        @db.Uuid
+  room         Room?          @relation(fields: [roomId], references: [id])
+  condition    AssetCondition @default(GOOD)
+  status       AssetStatus    @default(ACTIVE)
+  serialNumber String?
+  acquiredOn   DateTime?      @db.Date
+  note         String?
+  createdById  String         @db.Uuid
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  movements AssetMovement[]
+  tickets   MaintenanceTicket[]
+
+  @@unique([schoolId, assetTag])
+  @@index([schoolId, category])
+  @@index([roomId])
+  @@map("asset")
+}
+
+/// Riwayat lokasi aset (tidak diubah).
+model AssetMovement {
+  id         String   @id @default(uuid()) @db.Uuid
+  assetId    String   @db.Uuid
+  asset      Asset    @relation(fields: [assetId], references: [id])
+  fromRoomId String?  @db.Uuid
+  fromRoom   Room?    @relation("AssetMovementFrom", fields: [fromRoomId], references: [id])
+  toRoomId   String?  @db.Uuid
+  toRoom     Room?    @relation("AssetMovementTo", fields: [toRoomId], references: [id])
+  movedAt    DateTime @default(now())
+  movedById  String   @db.Uuid
+  note       String?
+
+  @@index([assetId, movedAt])
+  @@map("asset_movement")
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum TicketStatus {
+  SUBMITTED
+  ASSIGNED
+  IN_PROGRESS
+  WAITING_PARTS
+  RESOLVED
+  CLOSED
+  CANCELLED
+}
+
+/// Laporan kerusakan/tiket perbaikan. Petugas dicatat di tiket (menggantikan work_order).
+model MaintenanceTicket {
+  id                 String          @id @default(uuid()) @db.Uuid
+  schoolId           String          @db.Uuid
+  /// Nomor unik per sekolah, mis. TKT-2026-0001.
+  ticketNo           String
+  roomId             String          @db.Uuid
+  room               Room            @relation(fields: [roomId], references: [id])
+  assetId            String?         @db.Uuid
+  asset              Asset?          @relation(fields: [assetId], references: [id])
+  title              String
+  description        String
+  roomUnsafe         Boolean         @default(false)
+  priority           TicketPriority?
+  status             TicketStatus    @default(SUBMITTED)
+  reportedById       String          @db.Uuid
+  reportedBy         User            @relation("TicketReporter", fields: [reportedById], references: [id])
+  assigneeEmployeeId String?         @db.Uuid
+  assignee           Employee?       @relation(fields: [assigneeEmployeeId], references: [id])
+  resolvedAt         DateTime?
+  closedAt           DateTime?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  events TicketEvent[]
+  block  RoomBlock?
+
+  @@unique([schoolId, ticketNo])
+  @@index([schoolId, status])
+  @@index([assigneeEmployeeId, status])
+  @@index([reportedById])
+  @@map("maintenance_ticket")
+}
+
+/// Linimasa tiket (tidak diubah).
+model TicketEvent {
+  id         String            @id @default(uuid()) @db.Uuid
+  ticketId   String            @db.Uuid
+  ticket     MaintenanceTicket @relation(fields: [ticketId], references: [id])
+  actorId    String            @db.Uuid
+  action     String
+  fromStatus TicketStatus?
+  toStatus   TicketStatus?
+  note       String?
+  occurredAt DateTime          @default(now())
+
+  @@index([ticketId, occurredAt])
+  @@map("ticket_event")
+}
+
+enum ExtracurricularStatus {
+  DRAFT
+  OPEN
+  CLOSED
+}
+
+/// Ekstrakurikuler per tahun ajaran (blueprint activity; dinamai lain agar tidak tertukar dengan tugas belajar R2).
+model Extracurricular {
+  id             String                @id @default(uuid()) @db.Uuid
+  schoolId       String                @db.Uuid
+  academicYearId String                @db.Uuid
+  academicYear   AcademicYear          @relation(fields: [academicYearId], references: [id])
+  code           String
+  name           String
+  category       String
+  description    String?
+  /// Jadwal latihan sebagai teks, mis. "Jumat 14.00–16.00".
+  scheduleText   String?
+  roomId         String?               @db.Uuid
+  room           Room?                 @relation(fields: [roomId], references: [id])
+  capacity       Int
+  status         ExtracurricularStatus @default(DRAFT)
+  createdById    String                @db.Uuid
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  coaches  ExtracurricularCoach[]
+  members  ExtracurricularMember[]
+  sessions ExtracurricularSession[]
+
+  @@unique([academicYearId, code])
+  @@index([schoolId, status])
+  @@map("extracurricular")
+}
+
+/// Pembina ekskul: akses ke peserta, keputusan, dan kehadiran hanya untuk ekskul ini.
+model ExtracurricularCoach {
+  id                String          @id @default(uuid()) @db.Uuid
+  extracurricularId String          @db.Uuid
+  extracurricular   Extracurricular @relation(fields: [extracurricularId], references: [id], onDelete: Cascade)
+  employeeId        String          @db.Uuid
+  employee          Employee        @relation(fields: [employeeId], references: [id])
+  createdAt         DateTime        @default(now())
+
+  @@unique([extracurricularId, employeeId])
+  @@index([employeeId])
+  @@map("extracurricular_coach")
+}
+
+enum ExtracurricularMemberStatus {
+  APPLIED
+  ACCEPTED
+  WAITLISTED
+  REJECTED
+  WITHDRAWN
+}
+
+/// Pendaftaran siswa. Satu pendaftaran aktif (diajukan/diterima/daftar tunggu) per siswa per ekskul (indeks unik parsial).
+model ExtracurricularMember {
+  id                String                      @id @default(uuid()) @db.Uuid
+  extracurricularId String                      @db.Uuid
+  extracurricular   Extracurricular             @relation(fields: [extracurricularId], references: [id])
+  studentId         String                      @db.Uuid
+  student           Student                     @relation(fields: [studentId], references: [id])
+  status            ExtracurricularMemberStatus @default(APPLIED)
+  appliedAt         DateTime                    @default(now())
+  decidedAt         DateTime?
+  decidedById       String?                     @db.Uuid
+  decisionNote      String?
+  withdrawnAt       DateTime?
+
+  @@index([extracurricularId, status])
+  @@index([studentId])
+  @@map("extracurricular_member")
+}
+
+model ExtracurricularSession {
+  id                String          @id @default(uuid()) @db.Uuid
+  extracurricularId String          @db.Uuid
+  extracurricular   Extracurricular @relation(fields: [extracurricularId], references: [id])
+  date              DateTime        @db.Date
+  /// HH:MM zona waktu sekolah.
+  startTime         String
+  endTime           String
+  topic             String?
+  createdById       String          @db.Uuid
+  createdAt         DateTime        @default(now())
+
+  attendance ExtracurricularAttendance[]
+
+  @@unique([extracurricularId, date, startTime])
+  @@map("extracurricular_session")
+}
+
+enum ExtracurricularAttendanceStatus {
+  PRESENT
+  EXCUSED
+  ABSENT
+}
+
+/// Kehadiran latihan, terpisah dari absensi kelas.
+model ExtracurricularAttendance {
+  id           String                          @id @default(uuid()) @db.Uuid
+  sessionId    String                          @db.Uuid
+  session      ExtracurricularSession          @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  studentId    String                          @db.Uuid
+  student      Student                         @relation(fields: [studentId], references: [id])
+  status       ExtracurricularAttendanceStatus
+  recordedById String                          @db.Uuid
+  recordedAt   DateTime                        @default(now())
+
+  @@unique([sessionId, studentId])
+  @@map("extracurricular_attendance")
 }

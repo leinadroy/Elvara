@@ -22,6 +22,7 @@ import { CorrectionsModule } from './corrections/corrections.module.js';
 import { AcademicsModule } from './academics/academics.module.js';
 import { CommunicationsModule } from './communications/communications.module.js';
 import { AttendanceModule } from './attendance/attendance.module.js';
+import { ServicesModule } from './services/services.module.js';
 import { StaffModule } from './staff/staff.module.js';
 import { GradingModule } from './grading/grading.module.js';
 
@@ -49,6 +50,7 @@ import { GradingModule } from './grading/grading.module.js';
     CommunicationsModule,
     AttendanceModule,
     StaffModule,
+    ServicesModule,
     GradingModule,
   ],
   controllers: [HealthController],

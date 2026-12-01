@@ -1,0 +1,496 @@
+import { z } from 'zod';
+import { isoDate, optionalText } from './common.js';
+
+// R3b Layanan sekolah (PRD R3 bagian 8, ADR 0007): perpustakaan, peminjaman ruang, aset dan tiket, ekstrakurikuler.
+
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: 'Format jam HH:MM.' });
+const intIn = (min: number, max: number, label: string) =>
+  z.coerce.number({ error: `${label} harus angka.` }).int({ error: `${label} harus bilangan bulat.` }).min(min, { error: `${label} minimal ${min}.` }).max(max, { error: `${label} maksimal ${max}.` });
+
+// ───────────── Perpustakaan (E21) ─────────────
+
+export const BORROWER_KINDS = ['STUDENT', 'EMPLOYEE'] as const;
+export type BorrowerKind = (typeof BORROWER_KINDS)[number];
+export const BORROWER_KIND_LABELS: Record<BorrowerKind, string> = { STUDENT: 'Siswa', EMPLOYEE: 'Pegawai' };
+
+export const COPY_CONDITIONS = ['GOOD', 'DAMAGED', 'LOST'] as const;
+export type CopyCondition = (typeof COPY_CONDITIONS)[number];
+export const COPY_CONDITION_LABELS: Record<CopyCondition, string> = { GOOD: 'Baik', DAMAGED: 'Rusak', LOST: 'Hilang' };
+
+export const COPY_STATUSES = ['AVAILABLE', 'WITHDRAWN'] as const;
+export type CopyStatus = (typeof COPY_STATUSES)[number];
+
+export const FINE_STATUSES = ['UNPAID', 'PAID', 'WAIVED'] as const;
+export type FineStatus = (typeof FINE_STATUSES)[number];
+export const FINE_STATUS_LABELS: Record<FineStatus, string> = { UNPAID: 'Belum lunas', PAID: 'Lunas', WAIVED: 'Dihapuskan' };
+
+export const LibraryPolicySchema = z.object({
+  borrowerKind: z.enum(BORROWER_KINDS),
+  maxLoans: intIn(1, 50, 'Kuota'),
+  loanDays: intIn(1, 120, 'Lama pinjam'),
+  maxRenewals: intIn(0, 10, 'Perpanjangan'),
+  finePerDay: intIn(0, 100000, 'Denda per hari'),
+});
+
+export const CatalogItemSchema = z.object({
+  title: z.string().trim().min(2, { error: 'Judul minimal 2 karakter.' }).max(200),
+  author: optionalText(150),
+  publisher: optionalText(150),
+  publishedYear: z
+    .union([z.literal(''), z.coerce.number().int().min(1800, { error: 'Tahun tidak valid.' }).max(2100, { error: 'Tahun tidak valid.' })])
+    .optional()
+    .nullable()
+    .transform((v) => (v === '' || v === undefined ? null : v)),
+  isbn: z
+    .string()
+    .trim()
+    .max(20)
+    .optional()
+    .nullable()
+    .transform((v) => (v ? v.replace(/[\s-]/g, '') : null))
+    .refine((v) => v === null || /^(\d{9}[\dX]|\d{13})$/.test(v), { error: 'ISBN 10 atau 13 digit.' }),
+  category: optionalText(60),
+});
+
+export const CatalogQuerySchema = z.object({
+  q: z.string().trim().max(100).optional().transform((v) => (v ? v : undefined)),
+  page: z.coerce.number().int().min(1).default(1),
+});
+
+export const BookCopySchema = z.object({
+  barcode: z.string().trim().min(3, { error: 'Barcode minimal 3 karakter.' }).max(40),
+  location: optionalText(60),
+});
+
+export const UpdateCopySchema = z.object({
+  condition: z.enum(COPY_CONDITIONS).optional(),
+  status: z.enum(COPY_STATUSES).optional(),
+  location: optionalText(60),
+});
+
+export const CheckoutSchema = z.object({
+  barcode: z.string().trim().min(1, { error: 'Isi barcode eksemplar.' }).max(40),
+  borrowerPersonId: z.uuid({ error: 'Pilih peminjam.' }),
+});
+
+export const ReturnLoanSchema = z.object({ condition: z.enum(COPY_CONDITIONS).default('GOOD'), note: optionalText(200) });
+
+export const SettleFineSchema = z
+  .object({ action: z.enum(['PAID', 'WAIVED']), note: optionalText(200) })
+  .refine((v) => v.action !== 'WAIVED' || !!v.note, { path: ['note'], message: 'Tulis alasan penghapusan denda.' });
+
+export const LOAN_FILTERS = ['ACTIVE', 'OVERDUE', 'RETURNED'] as const;
+export type LoanFilter = (typeof LOAN_FILTERS)[number];
+export const LoanQuerySchema = z.object({ status: z.enum(LOAN_FILTERS).default('ACTIVE') });
+export const BorrowerQuerySchema = z.object({ q: z.string().trim().min(2, { error: 'Ketik minimal 2 huruf.' }).max(60) });
+
+export interface LibraryPolicyView {
+  borrowerKind: BorrowerKind;
+  maxLoans: number;
+  loanDays: number;
+  maxRenewals: number;
+  finePerDay: number;
+}
+
+export interface CatalogItemView {
+  id: string;
+  title: string;
+  author: string | null;
+  publisher: string | null;
+  publishedYear: number | null;
+  isbn: string | null;
+  category: string | null;
+  status: 'ACTIVE' | 'WITHDRAWN';
+  copies: number;
+  available: number;
+}
+
+export interface CatalogPage {
+  items: CatalogItemView[];
+  page: number;
+  total: number;
+  pageSize: number;
+}
+
+export interface BookCopyView {
+  id: string;
+  barcode: string;
+  location: string | null;
+  condition: CopyCondition;
+  status: CopyStatus;
+  /** Pinjaman aktif (hanya untuk pustakawan). */
+  onLoan: { loanId: string; borrower: string; dueOn: string } | null;
+  lendable: boolean;
+}
+
+export interface CatalogItemDetail {
+  item: CatalogItemView;
+  copies: BookCopyView[];
+  /** Judul lain dengan ISBN sama (peringatan duplikat). */
+  sameIsbn: { id: string; title: string }[];
+}
+
+export interface FineView {
+  id: string;
+  lateDays: number;
+  amount: number;
+  status: FineStatus;
+  note: string | null;
+}
+
+export interface LoanView {
+  id: string;
+  copy: { id: string; barcode: string };
+  item: { id: string; title: string };
+  borrower: { personId: string; fullName: string; kind: BorrowerKind; identifier: string };
+  borrowedAt: string;
+  dueOn: string;
+  renewals: number;
+  maxRenewals: number;
+  returnedAt: string | null;
+  returnCondition: CopyCondition | null;
+  /** Hari terlambat sampai hari ini (aktif) atau sampai dikembalikan. */
+  overdueDays: number;
+  fine: FineView | null;
+}
+
+export interface BorrowerOption {
+  personId: string;
+  fullName: string;
+  kind: BorrowerKind;
+  identifier: string;
+  activeLoans: number;
+  maxLoans: number;
+}
+
+export interface MyLibrary {
+  loans: LoanView[];
+  history: LoanView[];
+  unpaidFines: number;
+  policy: LibraryPolicyView | null;
+}
+
+// ───────────── Peminjaman ruang (E22) ─────────────
+
+export const ROOM_BOOKING_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'] as const;
+export type RoomBookingStatus = (typeof ROOM_BOOKING_STATUSES)[number];
+export const ROOM_BOOKING_STATUS_LABELS: Record<RoomBookingStatus, string> = { PENDING: 'Menunggu', APPROVED: 'Disetujui', REJECTED: 'Ditolak', CANCELLED: 'Dibatalkan' };
+
+export const RoomBookingSchema = z
+  .object({
+    roomId: z.uuid({ error: 'Pilih ruang.' }),
+    date: isoDate,
+    startTime: time,
+    endTime: time,
+    title: z.string().trim().min(3, { error: 'Tulis keperluan (min. 3 karakter).' }).max(120),
+    participants: z
+      .union([z.literal(''), z.coerce.number().int().min(1, { error: 'Minimal 1 orang.' }).max(2000)])
+      .optional()
+      .nullable()
+      .transform((v) => (v === '' || v === undefined ? null : v)),
+  })
+  .refine((v) => v.endTime > v.startTime, { path: ['endTime'], message: 'Jam selesai harus setelah jam mulai.' });
+
+export const BookingDecisionSchema = z.object({ approve: z.boolean(), note: optionalText(300) });
+
+export const RoomBlockSchema = z
+  .object({
+    roomId: z.uuid({ error: 'Pilih ruang.' }),
+    startDate: isoDate,
+    startTime: time,
+    endDate: isoDate,
+    endTime: time,
+    reason: z.string().trim().min(5, { error: 'Tulis alasan penutupan.' }).max(200),
+  })
+  .refine((v) => `${v.endDate}T${v.endTime}` > `${v.startDate}T${v.startTime}`, { path: ['endTime'], message: 'Akhir penutupan harus setelah awal.' });
+
+export const RoomBookableSchema = z.object({ bookable: z.boolean() });
+export const RoomBookingQuerySchema = z.object({ status: z.enum(ROOM_BOOKING_STATUSES).optional(), mine: z.enum(['1']).optional() });
+export const RoomAgendaQuerySchema = z.object({ from: isoDate.optional(), roomId: z.uuid().optional() });
+
+export interface BookableRoomView {
+  id: string;
+  code: string;
+  name: string;
+  building: string;
+  type: string;
+  capacity: number | null;
+  bookable: boolean;
+  /** Penutupan yang sedang berlaku. */
+  blockedNow: boolean;
+}
+
+export interface RoomBookingView {
+  id: string;
+  room: { id: string; code: string; name: string };
+  requester: { id: string; name: string };
+  title: string;
+  participants: number | null;
+  date: string;
+  startTime: string;
+  endTime: string;
+  status: RoomBookingStatus;
+  decisionNote: string | null;
+  createdAt: string;
+  /** Benturan saat ini (untuk pemesanan menunggu). */
+  conflicts: string[];
+}
+
+export interface RoomBlockView {
+  id: string;
+  room: { id: string; code: string; name: string };
+  startsAt: string;
+  endsAt: string | null;
+  reason: string;
+  ticket: { id: string; ticketNo: string } | null;
+  /** Pemesanan disetujui yang bertumpuk dengan penutupan ini. */
+  affectedBookings: { id: string; title: string; date: string; startTime: string }[];
+}
+
+export interface RoomAgendaItem {
+  kind: 'BOOKING' | 'BLOCK' | 'LESSON';
+  roomId: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  label: string;
+}
+
+export interface RoomAgenda {
+  from: string;
+  to: string;
+  rooms: { id: string; code: string; name: string }[];
+  items: RoomAgendaItem[];
+}
+
+// ───────────── Aset dan tiket (E23) ─────────────
+
+export const ASSET_CONDITIONS = ['GOOD', 'FAIR', 'POOR', 'BROKEN'] as const;
+export type AssetCondition = (typeof ASSET_CONDITIONS)[number];
+export const ASSET_CONDITION_LABELS: Record<AssetCondition, string> = { GOOD: 'Baik', FAIR: 'Cukup', POOR: 'Kurang', BROKEN: 'Rusak' };
+
+export const ASSET_STATUSES = ['ACTIVE', 'IN_REPAIR', 'DISPOSED', 'LOST'] as const;
+export type AssetStatus = (typeof ASSET_STATUSES)[number];
+export const ASSET_STATUS_LABELS: Record<AssetStatus, string> = { ACTIVE: 'Dipakai', IN_REPAIR: 'Diperbaiki', DISPOSED: 'Dilepas', LOST: 'Hilang' };
+
+export const TICKET_PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] as const;
+export type TicketPriority = (typeof TICKET_PRIORITIES)[number];
+export const TICKET_PRIORITY_LABELS: Record<TicketPriority, string> = { LOW: 'Rendah', MEDIUM: 'Sedang', HIGH: 'Tinggi', URGENT: 'Mendesak' };
+
+export const TICKET_STATUSES = ['SUBMITTED', 'ASSIGNED', 'IN_PROGRESS', 'WAITING_PARTS', 'RESOLVED', 'CLOSED', 'CANCELLED'] as const;
+export type TicketStatus = (typeof TICKET_STATUSES)[number];
+export const TICKET_STATUS_LABELS: Record<TicketStatus, string> = {
+  SUBMITTED: 'Diajukan',
+  ASSIGNED: 'Ditugaskan',
+  IN_PROGRESS: 'Dikerjakan',
+  WAITING_PARTS: 'Menunggu material',
+  RESOLVED: 'Selesai',
+  CLOSED: 'Ditutup',
+  CANCELLED: 'Dibatalkan',
+};
+export const OPEN_TICKET_STATUSES: TicketStatus[] = ['SUBMITTED', 'ASSIGNED', 'IN_PROGRESS', 'WAITING_PARTS', 'RESOLVED'];
+
+export const AssetSchema = z.object({
+  assetTag: z.string().trim().min(2, { error: 'Tag minimal 2 karakter.' }).max(40),
+  name: z.string().trim().min(2, { error: 'Nama minimal 2 karakter.' }).max(120),
+  category: z.string().trim().min(2, { error: 'Isi kategori.' }).max(60),
+  roomId: z.uuid().optional().nullable().or(z.literal('').transform(() => null)),
+  condition: z.enum(ASSET_CONDITIONS).default('GOOD'),
+  status: z.enum(ASSET_STATUSES).default('ACTIVE'),
+  serialNumber: optionalText(80),
+  acquiredOn: isoDate.optional().nullable().or(z.literal('').transform(() => null)),
+  note: optionalText(300),
+});
+
+/** Ubah data aset tanpa lokasi (lokasi lewat perpindahan agar ada riwayat). */
+export const UpdateAssetSchema = AssetSchema.omit({ roomId: true, assetTag: true });
+
+export const MoveAssetSchema = z.object({ toRoomId: z.uuid().nullable().or(z.literal('').transform(() => null)), note: optionalText(200) });
+export const AssetQuerySchema = z.object({
+  q: z.string().trim().max(100).optional().transform((v) => (v ? v : undefined)),
+  roomId: z.uuid().optional(),
+  status: z.enum(ASSET_STATUSES).optional(),
+});
+
+export const TicketSchema = z.object({
+  roomId: z.uuid({ error: 'Pilih lokasi.' }),
+  assetId: z.uuid().optional().nullable().or(z.literal('').transform(() => null)),
+  title: z.string().trim().min(5, { error: 'Judul minimal 5 karakter.' }).max(120),
+  description: z.string().trim().min(10, { error: 'Uraikan kerusakan (min. 10 karakter).' }).max(2000),
+  roomUnsafe: z.boolean().default(false),
+});
+
+export const TicketAssignSchema = z.object({ priority: z.enum(TICKET_PRIORITIES), assigneeEmployeeId: z.uuid({ error: 'Pilih petugas.' }), note: optionalText(300) });
+export const TicketProgressSchema = z.object({ status: z.enum(['IN_PROGRESS', 'WAITING_PARTS', 'RESOLVED']), note: optionalText(500) });
+export const TicketCloseSchema = z
+  .object({ action: z.enum(['CLOSE', 'REOPEN', 'CANCEL']), note: optionalText(500) })
+  .refine((v) => v.action === 'CLOSE' || !!v.note, { path: ['note'], message: 'Tulis alasannya.' });
+export const TicketQuerySchema = z.object({ status: z.enum(['open', 'closed', 'all']).default('open'), scope: z.enum(['all', 'reported', 'assigned']).optional() });
+
+export interface AssetView {
+  id: string;
+  assetTag: string;
+  name: string;
+  category: string;
+  room: { id: string; code: string; name: string } | null;
+  condition: AssetCondition;
+  status: AssetStatus;
+  serialNumber: string | null;
+  acquiredOn: string | null;
+  note: string | null;
+  openTickets: number;
+}
+
+export interface AssetMovementView {
+  id: string;
+  from: string | null;
+  to: string | null;
+  movedAt: string;
+  note: string | null;
+}
+
+export interface TicketView {
+  id: string;
+  ticketNo: string;
+  room: { id: string; code: string; name: string };
+  asset: { id: string; assetTag: string; name: string } | null;
+  title: string;
+  description: string;
+  roomUnsafe: boolean;
+  priority: TicketPriority | null;
+  status: TicketStatus;
+  reporter: { id: string; name: string };
+  assignee: { id: string; fullName: string } | null;
+  createdAt: string;
+  resolvedAt: string | null;
+  closedAt: string | null;
+  /** Aksi yang boleh dilakukan pengguna saat ini. */
+  can: { assign: boolean; work: boolean; close: boolean; reopen: boolean; cancel: boolean };
+}
+
+export interface TicketEventView {
+  id: string;
+  action: string;
+  actor: string;
+  fromStatus: TicketStatus | null;
+  toStatus: TicketStatus | null;
+  note: string | null;
+  occurredAt: string;
+}
+
+export interface TicketDetail {
+  ticket: TicketView;
+  events: TicketEventView[];
+}
+
+export interface AssetDetail {
+  asset: AssetView;
+  movements: AssetMovementView[];
+  tickets: TicketView[];
+}
+
+export interface MaintenanceOptions {
+  rooms: { id: string; code: string; name: string; building: string }[];
+  assets: { id: string; assetTag: string; name: string; roomId: string | null }[];
+  /** Calon petugas (pegawai aktif), hanya untuk pengelola. */
+  technicians: { id: string; fullName: string; position: string }[];
+}
+
+// ───────────── Ekstrakurikuler (E24) ─────────────
+
+export const EXTRACURRICULAR_STATUSES = ['DRAFT', 'OPEN', 'CLOSED'] as const;
+export type ExtracurricularStatus = (typeof EXTRACURRICULAR_STATUSES)[number];
+export const EXTRACURRICULAR_STATUS_LABELS: Record<ExtracurricularStatus, string> = { DRAFT: 'Draf', OPEN: 'Dibuka', CLOSED: 'Ditutup' };
+
+export const MEMBER_STATUSES = ['APPLIED', 'ACCEPTED', 'WAITLISTED', 'REJECTED', 'WITHDRAWN'] as const;
+export type MemberStatus = (typeof MEMBER_STATUSES)[number];
+export const MEMBER_STATUS_LABELS: Record<MemberStatus, string> = { APPLIED: 'Diajukan', ACCEPTED: 'Diterima', WAITLISTED: 'Daftar tunggu', REJECTED: 'Ditolak', WITHDRAWN: 'Mundur' };
+
+export const EX_ATTENDANCE_STATUSES = ['PRESENT', 'EXCUSED', 'ABSENT'] as const;
+export type ExAttendanceStatus = (typeof EX_ATTENDANCE_STATUSES)[number];
+export const EX_ATTENDANCE_LABELS: Record<ExAttendanceStatus, string> = { PRESENT: 'Hadir', EXCUSED: 'Izin', ABSENT: 'Alpa' };
+
+export const ExtracurricularSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .min(2, { error: 'Kode minimal 2 karakter.' })
+    .max(20)
+    .regex(/^[A-Za-z0-9_-]+$/, { error: 'Kode hanya huruf, angka, - dan _.' })
+    .transform((v) => v.toUpperCase()),
+  name: z.string().trim().min(3, { error: 'Nama minimal 3 karakter.' }).max(80),
+  category: z.string().trim().min(2, { error: 'Isi kategori.' }).max(40),
+  description: optionalText(1000),
+  scheduleText: optionalText(120),
+  roomId: z.uuid().optional().nullable().or(z.literal('').transform(() => null)),
+  capacity: intIn(1, 500, 'Kapasitas'),
+});
+
+export const ExtracurricularStatusSchema = z.object({ status: z.enum(EXTRACURRICULAR_STATUSES) });
+export const CoachSchema = z.object({ employeeId: z.uuid({ error: 'Pilih pembina.' }) });
+export const MemberDecisionSchema = z.object({ accept: z.boolean(), note: optionalText(300) });
+export const ExSessionSchema = z
+  .object({ date: isoDate, startTime: time, endTime: time, topic: optionalText(120) })
+  .refine((v) => v.endTime > v.startTime, { path: ['endTime'], message: 'Jam selesai harus setelah jam mulai.' });
+export const ExAttendanceSchema = z.object({
+  entries: z.array(z.object({ studentId: z.uuid(), status: z.enum(EX_ATTENDANCE_STATUSES) })).min(1).max(500),
+});
+
+export interface ExtracurricularView {
+  id: string;
+  code: string;
+  name: string;
+  category: string;
+  description: string | null;
+  scheduleText: string | null;
+  room: { id: string; code: string; name: string } | null;
+  capacity: number;
+  status: ExtracurricularStatus;
+  academicYear: { id: string; name: string };
+  coaches: { id: string; fullName: string }[];
+  counts: { accepted: number; applied: number; waitlisted: number };
+  /** Peran pengguna saat ini terhadap ekskul ini. */
+  myRole: 'COORDINATOR' | 'COACH' | null;
+}
+
+export interface MemberView {
+  id: string;
+  student: { id: string; fullName: string; nis: string; classGroup: string | null };
+  status: MemberStatus;
+  appliedAt: string;
+  decisionNote: string | null;
+  attendance: { present: number; total: number };
+}
+
+export interface ExSessionView {
+  id: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  topic: string | null;
+  recorded: number;
+  present: number;
+}
+
+export interface ExtracurricularDetail {
+  extracurricular: ExtracurricularView;
+  members: MemberView[];
+  sessions: ExSessionView[];
+}
+
+export interface ExSessionDetail {
+  session: ExSessionView;
+  extracurricular: { id: string; name: string };
+  roster: { studentId: string; fullName: string; nis: string; status: ExAttendanceStatus | null }[];
+}
+
+/** Ekskul untuk siswa (atau anak wali): yang dibuka dan keanggotaannya sendiri. */
+export interface MyExtracurriculars {
+  open: (ExtracurricularView & { myStatus: MemberStatus | null; memberId: string | null })[];
+  mine: { memberId: string; extracurricular: ExtracurricularView; status: MemberStatus; attendance: { present: number; total: number } }[];
+}
+
+export interface ExtracurricularOptions {
+  employees: { id: string; fullName: string; position: string }[];
+  rooms: { id: string; code: string; name: string }[];
+}

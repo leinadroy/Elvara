@@ -1,4 +1,4 @@
-# Model data Elvara (R0 + R1 + R2 + R3a)
+# Model data Elvara (R0 + R1 + R2 + R3a + R3b)
 
 Tabel Elvara School Ecosystem untuk rilis **R0 Fondasi**, **R1 MVP Operasional** ([PRD](prd.md) bagian 7), dan **R2 Akademik** ([PRD R2](prd-r2.md)). Nama tabel tunggal snake_case mengikuti `architecture_blueprint/05_database_core_tables.md`; kolom memakai nama camelCase dari Prisma. Sumber kebenarannya [`apps/api/prisma/schema.prisma`](../apps/api/prisma/schema.prisma) dan migrasi di `apps/api/prisma/migrations/`. Dokumen ini adalah ringkasan untuk dibaca.
 
@@ -244,3 +244,29 @@ Ditambahkan untuk [PRD R3](prd-r3.md) tahap R3a dengan aturan default [ADR 0006]
 | `leave_request` | `employeeId`, `leaveTypeId`, `academicYearId`, `startDate`, `endDate`, `days`, `reason`, `status` (`PENDING`/`APPROVED`/`REJECTED`/`CANCELLED`), keputusan dan pembatalan | `days` = hari kerja pegawai di luar libur sekolah. Tidak boleh tumpang tindih dengan pengajuan menunggu/disetujui; tidak boleh melebihi kuota tahun ajaran. Disetujui → kehadiran hari itu menjadi cuti/izin |
 
 **Angka beranda R3a (E20).** Pegawai: kehadiran hari ini, sisa cuti tahunan, pengajuan menunggu. Pimpinan: cuti menunggu persetujuan, pegawai bertugas yang belum masuk/terlambat hari ini. Admin: koreksi kehadiran menunggu.
+
+## R3b Layanan sekolah (17 tabel baru + 1 kolom)
+
+Ditambahkan untuk [PRD R3](prd-r3.md) tahap R3b dengan aturan default [ADR 0007](adr/0007-r3b-layanan-sekolah.md).
+
+| Tabel | Kolom utama | Aturan |
+| --- | --- | --- |
+| `library_policy` | `borrowerKind` (`STUDENT`/`EMPLOYEE`), `maxLoans`, `loanDays`, `maxRenewals`, `finePerDay` | Satu per jenis peminjam per sekolah; nilai positif (CHECK). Nilainya disalin ke setiap pinjaman |
+| `catalog_item` | `title`, `author`, `publisher`, `publishedYear`, `isbn`, `category`, `status` (`ACTIVE`/`WITHDRAWN`) | ISBN ganda diperingatkan, tidak ditolak. Tidak dihapus; ditarik |
+| `book_copy` | `catalogItemId`, `barcode`, `location`, `condition` (`GOOD`/`DAMAGED`/`LOST`), `status` (`AVAILABLE`/`WITHDRAWN`) | Barcode unik per sekolah. "Dipinjam" diturunkan dari pinjaman aktif |
+| `loan` | `copyId`, `borrowerPersonId`, `borrowerKind`, `borrowedAt`, `dueOn`, `renewals`, salinan kebijakan (`loanDays/maxRenewals/finePerDaySnapshot`), `returnedAt`, `returnCondition`, `lentById`, `returnedById` | **Satu pinjaman aktif per eksemplar** (unik parsial `returnedAt IS NULL`). Kuota dihitung dengan kunci baris orang |
+| `library_fine` | `loanId` (unik), `lateDays`, `amount`, `status` (`UNPAID`/`PAID`/`WAIVED`), `settledById`, `note` | Dibuat saat pengembalian terlambat: hari terlambat × denda per hari saat dipinjam |
+| `room` (+`bookable`) | kolom R0 + `bookable` | Hanya ruang yang ditandai yang dapat dipesan |
+| `room_booking` | `roomId`, `requestedById`, `title`, `participants`, `startsAt`, `endsAt`, `status` (`PENDING`/`APPROVED`/`REJECTED`/`CANCELLED`), keputusan | Selesai > mulai (CHECK). Benturan dengan pemesanan disetujui, penutupan, dan pelajaran terbit diperiksa saat diajukan dan ulang saat disetujui dengan kunci baris ruang |
+| `room_block` | `roomId`, `startsAt`, `endsAt` (kosong = sampai tiket ditutup), `reason`, `ticketId` (unik) | Penutupan ruang manual atau dari tiket "ruang tidak aman" |
+| `asset` | `assetTag`, `name`, `category`, `roomId`, `condition`, `status`, `serialNumber`, `acquiredOn`, `note` | Tag unik per sekolah; tidak dihapus |
+| `asset_movement` | `assetId`, `fromRoomId`, `toRoomId`, `movedAt`, `movedById`, `note` | Riwayat lokasi, tidak diubah |
+| `maintenance_ticket` | `ticketNo`, `roomId`, `assetId`, `title`, `description`, `roomUnsafe`, `priority`, `status`, `reportedById`, `assigneeEmployeeId`, `resolvedAt`, `closedAt` | Nomor unik per sekolah (`TKT-tahun-urut`). Petugas dicatat di tiket (menggantikan `work_order`) |
+| `ticket_event` | `ticketId`, `actorId`, `action`, `fromStatus`, `toStatus`, `note`, `occurredAt` | Linimasa, tidak diubah |
+| `extracurricular` | `academicYearId`, `code`, `name`, `category`, `description`, `scheduleText`, `roomId`, `capacity`, `status` (`DRAFT`/`OPEN`/`CLOSED`) | Kode unik per tahun ajaran; kapasitas > 0. Pengganti `activity` blueprint agar tidak tertukar dengan tugas belajar R2 |
+| `extracurricular_coach` | `extracurricularId`, `employeeId` | Pembina hanya mengakses ekskul yang ditugaskan |
+| `extracurricular_member` | `extracurricularId`, `studentId`, `status` (`APPLIED`/`ACCEPTED`/`WAITLISTED`/`REJECTED`/`WITHDRAWN`), keputusan | **Satu pendaftaran aktif per siswa per ekskul** (unik parsial). Penerimaan dijaga kapasitas dengan kunci baris ekskul; daftar tunggu naik otomatis |
+| `extracurricular_session` | `extracurricularId`, `date`, `startTime`, `endTime`, `topic` | Unik per ekskul, tanggal, jam mulai |
+| `extracurricular_attendance` | `sessionId`, `studentId`, `status` (`PRESENT`/`EXCUSED`/`ABSENT`) | Satu per peserta per sesi; terpisah dari absensi kelas |
+
+**Angka beranda R3b (E25).** Staf/admin: pinjaman terlambat, tiket terbuka (prioritas tinggi). Admin: pemesanan ruang menunggu. Petugas: tiket yang ditugaskan. Pembina/kurikulum: pendaftar ekskul menunggu. Peminjam: buku yang sedang dipinjam.

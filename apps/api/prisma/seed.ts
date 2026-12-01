@@ -433,6 +433,83 @@ async function main() {
     await prisma.leaveRequest.create({ data: { schoolId: school.id, employeeId: guruId, leaveTypeId: annual.id, academicYearId: year.id, startDate: d(start), endDate: d(end), days, reason: 'Menghadiri pernikahan saudara di luar kota.', requestedById: guruUser.id } });
   }
 
+  // ───────────── R3b contoh: perpustakaan, ruang, aset dan tiket, ekskul (ADR 0007) ─────────────
+  for (const [borrowerKind, maxLoans, loanDays, finePerDay] of [['STUDENT', 3, 7, 500], ['EMPLOYEE', 5, 14, 0]] as const) {
+    await prisma.libraryPolicy.upsert({ where: { schoolId_borrowerKind: { schoolId: school.id, borrowerKind } }, create: { schoolId: school.id, borrowerKind, maxLoans, loanDays, maxRenewals: 1, finePerDay }, update: {} });
+  }
+  const roomByCode = async (code: string) => prisma.room.findFirstOrThrow({ where: { code, floor: { building: { schoolId: school.id } } } });
+  if (!(await prisma.catalogItem.findFirst({ where: { schoolId: school.id } }))) {
+    const books: [string, string, string, string, number][] = [
+      ['Matematika untuk SMP Kelas VII', 'Tim Penulis', 'Buku pelajaran', '9786022440001', 4],
+      ['Ilmu Pengetahuan Alam Kelas VII', 'Tim Penulis', 'Buku pelajaran', '9786022440002', 3],
+      ['Bahasa Indonesia Kelas VII', 'Tim Penulis', 'Buku pelajaran', '9786022440003', 3],
+      ['Kumpulan Cerita Rakyat Nusantara', 'Penyusun Sekolah', 'Cerita rakyat', '9786022440004', 2],
+      ['Atlas Indonesia dan Dunia', 'Tim Kartografi', 'Referensi', '9786022440005', 1],
+      ['Ensiklopedia Sains Remaja', 'Tim Penulis', 'Referensi', '9786022440006', 2],
+    ];
+    let n = 0;
+    for (const [title, author, category, isbn, copies] of books) {
+      const item = await prisma.catalogItem.create({ data: { schoolId: school.id, title, author, category, isbn, publisher: 'Penerbit Contoh', publishedYear: 2024, createdById: admin.id } });
+      for (let i = 0; i < copies; i++) {
+        await prisma.bookCopy.create({ data: { schoolId: school.id, catalogItemId: item.id, barcode: `BK-${String(++n).padStart(4, '0')}`, location: `Rak ${String.fromCharCode(65 + (n % 4))}${1 + (n % 3)}` } });
+      }
+    }
+    const tz = school.timezone;
+    const t0 = todayIn(tz);
+    // Siswa Andi meminjam satu buku (aktif) dan guru satu buku yang sudah terlambat.
+    const andiPerson = (await prisma.student.findUniqueOrThrow({ where: { id: studentIds[0]! } })).personId;
+    const guruPerson = (await prisma.employee.findUniqueOrThrow({ where: { id: guruId } })).personId;
+    const c1 = await prisma.bookCopy.findFirstOrThrow({ where: { schoolId: school.id, barcode: 'BK-0011' } });
+    const c2 = await prisma.bookCopy.findFirstOrThrow({ where: { schoolId: school.id, barcode: 'BK-0014' } });
+    await prisma.loan.create({ data: { schoolId: school.id, copyId: c1.id, borrowerPersonId: andiPerson, borrowerKind: 'STUDENT', dueOn: d(addDays(t0, 4)), loanDaysSnapshot: 7, maxRenewalsSnapshot: 1, finePerDaySnapshot: 500, lentById: admin.id, borrowedAt: atTimeIn(addDays(t0, -3), '09:00', tz) } });
+    await prisma.loan.create({ data: { schoolId: school.id, copyId: c2.id, borrowerPersonId: guruPerson, borrowerKind: 'EMPLOYEE', dueOn: d(addDays(t0, -2)), loanDaysSnapshot: 14, maxRenewalsSnapshot: 1, finePerDaySnapshot: 0, lentById: admin.id, borrowedAt: atTimeIn(addDays(t0, -16), '10:00', tz) } });
+  }
+  // Ruang yang dapat dipesan: aula, lab, lab komputer.
+  await prisma.room.updateMany({ where: { code: { in: ['B-AULA', 'A-LAB', 'B-KOM'] }, floor: { building: { schoolId: school.id } } }, data: { bookable: true } });
+  if (!(await prisma.roomBooking.findFirst({ where: { schoolId: school.id } }))) {
+    const tz = school.timezone;
+    let day = addDays(todayIn(tz), 1);
+    while (new Date(`${day}T12:00:00Z`).getUTCDay() % 6 === 0) day = addDays(day, 1);
+    const aula = await roomByCode('B-AULA');
+    const guruUser = await prisma.user.findUniqueOrThrow({ where: { email: 'guru@smartschool.test' } });
+    await prisma.roomBooking.create({ data: { schoolId: school.id, roomId: aula.id, requestedById: guruUser.id, title: 'Rapat orang tua kelas 7A', participants: 35, startsAt: atTimeIn(day, '13:00', tz), endsAt: atTimeIn(day, '15:00', tz) } });
+  }
+  if (!(await prisma.asset.findFirst({ where: { schoolId: school.id } }))) {
+    const assets: [string, string, string, string, 'GOOD' | 'FAIR' | 'POOR' | 'BROKEN'][] = [
+      ['PRJ-001', 'Proyektor ruang 7A', 'Elektronik', 'A101', 'GOOD'],
+      ['PRJ-002', 'Proyektor aula', 'Elektronik', 'B-AULA', 'FAIR'],
+      ['MKR-001', 'Mikroskop binokuler', 'Alat lab', 'A-LAB', 'GOOD'],
+      ['PC-001', 'Komputer siswa 01', 'Komputer', 'B-KOM', 'GOOD'],
+      ['AC-001', 'AC ruang tata usaha', 'Elektronik', 'A-TU', 'POOR'],
+    ];
+    for (const [assetTag, name, category, code, condition] of assets) {
+      const room = await roomByCode(code);
+      const a = await prisma.asset.create({ data: { schoolId: school.id, assetTag, name, category, roomId: room.id, condition, createdById: admin.id } });
+      await prisma.assetMovement.create({ data: { assetId: a.id, toRoomId: room.id, movedById: admin.id, note: 'Lokasi awal' } });
+    }
+  }
+  if (!(await prisma.maintenanceTicket.findFirst({ where: { schoolId: school.id } }))) {
+    const guruUser = await prisma.user.findUniqueOrThrow({ where: { email: 'guru@smartschool.test' } });
+    const prj = await prisma.asset.findFirstOrThrow({ where: { schoolId: school.id, assetTag: 'PRJ-002' } });
+    const year4 = todayIn(school.timezone).slice(0, 4);
+    const t = await prisma.maintenanceTicket.create({ data: { schoolId: school.id, ticketNo: `TKT-${year4}-0001`, roomId: prj.roomId!, assetId: prj.id, title: 'Proyektor aula redup', description: 'Gambar proyektor aula sangat redup dan berkedip saat dipakai rapat.', reportedById: guruUser.id } });
+    await prisma.ticketEvent.create({ data: { ticketId: t.id, actorId: guruUser.id, action: 'Dilaporkan', toStatus: 'SUBMITTED' } });
+  }
+  if (!(await prisma.extracurricular.findFirst({ where: { schoolId: school.id } }))) {
+    const lapangan = await roomByCode('B-AULA');
+    const pramuka = await prisma.extracurricular.create({ data: { schoolId: school.id, academicYearId: year.id, code: 'PRAMUKA', name: 'Pramuka', category: 'Kepanduan', description: 'Latihan kepramukaan, tali-temali, dan perkemahan.', scheduleText: 'Jumat 14.00–16.00', roomId: lapangan.id, capacity: 40, status: 'OPEN', createdById: admin.id } });
+    await prisma.extracurricular.create({ data: { schoolId: school.id, academicYearId: year.id, code: 'PMR', name: 'Palang Merah Remaja', category: 'Sosial', description: 'Pertolongan pertama dan kesehatan remaja.', scheduleText: 'Rabu 14.00–15.30', capacity: 25, status: 'OPEN', createdById: admin.id } });
+    await prisma.extracurricular.create({ data: { schoolId: school.id, academicYearId: year.id, code: 'BASKET', name: 'Bola basket', category: 'Olahraga', scheduleText: 'Selasa 15.00–17.00', capacity: 20, status: 'DRAFT', createdById: admin.id } });
+    await prisma.extracurricularCoach.create({ data: { extracurricularId: pramuka.id, employeeId: guruId } });
+    // Andi diterima di Pramuka; satu siswa lain menunggu keputusan pembina.
+    await prisma.extracurricularMember.create({ data: { extracurricularId: pramuka.id, studentId: studentIds[0]!, status: 'ACCEPTED', decidedAt: new Date(), decidedById: admin.id } });
+    if (studentIds[1]) await prisma.extracurricularMember.create({ data: { extracurricularId: pramuka.id, studentId: studentIds[1], status: 'APPLIED' } });
+    let last = addDays(todayIn(school.timezone), -1);
+    while (new Date(`${last}T12:00:00Z`).getUTCDay() !== 5) last = addDays(last, -1);
+    const session = await prisma.extracurricularSession.create({ data: { extracurricularId: pramuka.id, date: d(last), startTime: '14:00', endTime: '16:00', topic: 'Tali-temali dasar', createdById: admin.id } });
+    await prisma.extracurricularAttendance.create({ data: { sessionId: session.id, studentId: studentIds[0]!, status: 'PRESENT', recordedById: admin.id } });
+  }
+
   console.log(`Seed selesai: ${school.name}. Akun contoh memakai kata sandi dari prisma/seed.ts (DEV_PASSWORD).`);
 }
 

@@ -1,7 +1,7 @@
 import type { Me, Permission, RoleKey } from "@smart-school/contracts";
 import { homeFor } from "./areas";
 
-export type MenuGroup = "Utama" | "Kelas & absensi" | "Akademik" | "Data induk" | "Sekolah" | "Pesan" | "Sistem" | "Akun saya";
+export type MenuGroup = "Utama" | "Kelas & absensi" | "Akademik" | "Layanan" | "Data induk" | "Sekolah" | "Pesan" | "Sistem" | "Akun saya";
 
 type MenuDef = {
   href: string;
@@ -17,7 +17,7 @@ type MenuDef = {
   needsPerson?: boolean;
 };
 
-export type MenuIcon = "home" | "child" | "students" | "staff" | "family" | "users" | "building" | "calendar" | "upload" | "log" | "inbox" | "profile" | "lock" | "classes" | "timetable" | "attendance" | "settings" | "megaphone" | "bell" | "chart";
+export type MenuIcon = "home" | "child" | "students" | "staff" | "family" | "users" | "building" | "calendar" | "upload" | "log" | "inbox" | "profile" | "lock" | "classes" | "timetable" | "attendance" | "settings" | "megaphone" | "bell" | "chart" | "book" | "wrench" | "trophy" | "door" | "package";
 
 export type MenuItem = Pick<MenuDef, "href" | "label" | "group" | "icon" | "keywords">;
 
@@ -53,6 +53,17 @@ const MENU: MenuDef[] = [
   { href: "/academics/report-progress", label: "Progres rapor", group: "Akademik", icon: "chart", permission: "grading:read", keywords: "rapor rombel kelengkapan baca" },
   { href: "/academics/report-review", label: "Peninjauan rapor", group: "Akademik", icon: "chart", permission: "report-cards:approve" },
   { href: "/academics/setup", label: "Pengaturan akademik", group: "Akademik", icon: "settings", permission: "classes:read", keywords: "tingkat program jurusan mapel mata pelajaran jam pelajaran penugasan guru" },
+  { href: "/student/extracurriculars", label: "Ekskul saya", group: "Utama", icon: "trophy", roles: ["STUDENT"], keywords: "ekstrakurikuler klub daftar" },
+  { href: "/guardian/extracurriculars", label: "Ekskul anak", group: "Utama", icon: "trophy", roles: ["GUARDIAN"], keywords: "ekstrakurikuler klub" },
+  { href: "/library", label: "Katalog perpustakaan", group: "Layanan", icon: "book", keywords: "buku pustaka cari judul pengarang isbn" },
+  { href: "/library/my", label: "Pinjaman buku saya", group: "Layanan", icon: "book", roles: ["STUDENT", "TEACHER", "STAFF", "CURRICULUM"], needsPerson: true, keywords: "pinjam buku jatuh tempo denda" },
+  { href: "/library/circulation", label: "Sirkulasi perpustakaan", group: "Layanan", icon: "book", permission: "library:manage", keywords: "pinjam kembali perpanjang denda terlambat barcode" },
+  { href: "/facilities/bookings", label: "Pemesanan ruang", group: "Layanan", icon: "door", permission: "room-bookings:request", keywords: "booking pinjam ruang aula lab rapat" },
+  { href: "/facilities/agenda", label: "Agenda ruang", group: "Layanan", icon: "calendar", permission: "room-bookings:request", keywords: "jadwal ruang mingguan pemakaian" },
+  { href: "/facilities/rooms", label: "Pengaturan ruang", group: "Layanan", icon: "building", permission: "facilities:manage", keywords: "ruang dapat dipesan penutupan tutup ruang" },
+  { href: "/maintenance/tickets", label: "Laporan kerusakan", group: "Layanan", icon: "wrench", permission: "maintenance:report", keywords: "tiket perbaikan rusak lapor teknisi" },
+  { href: "/maintenance/assets", label: "Aset sekolah", group: "Layanan", icon: "package", permission: "assets:manage", keywords: "inventaris barang tag lokasi" },
+  { href: "/extracurriculars", label: "Ekstrakurikuler", group: "Layanan", icon: "trophy", anyPermission: ["extracurricular:manage", "attendance:take"], keywords: "ekskul klub pembina pendaftar latihan" },
   { href: "/admin/students", label: "Siswa", group: "Data induk", icon: "students", permission: "people:read", keywords: "murid nis nisn" },
   { href: "/admin/employees", label: "Pegawai", group: "Data induk", icon: "staff", permission: "people:read", keywords: "guru staf nip" },
   { href: "/admin/guardians", label: "Orang tua / wali", group: "Data induk", icon: "family", permission: "people:read", keywords: "ortu wali" },

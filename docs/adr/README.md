@@ -10,5 +10,6 @@ Keputusan produk dan arsitektur yang mengubah skema, API, atau aturan data dicat
 | [0004](0004-jadwal-tugas-staf.md) | (FR-8.5) | Jadwal tugas staf sederhana sebelum modul kehadiran pegawai | Diterima |
 | [0005](0005-d11-penilaian-rapor.md) | D11 | Penilaian dan rapor Kurikulum Merdeka | Diterima |
 | [0006](0006-r3a-kehadiran-cuti-pegawai.md) | D12 | Default kehadiran pegawai, cuti, dan pola kerja (R3a) | Diterima (default sementara) |
+| [0007](0007-r3b-layanan-sekolah.md) | D13 | Default perpustakaan, peminjaman ruang, aset dan tiket, ekstrakurikuler (R3b) | Diterima (default sementara) |
 
 **Format:** konteks, keputusan, alasan, konsekuensi (termasuk tempatnya di kode), dan hal yang masih terbuka.

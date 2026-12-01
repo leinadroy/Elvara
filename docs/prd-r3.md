@@ -2,7 +2,7 @@
 
 Rincian kebutuhan rilis **R3 Keuangan & Layanan** untuk Elvara School Ecosystem. Dokumen ini melanjutkan [PRD utama](prd.md) bagian 6 dan [PRD R2](prd-r2.md). Dasar rancangan: modul [guru & staf](teacher_staff_management.md), [keuangan](finance_payment_management.md), [perpustakaan](library_learning_resource_management.md), [fasilitas](facility_campus_management.md), [aset](maintenance_asset_management.md), [ekstrakurikuler](extracurricular_school_activities.md), [kantin](canteen_school_services.md), [transportasi](transportation_management.md), serta `architecture_blueprint/05_database_core_tables.md` bagian D dan `06_database_domain_tables.md` bagian A–C.
 
-- **Status:** Draf. Tahap R3a sudah dibangun (default ADR 0006); tahap lain menunggu keputusan di bagian 6.
+- **Status:** Draf. Tahap R3a (default ADR 0006) dan R3b (default ADR 0007) sudah dibangun; R3c dan R3d menunggu keputusan di bagian 6.
 - **Tanggal:** 30 November 2026
 - **Syarat mulai:** R0 selesai (sudah). Tahap R3c (keuangan) menunggu keputusan D5.
 
@@ -21,7 +21,7 @@ R3 terlalu besar untuk satu rilis. Dibagi empat tahap yang bisa dirilis sendiri-
 | Tahap | Isi | Syarat |
 | --- | --- | --- |
 | **R3a Pegawai** | Pola jadwal kerja, kehadiran pegawai, koreksi, cuti dan izin, beranda | Default ADR 0006 (dapat diubah sekolah) |
-| R3b Layanan | Perpustakaan, peminjaman ruang, aset dan tiket perbaikan, ekstrakurikuler | Pemilik proses tiap layanan |
+| **R3b Layanan** | Perpustakaan, peminjaman ruang, aset dan tiket perbaikan, ekstrakurikuler | Default ADR 0007 (dapat diubah sekolah) |
 | R3c Keuangan | Komponen biaya, tagihan, pembayaran, alokasi, rekonsiliasi, refund, portal wali | Keputusan D5 |
 | R3d Layanan berbayar | Kantin, transportasi | R3c, dan sekolah memang memakai layanan ini |
 
@@ -92,7 +92,7 @@ Pegawai (siapa pun yang terhubung ke data pegawai) mencatat kehadiran dan mengaj
 | --- | --- | --- | --- |
 | D5 | Struktur biaya, gateway pembayaran, rekonsiliasi, pembatalan dan refund | R3c | Terbuka |
 | D12 | Jam kerja, toleransi terlambat, jenis cuti dan kuota, alur persetujuan | R3a | Default sementara: [ADR 0006](adr/0006-r3a-kehadiran-cuti-pegawai.md) |
-| D13 | Pemilik proses perpustakaan, ruang, aset, ekstrakurikuler; denda perpustakaan | R3b | Terbuka |
+| D13 | Pemilik proses perpustakaan, ruang, aset, ekstrakurikuler; denda perpustakaan | R3b | Default sementara: [ADR 0007](adr/0007-r3b-layanan-sekolah.md) |
 | D14 | Apakah kantin dan transportasi dipakai sekolah pilot | R3d | Terbuka |
 
 ## 7. Urutan pembangunan R3a
@@ -102,3 +102,85 @@ Pegawai (siapa pun yang terhubung ke data pegawai) mencatat kehadiran dan mengaj
 3. Kehadiran pegawai, finalisasi alpa, koreksi (E18).
 4. Jenis cuti, pengajuan, persetujuan, saldo, dampak ke kehadiran (E19).
 5. Beranda R3a (E20), seed contoh, tes e2e lintas peran, uji browser.
+
+## 8. Kebutuhan fungsional R3b
+
+Dasar: modul [perpustakaan](library_learning_resource_management.md), [fasilitas](facility_campus_management.md), [aset](maintenance_asset_management.md), [ekstrakurikuler](extracurricular_school_activities.md). Aturan default: [ADR 0007](adr/0007-r3b-layanan-sekolah.md).
+
+### E21. Perpustakaan
+
+| ID | Kebutuhan | Prioritas |
+| --- | --- | --- |
+| FR-21.1 | Pustakawan mengelola judul (judul, penulis, penerbit, tahun, ISBN, kategori) dan eksemplar (barcode unik per sekolah, lokasi, kondisi). ISBN yang sudah ada diperingatkan. Judul/eksemplar yang pernah dipinjam tidak dihapus, hanya ditarik. | Must |
+| FR-21.2 | Pustakawan mengatur kebijakan pinjam per jenis peminjam (siswa, pegawai): kuota, lama pinjam, jumlah perpanjangan, denda per hari. | Must |
+| FR-21.3 | Peminjaman: barcode eksemplar + peminjam (siswa/pegawai aktif). Ditolak bila eksemplar tidak tersedia, sedang dipinjam, atau kuota peminjam habis. Satu eksemplar tidak pernah punya dua pinjaman aktif (dijaga basis data). Jatuh tempo dan denda per hari disalin dari kebijakan saat itu. | Must |
+| FR-21.4 | Pengembalian mencatat waktu dan kondisi (baik, rusak, hilang). Terlambat menghasilkan denda; rusak/hilang mengubah kondisi eksemplar. Perpanjangan sesuai kebijakan, ditolak bila sudah terlambat. | Must |
+| FR-21.5 | Denda ditandai lunas atau dihapuskan dengan alasan; riwayat tercatat di audit. | Must |
+| FR-21.6 | Siswa dan pegawai mencari katalog (ketersediaan) dan melihat pinjaman serta dendanya sendiri. | Must |
+
+### E22. Peminjaman ruang
+
+| ID | Kebutuhan | Prioritas |
+| --- | --- | --- |
+| FR-22.1 | Pengelola menandai ruang yang dapat dipesan dan menutup ruang untuk rentang waktu dengan alasan (penutupan). | Must |
+| FR-22.2 | Pegawai mengajukan pemesanan: ruang, tanggal, jam mulai–selesai, keperluan, jumlah peserta. Sistem langsung menolak benturan dengan pemesanan disetujui, penutupan, dan jadwal pelajaran terbit; peserta melebihi kapasitas ditolak. | Must |
+| FR-22.3 | Admin menyetujui atau menolak dengan catatan; persetujuan diperiksa ulang secara atomik sehingga dua pemesanan bentrok tidak bisa sama-sama disetujui. Pemohon membatalkan pemesanannya sendiri. | Must |
+| FR-22.4 | Agenda ruang per minggu menampilkan pemesanan disetujui, penutupan, dan jadwal pelajaran. Penutupan memperlihatkan pemesanan disetujui yang terdampak (tidak dibatalkan otomatis). | Must |
+| FR-22.5 | Notifikasi ke admin saat ada pengajuan baru, dan ke pemohon saat diputuskan. | Should |
+
+### E23. Aset dan tiket perbaikan
+
+| ID | Kebutuhan | Prioritas |
+| --- | --- | --- |
+| FR-23.1 | Pengelola aset mencatat aset: tag unik, nama, kategori, lokasi ruang, kondisi, status. Pindah lokasi membuat riwayat perpindahan. Aset tidak dihapus; dilepas/hilang tetap punya riwayat. | Must |
+| FR-23.2 | Semua pegawai melaporkan kerusakan: lokasi (wajib), aset (opsional), judul, uraian, dan apakah ruang tidak aman dipakai. Tiket mendapat nomor unik. | Must |
+| FR-23.3 | Pengelola menetapkan prioritas dan petugas. Petugas yang ditugaskan memperbarui status (dikerjakan, menunggu material, selesai) dengan catatan. Pelapor atau pengelola menutup atau membuka kembali tiket. Setiap langkah tercatat sebagai linimasa. | Must |
+| FR-23.4 | Tiket "ruang tidak aman" menutup ruang sejak dilaporkan sampai tiket ditutup; ruang tertutup tidak dapat dipesan. | Must |
+| FR-23.5 | Notifikasi ke pengelola saat ada laporan baru, ke petugas saat ditugaskan, dan ke pelapor saat selesai. | Should |
+
+### E24. Ekstrakurikuler
+
+| ID | Kebutuhan | Prioritas |
+| --- | --- | --- |
+| FR-24.1 | Koordinator membuat ekskul per tahun ajaran: nama, kategori, uraian, jadwal latihan (teks), lokasi, kapasitas, pembina; status draf → dibuka → ditutup. | Must |
+| FR-24.2 | Siswa melihat ekskul yang dibuka dan mendaftar. Satu siswa paling banyak satu pendaftaran aktif per ekskul (dijaga basis data). Siswa dapat mengundurkan diri. | Must |
+| FR-24.3 | Koordinator atau pembina menerima/menolak. Penerimaan melebihi kapasitas tidak mungkin (atomik); bila penuh pendaftar masuk daftar tunggu, dan pengunduran diri menaikkan daftar tunggu pertama. | Must |
+| FR-24.4 | Pembina membuat sesi latihan dan mencatat kehadiran peserta (hadir, izin, alpa), terpisah dari absensi kelas. Pembina hanya melihat ekskul yang ditugaskan kepadanya. | Must |
+| FR-24.5 | Wali melihat ekskul anaknya beserta status dan rekap kehadiran latihan. | Should |
+
+### E25. Beranda R3b
+
+| ID | Kebutuhan | Prioritas |
+| --- | --- | --- |
+| FR-25.1 | **Staf/Admin:** pinjaman terlambat, tiket terbuka, pemesanan ruang menunggu (admin). | Must |
+| FR-25.2 | **Petugas tiket:** tiket yang ditugaskan kepadanya. **Pembina/koordinator:** pendaftar ekskul menunggu. | Should |
+| FR-25.3 | **Siswa/pegawai:** pinjaman buku aktif dan jatuh tempo terdekat. | Should |
+
+**Kriteria penerimaan R3b:** eksemplar tidak dapat dipinjam ganda dan kuota ditaati lewat API langsung; dua pemesanan bentrok tidak dapat sama-sama disetujui; ruang tertutup tidak dapat dipesan; petugas hanya mengubah tiket yang ditugaskan; pendaftaran ekskul tidak ganda dan tidak melampaui kapasitas; pembina hanya melihat ekskulnya; pengguna hanya melihat pinjaman, pemesanan, dan pendaftarannya sendiri.
+
+## 9. Hak akses R3b
+
+| Izin | Peran | Untuk |
+| --- | --- | --- |
+| `library:manage` | Admin, Staf | Katalog, eksemplar, sirkulasi, kebijakan, denda |
+| `facilities:manage` | Admin | Ruang dapat dipesan, penutupan, keputusan pemesanan |
+| `room-bookings:request` | Admin, Pimpinan, Kurikulum, Guru, Staf | Mengajukan pemesanan ruang |
+| `assets:manage` | Admin, Staf | Data aset dan perpindahan |
+| `maintenance:manage` | Admin, Staf | Prioritas, penugasan, menutup tiket |
+| `maintenance:report` | Admin, Pimpinan, Kurikulum, Guru, Staf | Melaporkan kerusakan |
+| `extracurricular:manage` | Admin, Kurikulum | Membuat ekskul, pembina, keputusan pendaftaran |
+
+Pembina dan petugas tiket mendapat akses lewat penugasan (bukan izin peran). Siswa mendaftar ekskul dan semua pengguna mencari katalog tanpa izin tambahan.
+
+## 10. Tabel R3b
+
+`library_policy` (pengganti sederhana `loan_policy_version`; nilainya disalin ke `loan`), `catalog_item`, `book_copy`, `loan`, `library_fine`; kolom `room.bookable`, `room_booking`, `room_block`; `asset`, `asset_movement`, `maintenance_ticket`, `ticket_event` (petugas dicatat di tiket, menggantikan `work_order`); `extracurricular` (pengganti `activity` agar tidak tertukar dengan tugas belajar R2), `extracurricular_coach`, `extracurricular_member`, `extracurricular_session`, `extracurricular_attendance`. Rincian kolom ada di [model data](r0-data-model.md).
+
+## 11. Urutan pembangunan R3b
+
+1. PRD, ADR 0007, model data, izin.
+2. Perpustakaan (E21).
+3. Peminjaman ruang (E22).
+4. Aset dan tiket (E23), termasuk penutupan ruang dari tiket.
+5. Ekstrakurikuler (E24).
+6. Beranda (E25), seed contoh, tes e2e lintas peran, uji browser.

@@ -289,7 +289,10 @@ html[data-theme="infografis"] #konten:has([data-module="admin"]) { --module: #15
 html[data-theme="infografis"] #konten:has([data-module="akademik"]) { --module: #32558c; --module-tint: #e1e9f5; }
 html[data-theme="infografis"] #konten:has([data-module="siswa"]) { --module: #416b52; --module-tint: #e1eee2; }
 html[data-theme="infografis"] #konten:has([data-module="pegawai"]) { --module: #885341; --module-tint: #f5e7df; }
+html[data-theme="infografis"] #konten:has([data-module="perpustakaan"]) { --module: #885341; --module-tint: #f5e7df; }
 html[data-theme="infografis"] #konten:has([data-module="fasilitas"]) { --module: #5b5d93; --module-tint: #ebe9f6; }
+html[data-theme="infografis"] #konten:has([data-module="aset"]) { --module: #9b4d4b; --module-tint: #f6e4e3; }
+html[data-theme="infografis"] #konten:has([data-module="ekskul"]) { --module: #425e78; --module-tint: #e1ecf2; }
 html[data-theme="infografis"] #konten:has([data-module="wali"]) { --module: #32558c; --module-tint: #e1e9f5; }
 html[data-theme="infografis"] #konten:has([data-module="command"]) { --module: #425e78; --module-tint: #e1ecf2; }
 html[data-theme="gelap"] #konten:has([data-module]) { --module: var(--primary); --module-tint: var(--secondary); }

@@ -19,6 +19,11 @@ import {
   Megaphone,
   Bell,
   ChartColumn,
+  BookOpen,
+  Wrench,
+  Trophy,
+  DoorOpen,
+  Package,
   type LucideIcon,
 } from "lucide-react";
 import type { MenuIcon } from "@/lib/menu";
@@ -44,6 +49,11 @@ export const MENU_ICONS: Record<MenuIcon, LucideIcon> = {
   chart: ChartColumn,
   profile: UserRound,
   lock: KeyRound,
+  book: BookOpen,
+  wrench: Wrench,
+  trophy: Trophy,
+  door: DoorOpen,
+  package: Package,
 };
 
 /**

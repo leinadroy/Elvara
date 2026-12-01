@@ -1,0 +1,34 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import type { ExSessionDetail } from "@smart-school/contracts";
+import { ApiErrorState, LoadingBlock, PageHeader } from "@/components/page-states";
+import { AttendanceSheet } from "@/components/services/extracurricular-forms";
+import { weekdayOf } from "@/components/staff/r3a-bits";
+import { apiGet } from "@/lib/api-server";
+import { formatDate } from "@/lib/format";
+
+export const metadata: Metadata = { title: "Kehadiran latihan" };
+
+async function Content({ params }: PageProps<"/extracurriculars/sessions/[sessionId]">) {
+  const { sessionId } = await params;
+  const res = await apiGet<ExSessionDetail>(`/extracurricular-sessions/${sessionId}`);
+  if (!res.ok) return <ApiErrorState status={res.status} error={res.error} />;
+  const { session: s, extracurricular } = res.data;
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-sm">
+        <span className="font-medium">{extracurricular.name}</span> · {weekdayOf(s.date)}, {formatDate(s.date)} · {s.startTime}–{s.endTime}{s.topic ? ` · ${s.topic}` : ""}
+      </p>
+      <AttendanceSheet detail={res.data} />
+    </div>
+  );
+}
+
+export default async function SessionPage(props: PageProps<"/extracurriculars/sessions/[sessionId]">) {
+  return (
+    <>
+      <PageHeader title="Kehadiran latihan" description="Catat hadir, izin, atau alpa untuk peserta yang diterima." back={{ href: "/extracurriculars", label: "Ekstrakurikuler" }} />
+      <Suspense fallback={<LoadingBlock rows={6} />}><Content {...props} /></Suspense>
+    </>
+  );
+}
