@@ -1,6 +1,7 @@
 import { ApiTags } from '@nestjs/swagger';
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
-import type { Request } from 'express';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, Req, Res, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Request, Response } from 'express';
 import {
   AssetQuerySchema,
   AssetSchema,
@@ -11,6 +12,13 @@ import {
   CatalogQuerySchema,
   CheckoutSchema,
   CoachSchema,
+  DigitalResourceSchema,
+  MaintenancePlanSchema,
+  PostponePlanSchema,
+  ReserveSchema,
+  TicketMaterialSchema,
+  UpdateDigitalResourceSchema,
+  UpdateMaintenancePlanSchema,
   ExAttendanceSchema,
   ExSessionSchema,
   ExtracurricularSchema,
@@ -41,6 +49,8 @@ import { z } from 'zod';
 import type { AuthContext } from '../auth/auth.types.js';
 import { CurrentAuth, RequirePermissions } from '../auth/decorators.js';
 import { requestMeta } from '../common/request-meta.js';
+import type { UploadedFile as Upload } from '../documents/documents.service.js';
+import { DigitalLibraryService } from './digital-library.service.js';
 import { ExtracurricularService } from './extracurricular.service.js';
 import { LibraryService } from './library.service.js';
 import { MaintenanceService } from './maintenance.service.js';
@@ -48,6 +58,8 @@ import { RoomsService } from './rooms.service.js';
 
 const ItemStatusSchema = z.object({ status: z.enum(['ACTIVE', 'WITHDRAWN']) });
 const StudentQuery = z.object({ studentId: z.uuid().optional() });
+/** Batas keras parser multipart; batas sebenarnya (MAX_UPLOAD_MB) diperiksa di service. */
+const HARD_LIMIT = 50 * 1024 * 1024;
 
 /** R3b layanan sekolah (PRD R3 E21–E24, ADR 0007). Scope milik sendiri, pembina, dan petugas diperiksa di service. */
 @ApiTags('Layanan')
@@ -55,6 +67,7 @@ const StudentQuery = z.object({ studentId: z.uuid().optional() });
 export class ServicesController {
   constructor(
     private readonly library: LibraryService,
+    private readonly digital: DigitalLibraryService,
     private readonly rooms: RoomsService,
     private readonly maintenance: MaintenanceService,
     private readonly ex: ExtracurricularService,
@@ -163,6 +176,52 @@ export class ServicesController {
   @Get('library/me')
   myLibrary(@CurrentAuth() auth: AuthContext) {
     return this.library.mine(auth);
+  }
+
+  // Reservasi
+  @Post('library/items/:id/reservations')
+  reserve(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Body({ schema: ReserveSchema }) body: z.infer<typeof ReserveSchema>, @Req() req: Request) {
+    return this.library.reserve(auth, id, body.borrowerPersonId, requestMeta(req));
+  }
+
+  @Get('library/reservations')
+  @RequirePermissions('library:manage')
+  reservations(@CurrentAuth() auth: AuthContext) {
+    return this.library.reservations(auth);
+  }
+
+  @Post('library/reservations/:id/cancel')
+  @HttpCode(204)
+  cancelReservation(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Req() req: Request) {
+    return this.library.cancelReservation(auth, id, requestMeta(req));
+  }
+
+  // Materi digital
+  @Get('library/digital')
+  digitalList(@CurrentAuth() auth: AuthContext) {
+    return this.digital.list(auth);
+  }
+
+  @Post('library/digital')
+  @RequirePermissions('library:manage')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: HARD_LIMIT, files: 1 } }))
+  digitalUpload(@CurrentAuth() auth: AuthContext, @Body({ schema: DigitalResourceSchema }) body: z.infer<typeof DigitalResourceSchema>, @UploadedFile() file: Upload | undefined, @Req() req: Request) {
+    return this.digital.upload(auth, body, file, requestMeta(req));
+  }
+
+  @Put('library/digital/:id')
+  @HttpCode(204)
+  @RequirePermissions('library:manage')
+  digitalUpdate(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Body({ schema: UpdateDigitalResourceSchema }) body: z.infer<typeof UpdateDigitalResourceSchema>, @Req() req: Request) {
+    return this.digital.update(auth, id, body, requestMeta(req));
+  }
+
+  /** Isi materi: tidak di-cache dan browser dilarang menebak tipenya. */
+  @Get('library/digital/:id/content')
+  async digitalContent(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const file = await this.digital.open(auth, id, requestMeta(req));
+    res.set({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" });
+    return new StreamableFile(file.stream, { type: file.mimeType, length: file.size, disposition: `attachment; filename*=UTF-8''${encodeURIComponent(file.fileName)}` });
   }
 
   // ───────────── Ruang ─────────────
@@ -329,6 +388,53 @@ export class ServicesController {
   @RequirePermissions('maintenance:report')
   closeTicket(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Body({ schema: TicketCloseSchema }) body: z.infer<typeof TicketCloseSchema>, @Req() req: Request) {
     return this.maintenance.close(auth, id, body, requestMeta(req));
+  }
+
+  // Material tiket
+  @Post('maintenance/tickets/:id/materials')
+  @RequirePermissions('maintenance:report')
+  addMaterial(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Body({ schema: TicketMaterialSchema }) body: z.infer<typeof TicketMaterialSchema>, @Req() req: Request) {
+    return this.maintenance.addMaterial(auth, id, body, requestMeta(req));
+  }
+
+  @Delete('maintenance/materials/:id')
+  @HttpCode(204)
+  @RequirePermissions('maintenance:report')
+  removeMaterial(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Req() req: Request) {
+    return this.maintenance.removeMaterial(auth, id, requestMeta(req));
+  }
+
+  // Pemeliharaan rutin
+  @Get('maintenance/plans')
+  @RequirePermissions('maintenance:manage')
+  plans(@CurrentAuth() auth: AuthContext) {
+    return this.maintenance.plans(auth);
+  }
+
+  @Post('maintenance/plans')
+  @RequirePermissions('maintenance:manage')
+  createPlan(@CurrentAuth() auth: AuthContext, @Body({ schema: MaintenancePlanSchema }) body: z.infer<typeof MaintenancePlanSchema>, @Req() req: Request) {
+    return this.maintenance.createPlan(auth, body, requestMeta(req));
+  }
+
+  @Post('maintenance/plans/generate')
+  @RequirePermissions('maintenance:manage')
+  generatePlans(@CurrentAuth() auth: AuthContext) {
+    return this.maintenance.generateDue(auth.schoolId);
+  }
+
+  @Put('maintenance/plans/:id')
+  @HttpCode(204)
+  @RequirePermissions('maintenance:manage')
+  updatePlan(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Body({ schema: UpdateMaintenancePlanSchema }) body: z.infer<typeof UpdateMaintenancePlanSchema>, @Req() req: Request) {
+    return this.maintenance.updatePlan(auth, id, body, requestMeta(req));
+  }
+
+  @Post('maintenance/plans/:id/postpone')
+  @HttpCode(204)
+  @RequirePermissions('maintenance:manage')
+  postponePlan(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Body({ schema: PostponePlanSchema }) body: z.infer<typeof PostponePlanSchema>, @Req() req: Request) {
+    return this.maintenance.postponePlan(auth, id, body, requestMeta(req));
   }
 
   // ───────────── Ekstrakurikuler ─────────────

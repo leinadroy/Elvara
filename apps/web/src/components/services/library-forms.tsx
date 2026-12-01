@@ -178,9 +178,9 @@ export function ReturnLoan({ loanId, label }: { loanId: string; label: string })
   const run = () =>
     start(async () => {
       setError(null);
-      const res = await apiSend<{ lateDays: number; fine: number }>("POST", `/library/loans/${loanId}/return`, { condition });
+      const res = await apiSend<{ lateDays: number; fine: number; reserved: boolean }>("POST", `/library/loans/${loanId}/return`, { condition });
       if (!res.ok) return setError(res.error.message);
-      setMsg(res.data.fine ? `Terlambat ${res.data.lateDays} hari, denda dicatat.` : "Dikembalikan.");
+      setMsg(`${res.data.fine ? `Terlambat ${res.data.lateDays} hari, denda dicatat.` : "Dikembalikan."}${res.data.reserved ? " Simpan eksemplar ini untuk antrean reservasi." : ""}`);
       router.refresh();
     });
   return (

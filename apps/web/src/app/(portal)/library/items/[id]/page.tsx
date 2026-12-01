@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { COPY_CONDITION_LABELS, type CatalogItemDetail } from "@smart-school/contracts";
+import { COPY_CONDITION_LABELS, RESERVATION_STATUS_LABELS, type CatalogItemDetail } from "@smart-school/contracts";
 import { ActionButton } from "@/components/actions";
 import { ApiErrorState, DefinitionList, LoadingBlock, PageHeader } from "@/components/page-states";
 import { Section, StatusPill } from "@/components/services/bits";
@@ -18,13 +18,33 @@ async function Content({ params }: PageProps<"/library/items/[id]">) {
   const [res, me] = await Promise.all([apiGet<CatalogItemDetail>(`/library/items/${id}`), getMe()]);
   if (!res.ok) return <ApiErrorState status={res.status} error={res.error} />;
   const manager = me.permissions.includes("library:manage");
-  const { item, copies, sameIsbn } = res.data;
+  const { item, copies, sameIsbn, queue, myReservation, canReserve, digital } = res.data;
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
         <h2 className="text-lg font-semibold">{item.title}</h2>
-        <p className="text-sm text-muted-foreground">{item.available} dari {item.copies} eksemplar tersedia</p>
+        <p className="text-sm text-muted-foreground">{item.available} dari {item.copies} eksemplar tersedia{queue ? ` · ${queue} orang mengantre` : ""}</p>
       </div>
+      {(myReservation || canReserve) && (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--module)] bg-card p-3 text-sm">
+          {myReservation ? (
+            <>
+              <StatusPill tone={myReservation.status === "READY" ? "ok" : "module"}>{RESERVATION_STATUS_LABELS[myReservation.status]}</StatusPill>
+              <span>
+                {myReservation.status === "READY"
+                  ? `Eksemplar ${myReservation.copy?.barcode ?? ""} disimpan untuk Anda sampai ${formatDate(myReservation.holdUntil)}. Ambil di meja perpustakaan.`
+                  : `Anda di antrean ke-${myReservation.position}. Anda diberi tahu saat buku siap diambil.`}
+              </span>
+              <ActionButton path={`/library/reservations/${myReservation.id}/cancel`} label="Batalkan reservasi" variant="ghost" size="xs" confirm="Batalkan reservasi judul ini?" />
+            </>
+          ) : (
+            <>
+              <span>Semua eksemplar sedang dipinjam atau disimpan.</span>
+              <ActionButton path={`/library/items/${item.id}/reservations`} body={{}} label="Pesan (masuk antrean)" variant="default" size="xs" />
+            </>
+          )}
+        </div>
+      )}
       {manager && <EditToggle label="Ubah data judul"><EditCatalogItemForm item={item} /></EditToggle>}
       <DefinitionList
         items={[
@@ -61,6 +81,7 @@ async function Content({ params }: PageProps<"/library/items/[id]">) {
                       {c.status === "WITHDRAWN" ? <StatusPill>Ditarik</StatusPill>
                         : c.condition === "LOST" ? <StatusPill tone="bad">Hilang</StatusPill>
                         : c.onLoan ? <span className="flex flex-col"><StatusPill tone="warn">Dipinjam</StatusPill><span className="text-xs text-muted-foreground">{c.onLoan.borrower}, kembali {formatDate(c.onLoan.dueOn)}</span></span>
+                        : c.heldFor ? <span className="flex flex-col"><StatusPill tone="module">Disimpan untuk reservasi</StatusPill><span className="text-xs text-muted-foreground">{c.heldFor.name ? `${c.heldFor.name}, ` : ""}sampai {formatDate(c.heldFor.until)}</span></span>
                         : c.lendable ? <StatusPill tone="ok">Tersedia</StatusPill>
                         : <StatusPill>Tidak tersedia</StatusPill>}
                       {c.condition === "DAMAGED" && <span className="ml-1 text-xs text-muted-foreground">({COPY_CONDITION_LABELS.DAMAGED.toLowerCase()})</span>}
@@ -81,6 +102,18 @@ async function Content({ params }: PageProps<"/library/items/[id]">) {
         )}
         {manager && item.status === "ACTIVE" && <CopyForm itemId={item.id} />}
       </Section>
+      {digital.length > 0 && (
+        <Section title="Materi digital terkait">
+          <ul className="divide-y text-sm">
+            {digital.map((d) => (
+              <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span>{d.title} <span className="text-xs text-muted-foreground">· {d.fileName}</span></span>
+                <a href={`/api/v1/library/digital/${d.id}/content`} className="text-primary underline">Unduh</a>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
       {manager && (
         <div>
           {item.status === "ACTIVE"

@@ -15,6 +15,9 @@
  * rapor Andi menunggu persetujuan, rapor Bunga siap diajukan, rapor Citra masih kurang deskripsi IPA.
  */
 import 'dotenv/config';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { isAbsolute, join, resolve } from 'node:path';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient, type RoleKey } from '../src/generated/prisma/client.js';
 import { hashPassword } from '../src/auth/crypto.js';
@@ -508,6 +511,104 @@ async function main() {
     while (new Date(`${last}T12:00:00Z`).getUTCDay() !== 5) last = addDays(last, -1);
     const session = await prisma.extracurricularSession.create({ data: { extracurricularId: pramuka.id, date: d(last), startTime: '14:00', endTime: '16:00', topic: 'Tali-temali dasar', createdById: admin.id } });
     await prisma.extracurricularAttendance.create({ data: { sessionId: session.id, studentId: studentIds[0]!, status: 'PRESENT', recordedById: admin.id } });
+  }
+
+  // ───────────── Riwayat kehadiran pegawai 2 pekan terakhir (contoh rekap; ADR 0006) ─────────────
+  {
+    const tz = school.timezone;
+    const t0 = todayIn(tz);
+    {
+      const schedules = await prisma.workSchedule.findMany({ where: { employeeId: { in: [stafId, guruId] }, validTo: null } });
+      for (const sch of schedules) {
+        const user = await prisma.user.findFirstOrThrow({ where: { person: { employee: { id: sch.employeeId } } } });
+        let i = 0;
+        for (let back = 14; back >= 1; back--) {
+          const day = addDays(t0, -back);
+          const wd = ((new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7) + 1;
+          if (!sch.weekdays.includes(wd)) continue;
+          i++;
+          const existing = await prisma.staffAttendanceRecord.findUnique({ where: { employeeId_workDate: { employeeId: sch.employeeId, workDate: d(day) } } });
+          if (existing?.corrected) continue;
+          const dayStart = atTimeIn(day, '00:00', tz);
+          const dayEnd = atTimeIn(addDays(day, 1), '00:00', tz);
+          // Hari yang sudah punya catatan masuk/pulang tidak diubah (seed aman diulang).
+          if (await prisma.staffAttendanceEvent.findFirst({ where: { employeeId: sch.employeeId, eventAt: { gte: dayStart, lt: dayEnd } } })) continue;
+          const leave = await prisma.leaveRequest.findFirst({ where: { employeeId: sch.employeeId, status: 'APPROVED', startDate: { lte: d(day) }, endDate: { gte: d(day) } } });
+          let first = await prisma.workShift.findFirst({ where: { employeeId: sch.employeeId, status: 'SCHEDULED', startsAt: { gte: dayStart, lt: dayEnd } }, orderBy: { startsAt: 'asc' } });
+          if (!first && !leave) {
+            first = await prisma.workShift.create({ data: { schoolId: school.id, employeeId: sch.employeeId, scheduleId: sch.id, title: sch.title, startsAt: atTimeIn(day, sch.startTime, tz), endsAt: atTimeIn(day, sch.endTime, tz), roomId: sch.roomId, createdById: admin.id } });
+          }
+          let status: 'PRESENT' | 'LATE' | 'ABSENT' | 'LEAVE' = 'ABSENT';
+          let checkInAt: Date | null = null;
+          let checkOutAt: Date | null = null;
+          let lateMinutes = 0;
+          if (leave) status = 'LEAVE';
+          else if (first && i % 7 !== 4) {
+            // Pola contoh: kebanyakan tepat waktu, sesekali terlambat 25 menit, satu hari alpa per pekan kedua.
+            const offset = i % 5 === 2 ? 25 : -((i % 4) * 4);
+            checkInAt = new Date(first.startsAt.getTime() + offset * 60_000);
+            const lastEnd = (await prisma.workShift.findFirst({ where: { employeeId: sch.employeeId, status: 'SCHEDULED', startsAt: { gte: dayStart, lt: dayEnd } }, orderBy: { endsAt: 'desc' } }))!.endsAt;
+            checkOutAt = new Date(lastEnd.getTime() + (i % 3) * 10 * 60_000);
+            lateMinutes = offset > 10 ? offset : 0;
+            status = lateMinutes ? 'LATE' : 'PRESENT';
+            await prisma.staffAttendanceEvent.createMany({
+              data: [
+                { schoolId: school.id, employeeId: sch.employeeId, kind: 'CHECK_IN', eventAt: checkInAt, idempotencyKey: randomUUID(), createdById: user.id },
+                { schoolId: school.id, employeeId: sch.employeeId, kind: 'CHECK_OUT', eventAt: checkOutAt, idempotencyKey: randomUUID(), createdById: user.id },
+              ],
+            });
+          }
+          if (!first && !leave) continue;
+          const data = { status, checkInAt, checkOutAt, expectedStartAt: first?.startsAt ?? null, lateMinutes, leaveRequestId: leave?.id ?? null, finalizedAt: new Date() };
+          await prisma.staffAttendanceRecord.upsert({
+            where: { employeeId_workDate: { employeeId: sch.employeeId, workDate: d(day) } },
+            create: { schoolId: school.id, employeeId: sch.employeeId, workDate: d(day), ...data },
+            update: data,
+          });
+        }
+      }
+    }
+  }
+
+  // ───────────── R3b lanjutan contoh: reservasi, materi digital, pemeliharaan rutin, material (ADR 0007) ─────────────
+  if (!(await prisma.reservationRequest.findFirst({ where: { schoolId: school.id } }))) {
+    // Atlas (satu eksemplar) dipinjam staf TU; siswa Andi mengantre.
+    const atlas = await prisma.catalogItem.findFirst({ where: { schoolId: school.id, title: 'Atlas Indonesia dan Dunia' }, include: { copies: true } });
+    const copy = atlas?.copies[0];
+    if (atlas && copy && !(await prisma.loan.findFirst({ where: { copyId: copy.id, returnedAt: null } }))) {
+      const t0 = todayIn(school.timezone);
+      const stafPerson = (await prisma.employee.findUniqueOrThrow({ where: { id: stafId } })).personId;
+      const andiPerson = (await prisma.student.findUniqueOrThrow({ where: { id: studentIds[0]! } })).personId;
+      await prisma.loan.create({ data: { schoolId: school.id, copyId: copy.id, borrowerPersonId: stafPerson, borrowerKind: 'EMPLOYEE', dueOn: d(addDays(t0, 6)), loanDaysSnapshot: 14, maxRenewalsSnapshot: 1, finePerDaySnapshot: 0, lentById: admin.id, borrowedAt: atTimeIn(addDays(t0, -8), '10:00', school.timezone) } });
+      await prisma.reservationRequest.create({ data: { schoolId: school.id, catalogItemId: atlas.id, borrowerPersonId: andiPerson, borrowerKind: 'STUDENT' } });
+    }
+  }
+  if (!(await prisma.digitalResource.findFirst({ where: { schoolId: school.id } }))) {
+    // PDF contoh kecil buatan sendiri, disimpan dengan skema kunci yang sama dengan StorageService.
+    const pdf = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n');
+    const dir = process.env.STORAGE_DIR ?? './storage';
+    const root = isAbsolute(dir) ? dir : resolve(process.cwd(), dir);
+    const ipa = await prisma.catalogItem.findFirst({ where: { schoolId: school.id, title: 'Ilmu Pengetahuan Alam Kelas VII' } });
+    for (const [title, audience, catalogItemId] of [['Ringkasan materi IPA kelas VII', 'STUDENTS', ipa?.id ?? null], ['Panduan penyusunan modul ajar', 'STAFF', null]] as const) {
+      const key = randomUUID();
+      await mkdir(join(root, key.slice(0, 2)), { recursive: true });
+      await writeFile(join(root, key.slice(0, 2), key), pdf, { mode: 0o600 });
+      await prisma.digitalResource.create({
+        data: { schoolId: school.id, catalogItemId, title, audience, rightsNote: 'Milik sekolah, hanya untuk kalangan sendiri.', fileName: `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.pdf`, mimeType: 'application/pdf', sizeBytes: pdf.length, sha256: createHash('sha256').update(pdf).digest('hex'), storageKey: key, createdById: admin.id },
+      });
+    }
+  }
+  if (!(await prisma.maintenancePlan.findFirst({ where: { schoolId: school.id } }))) {
+    const t0 = todayIn(school.timezone);
+    const stafUser = await prisma.user.findUniqueOrThrow({ where: { email: 'staf@smartschool.test' } });
+    const ac = await prisma.asset.findFirst({ where: { schoolId: school.id, assetTag: 'AC-001' } });
+    const prj = await prisma.asset.findFirst({ where: { schoolId: school.id, assetTag: 'PRJ-001' } });
+    if (ac) await prisma.maintenancePlan.create({ data: { schoolId: school.id, assetId: ac.id, title: 'Servis AC berkala', checklist: 'Bersihkan filter dan evaporator, cek tekanan freon, cek kebocoran air.', intervalDays: 90, nextDueOn: d(addDays(t0, -1)), assigneeEmployeeId: stafId, createdById: stafUser.id } });
+    if (prj) await prisma.maintenancePlan.create({ data: { schoolId: school.id, assetId: prj.id, title: 'Bersihkan proyektor', checklist: 'Bersihkan filter debu dan lensa, cek jam lampu.', intervalDays: 30, nextDueOn: d(addDays(t0, 10)), createdById: stafUser.id } });
+    const ticket = await prisma.maintenanceTicket.findFirst({ where: { schoolId: school.id, ticketNo: { endsWith: '-0001' } } });
+    if (ticket && !(await prisma.ticketMaterial.findFirst({ where: { ticketId: ticket.id } }))) {
+      await prisma.ticketMaterial.create({ data: { ticketId: ticket.id, name: 'Lampu proyektor', quantity: 1, unit: 'pcs', unitCost: 450000, recordedById: stafUser.id } });
+    }
   }
 
   console.log(`Seed selesai: ${school.name}. Akun contoh memakai kata sandi dari prisma/seed.ts (DEV_PASSWORD).`);

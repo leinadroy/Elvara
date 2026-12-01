@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { BORROWER_KIND_LABELS, COPY_CONDITION_LABELS, type LibraryPolicyView, type LoanView } from "@smart-school/contracts";
+import { BORROWER_KIND_LABELS, COPY_CONDITION_LABELS, RESERVATION_STATUS_LABELS, type LibraryPolicyView, type LoanView, type ReservationView } from "@smart-school/contracts";
 import { ApiErrorState, EmptyState, LoadingBlock, PageHeader } from "@/components/page-states";
 import { rupiah, Section, StatusPill, UrlTabs } from "@/components/services/bits";
 import { CheckoutForm, PolicyForm, ReturnLoan, SettleFine } from "@/components/services/library-forms";
 import { apiGet, flatParams } from "@/lib/api-server";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { ActionButton } from "@/components/actions";
 
 export const metadata: Metadata = { title: "Sirkulasi perpustakaan" };
 
@@ -15,6 +16,7 @@ const TABS = [
   { key: "OVERDUE", label: "Terlambat" },
   { key: "FINES", label: "Denda belum lunas" },
   { key: "RETURNED", label: "Sudah kembali" },
+  { key: "RESERVATIONS", label: "Reservasi" },
   { key: "POLICY", label: "Kebijakan pinjam" },
 ] as const;
 
@@ -79,6 +81,34 @@ async function Content({ searchParams }: PageProps<"/library/circulation">) {
             <PolicyForm policy={p} />
           </Section>
         ))}
+      </div>
+    );
+  }
+  if (tab === "RESERVATIONS") {
+    const rs = await apiGet<ReservationView[]>("/library/reservations");
+    return (
+      <div className="flex flex-col gap-4">
+        <Section title="Pinjamkan buku" description="Pindai barcode eksemplar, lalu cari peminjam. Kuota dan ketersediaan diperiksa otomatis.">
+          <CheckoutForm />
+        </Section>
+        {tabs}
+        {!rs.ok ? <ApiErrorState status={rs.status} error={rs.error} /> : !rs.data.length ? <EmptyState title="Tidak ada reservasi aktif" /> : (
+          <ul className="divide-y rounded-2xl border bg-card text-sm">
+            {rs.data.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
+                <span className="flex flex-col">
+                  <Link href={`/library/items/${r.item.id}`} className="font-medium text-primary underline">{r.item.title}</Link>
+                  <span className="text-xs text-muted-foreground">{r.borrower.fullName} · {BORROWER_KIND_LABELS[r.borrower.kind]} {r.borrower.identifier}</span>
+                </span>
+                <span className="flex flex-wrap items-center gap-2">
+                  <StatusPill tone={r.status === "READY" ? "ok" : "module"}>{RESERVATION_STATUS_LABELS[r.status]}</StatusPill>
+                  <span className="text-xs text-muted-foreground">{r.status === "READY" ? `${r.copy?.barcode ?? ""} disimpan sampai ${formatDate(r.holdUntil)}` : `antrean ke-${r.position}`}</span>
+                  <ActionButton path={`/library/reservations/${r.id}/cancel`} label="Batalkan" variant="ghost" size="xs" confirm={`Batalkan reservasi ${r.borrower.fullName}?`} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     );
   }

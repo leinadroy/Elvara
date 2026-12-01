@@ -117,6 +117,8 @@ Dasar: modul [perpustakaan](library_learning_resource_management.md), [fasilitas
 | FR-21.4 | Pengembalian mencatat waktu dan kondisi (baik, rusak, hilang). Terlambat menghasilkan denda; rusak/hilang mengubah kondisi eksemplar. Perpanjangan sesuai kebijakan, ditolak bila sudah terlambat. | Must |
 | FR-21.5 | Denda ditandai lunas atau dihapuskan dengan alasan; riwayat tercatat di audit. | Must |
 | FR-21.6 | Siswa dan pegawai mencari katalog (ketersediaan) dan melihat pinjaman serta dendanya sendiri. | Must |
+| FR-21.7 | Pustakawan mengunggah materi digital (PDF/gambar) dengan audiens dan catatan hak distribusi; pengguna mengunduh sesuai perannya lewat API, setiap unduhan tercatat. | Should |
+| FR-21.8 | Peminjam memesan judul yang semua eksemplarnya dipinjam (antrean). Eksemplar yang kembali disimpan untuk antrean terdepan selama batas waktu, lalu kedaluwarsa ke antrean berikutnya; peminjam diberi tahu. Perpanjangan ditolak bila ada antrean. | Should |
 
 ### E22. Peminjaman ruang
 
@@ -137,6 +139,8 @@ Dasar: modul [perpustakaan](library_learning_resource_management.md), [fasilitas
 | FR-23.3 | Pengelola menetapkan prioritas dan petugas. Petugas yang ditugaskan memperbarui status (dikerjakan, menunggu material, selesai) dengan catatan. Pelapor atau pengelola menutup atau membuka kembali tiket. Setiap langkah tercatat sebagai linimasa. | Must |
 | FR-23.4 | Tiket "ruang tidak aman" menutup ruang sejak dilaporkan sampai tiket ditutup; ruang tertutup tidak dapat dipesan. | Must |
 | FR-23.5 | Notifikasi ke pengelola saat ada laporan baru, ke petugas saat ditugaskan, dan ke pelapor saat selesai. | Should |
+| FR-23.6 | Pengelola membuat rencana pemeliharaan rutin per aset (interval hari, daftar periksa, petugas). Saat jatuh tempo dibuat tiket otomatis, satu per rencana; jatuh tempo berikutnya dihitung dari penutupan tiket; penundaan wajib alasan. | Should |
+| FR-23.7 | Petugas atau pengelola mencatat material dan biaya referensi pada tiket yang masih terbuka; total tampil di tiket. | Should |
 
 ### E24. Ekstrakurikuler
 
@@ -174,7 +178,7 @@ Pembina dan petugas tiket mendapat akses lewat penugasan (bukan izin peran). Sis
 
 ## 10. Tabel R3b
 
-`library_policy` (pengganti sederhana `loan_policy_version`; nilainya disalin ke `loan`), `catalog_item`, `book_copy`, `loan`, `library_fine`; kolom `room.bookable`, `room_booking`, `room_block`; `asset`, `asset_movement`, `maintenance_ticket`, `ticket_event` (petugas dicatat di tiket, menggantikan `work_order`); `extracurricular` (pengganti `activity` agar tidak tertukar dengan tugas belajar R2), `extracurricular_coach`, `extracurricular_member`, `extracurricular_session`, `extracurricular_attendance`. Rincian kolom ada di [model data](r0-data-model.md).
+`library_policy` (pengganti sederhana `loan_policy_version`; nilainya disalin ke `loan`), `catalog_item`, `book_copy`, `loan`, `library_fine`; kolom `room.bookable`, `room_booking`, `room_block`; `asset`, `asset_movement`, `maintenance_ticket`, `ticket_event` (petugas dicatat di tiket, menggantikan `work_order`), `maintenance_plan` (pengganti `maintenance_plan_version`), `ticket_material`; `reservation`, `digital_resource`; `extracurricular` (pengganti `activity` agar tidak tertukar dengan tugas belajar R2), `extracurricular_coach`, `extracurricular_member`, `extracurricular_session`, `extracurricular_attendance`. Rincian kolom ada di [model data](r0-data-model.md).
 
 ## 11. Urutan pembangunan R3b
 

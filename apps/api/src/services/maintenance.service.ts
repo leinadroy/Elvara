@@ -1,4 +1,5 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Interval } from '@nestjs/schedule';
 import {
   OPEN_TICKET_STATUSES,
   TICKET_STATUS_LABELS,
@@ -6,7 +7,13 @@ import {
   type AssetSchema,
   type AssetStatus,
   type AssetView,
+  type GenerateDueResult,
   type MaintenanceOptions,
+  type MaintenancePlanSchema,
+  type MaintenancePlanView,
+  type PostponePlanSchema,
+  type TicketMaterialSchema,
+  type UpdateMaintenancePlanSchema,
   type MoveAssetSchema,
   type TicketAssignSchema,
   type TicketCloseSchema,
@@ -24,7 +31,8 @@ import type { AuthContext } from '../auth/auth.types.js';
 import { conflict, validationFailed } from '../common/api-exception.filter.js';
 import { fromDbDate, toDbDate } from '../common/dates.js';
 import type { RequestMeta } from '../common/request-meta.js';
-import { todayIn } from '../common/school-time.js';
+import { addDays, todayIn } from '../common/school-time.js';
+import { JobStatusService } from '../common/job-status.service.js';
 import { NotificationsService } from '../communications/notifications.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -37,7 +45,11 @@ const TICKET_INCLUDE = {
   asset: { select: { id: true, assetTag: true, name: true } },
   reportedBy: { select: USER_NAME_SELECT },
   assignee: { select: { id: true, person: { select: { fullName: true, user: { select: { id: true } } } } } },
+  plan: { select: { id: true, title: true } },
 } satisfies Prisma.MaintenanceTicketInclude;
+
+const PLAN_JOB = 'maintenance-plans';
+const PLAN_INTERVAL_MS = 60 * 60 * 1000;
 type TicketRow = Prisma.MaintenanceTicketGetPayload<{ include: typeof TICKET_INCLUDE }>;
 
 const CLOSED: TicketStatus[] = ['CLOSED', 'CANCELLED'];
@@ -49,12 +61,17 @@ const WORKABLE: TicketStatus[] = ['ASSIGNED', 'IN_PROGRESS', 'WAITING_PARTS'];
  */
 @Injectable()
 export class MaintenanceService {
+  private readonly logger = new Logger(MaintenanceService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
     private readonly rooms: RoomsService,
-  ) {}
+    private readonly jobs: JobStatusService,
+  ) {
+    this.jobs.register(PLAN_JOB, PLAN_INTERVAL_MS);
+  }
 
   private isManager(auth: AuthContext) {
     return auth.permissions.has('maintenance:manage');
@@ -176,6 +193,7 @@ export class MaintenanceService {
       id: t.id, ticketNo: t.ticketNo, room: t.room, asset: t.asset, title: t.title, description: t.description, roomUnsafe: t.roomUnsafe, priority: t.priority, status: t.status,
       reporter: { id: t.reportedBy.id, name: userName(t.reportedBy) },
       assignee: t.assignee ? { id: t.assignee.id, fullName: t.assignee.person.fullName } : null,
+      plan: t.plan,
       createdAt: t.createdAt.toISOString(), resolvedAt: t.resolvedAt?.toISOString() ?? null, closedAt: t.closedAt?.toISOString() ?? null,
       can: {
         edit: !CLOSED.includes(t.status) && (manager || (reporter && t.status === 'SUBMITTED')),
@@ -184,6 +202,7 @@ export class MaintenanceService {
         close: (reporter || manager) && t.status === 'RESOLVED',
         reopen: (reporter || manager) && (t.status === 'RESOLVED' || t.status === 'CLOSED'),
         cancel: (reporter || manager) && (t.status === 'SUBMITTED' || t.status === 'ASSIGNED'),
+        materials: (assignee || manager) && !CLOSED.includes(t.status),
       },
     };
   }
@@ -215,9 +234,13 @@ export class MaintenanceService {
   async ticket(auth: AuthContext, id: string): Promise<TicketDetail> {
     const { view } = await this.load(auth, id);
     const events = await this.prisma.ticketEvent.findMany({ where: { ticketId: id }, orderBy: { occurredAt: 'asc' } });
-    const actors = await this.prisma.user.findMany({ where: { id: { in: [...new Set(events.map((e) => e.actorId))] } }, select: USER_NAME_SELECT });
+    const materials = await this.prisma.ticketMaterial.findMany({ where: { ticketId: id }, orderBy: { createdAt: 'asc' } });
+    const actors = await this.prisma.user.findMany({ where: { id: { in: [...new Set([...events.map((e) => e.actorId), ...materials.map((m) => m.recordedById)])] } }, select: USER_NAME_SELECT });
+    const nameOf = (uid: string) => userName(actors.find((a) => a.id === uid) ?? { email: '—', person: null });
     return {
       ticket: view,
+      materials: materials.map((m) => ({ id: m.id, name: m.name, quantity: m.quantity, unit: m.unit, unitCost: m.unitCost, total: m.quantity * m.unitCost, recordedBy: nameOf(m.recordedById), createdAt: m.createdAt.toISOString() })),
+      materialsTotal: materials.reduce((n, m) => n + m.quantity * m.unitCost, 0),
       events: events.map((e) => ({
         id: e.id, action: e.action, actor: userName(actors.find((a) => a.id === e.actorId) ?? { email: '—', person: null }),
         fromStatus: e.fromStatus, toStatus: e.toStatus, note: e.note, occurredAt: e.occurredAt.toISOString(),
@@ -317,6 +340,7 @@ export class MaintenanceService {
     if (!allowed) throw conflict(input.action === 'CLOSE' ? 'Tiket hanya ditutup setelah selesai dikerjakan, oleh pelapor atau pengelola.' : input.action === 'REOPEN' ? 'Hanya tiket selesai/ditutup yang dapat dibuka kembali.' : 'Tiket yang sudah dikerjakan tidak dapat dibatalkan.');
     const to: TicketStatus = input.action === 'CLOSE' ? 'CLOSED' : input.action === 'CANCEL' ? 'CANCELLED' : t.assigneeEmployeeId ? 'ASSIGNED' : 'SUBMITTED';
     const now = new Date();
+    const today = todayIn(await schoolTz(this.prisma, auth.schoolId));
     await this.prisma.$transaction(async (tx) => {
       const n = await tx.maintenanceTicket.updateMany({
         where: { id, status: t.status },
@@ -325,9 +349,145 @@ export class MaintenanceService {
       if (!n.count) throw conflict('Tiket berubah; muat ulang halaman.');
       // Penutupan ruang dari tiket mengikuti status tiket.
       if (t.roomUnsafe) await tx.roomBlock.updateMany({ where: { ticketId: id }, data: { endsAt: input.action === 'REOPEN' ? null : now } });
+      if (t.planId && input.action === 'CLOSE') {
+        const plan = await tx.maintenancePlan.findUniqueOrThrow({ where: { id: t.planId }, select: { intervalDays: true } });
+        await tx.maintenancePlan.update({ where: { id: t.planId }, data: { nextDueOn: toDbDate(addDays(today, plan.intervalDays)), postponeReason: null } });
+      }
       await this.event(tx, id, auth.userId, input.action === 'CLOSE' ? 'Ditutup' : input.action === 'CANCEL' ? 'Dibatalkan' : 'Dibuka kembali', t.status, to, input.note);
       await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: `ticket.${input.action.toLowerCase()}`, entityType: 'maintenance_ticket', entityId: id, requestId: meta.requestId, metadata: { note: input.note } }, tx);
     });
+  }
+
+  // ───────────── Material dan biaya referensi (FR-23.7) ─────────────
+
+  async addMaterial(auth: AuthContext, ticketId: string, input: z.infer<typeof TicketMaterialSchema>, meta: RequestMeta) {
+    const { view } = await this.load(auth, ticketId);
+    if (!view.can.materials) throw new ForbiddenException('Material dicatat petugas yang ditugaskan atau pengelola, selama tiket belum ditutup.');
+    const m = await this.prisma.ticketMaterial.create({ data: { ticketId, name: input.name, quantity: input.quantity, unit: input.unit, unitCost: input.unitCost, recordedById: auth.userId } });
+    await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'ticket.material_add', entityType: 'maintenance_ticket', entityId: ticketId, requestId: meta.requestId, metadata: input });
+    return { id: m.id };
+  }
+
+  async removeMaterial(auth: AuthContext, materialId: string, meta: RequestMeta) {
+    const m = await this.prisma.ticketMaterial.findFirst({ where: { id: materialId, ticket: { schoolId: auth.schoolId } } });
+    if (!m) throw new NotFoundException('Material tidak ditemukan.');
+    const { view } = await this.load(auth, m.ticketId);
+    if (!view.can.materials) throw new ForbiddenException('Tiket sudah ditutup atau Anda bukan petugasnya.');
+    await this.prisma.ticketMaterial.delete({ where: { id: materialId } });
+    await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'ticket.material_remove', entityType: 'maintenance_ticket', entityId: m.ticketId, requestId: meta.requestId, metadata: { name: m.name, quantity: m.quantity, unitCost: m.unitCost } });
+  }
+
+  // ───────────── Pemeliharaan rutin (FR-23.6) ─────────────
+
+  async plans(auth: AuthContext): Promise<MaintenancePlanView[]> {
+    const today = todayIn(await schoolTz(this.prisma, auth.schoolId));
+    const rows = await this.prisma.maintenancePlan.findMany({
+      where: { schoolId: auth.schoolId },
+      include: {
+        asset: { select: { id: true, assetTag: true, name: true, room: { select: { id: true, code: true } } } },
+        assignee: { select: { id: true, person: { select: { fullName: true } } } },
+        tickets: { where: { status: { notIn: CLOSED } }, select: { id: true, ticketNo: true, status: true }, take: 1 },
+      },
+      orderBy: [{ isActive: 'desc' }, { nextDueOn: 'asc' }],
+    });
+    return rows.map((p) => ({
+      id: p.id, asset: p.asset, title: p.title, checklist: p.checklist, intervalDays: p.intervalDays, nextDueOn: fromDbDate(p.nextDueOn),
+      overdue: p.isActive && fromDbDate(p.nextDueOn) <= today && !p.tickets.length,
+      assignee: p.assignee ? { id: p.assignee.id, fullName: p.assignee.person.fullName } : null,
+      isActive: p.isActive, postponeReason: p.postponeReason, openTicket: p.tickets[0] ?? null,
+    }));
+  }
+
+  private async checkPlanRefs(auth: AuthContext, assetId: string | null, assigneeEmployeeId: string | null | undefined) {
+    if (assetId && !(await this.prisma.asset.findFirst({ where: { id: assetId, schoolId: auth.schoolId } }))) throw validationFailed('Aset tidak ditemukan.', { assetId: ['Pilih aset.'] });
+    if (assigneeEmployeeId && !(await this.prisma.employee.findFirst({ where: { id: assigneeEmployeeId, schoolId: auth.schoolId, status: 'ACTIVE' } }))) throw validationFailed('Petugas harus pegawai aktif.', { assigneeEmployeeId: ['Pilih pegawai aktif.'] });
+  }
+
+  async createPlan(auth: AuthContext, input: z.infer<typeof MaintenancePlanSchema>, meta: RequestMeta) {
+    await this.checkPlanRefs(auth, input.assetId, input.assigneeEmployeeId);
+    const p = await this.prisma.maintenancePlan.create({
+      data: { schoolId: auth.schoolId, assetId: input.assetId, title: input.title, checklist: input.checklist, intervalDays: input.intervalDays, nextDueOn: toDbDate(input.nextDueOn), assigneeEmployeeId: input.assigneeEmployeeId ?? null, createdById: auth.userId },
+    });
+    await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'maintenance_plan.create', entityType: 'maintenance_plan', entityId: p.id, requestId: meta.requestId, metadata: input });
+    return { id: p.id };
+  }
+
+  async updatePlan(auth: AuthContext, id: string, input: z.infer<typeof UpdateMaintenancePlanSchema>, meta: RequestMeta) {
+    await this.checkPlanRefs(auth, null, input.assigneeEmployeeId);
+    const n = await this.prisma.maintenancePlan.updateMany({
+      where: { id, schoolId: auth.schoolId },
+      data: { title: input.title, checklist: input.checklist, intervalDays: input.intervalDays, assigneeEmployeeId: input.assigneeEmployeeId ?? null, isActive: input.isActive },
+    });
+    if (!n.count) throw new NotFoundException('Rencana tidak ditemukan.');
+    await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'maintenance_plan.update', entityType: 'maintenance_plan', entityId: id, requestId: meta.requestId, metadata: input });
+  }
+
+  /** Menunda jatuh tempo dengan alasan (tercatat di rencana dan audit). */
+  async postponePlan(auth: AuthContext, id: string, input: z.infer<typeof PostponePlanSchema>, meta: RequestMeta) {
+    const p = await this.prisma.maintenancePlan.findFirst({ where: { id, schoolId: auth.schoolId } });
+    if (!p) throw new NotFoundException('Rencana tidak ditemukan.');
+    if (input.nextDueOn <= fromDbDate(p.nextDueOn)) throw validationFailed('Tanggal baru harus setelah jatuh tempo saat ini.', { nextDueOn: ['Pilih tanggal yang lebih akhir.'] });
+    await this.prisma.maintenancePlan.update({ where: { id }, data: { nextDueOn: toDbDate(input.nextDueOn), postponeReason: input.reason } });
+    await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'maintenance_plan.postpone', entityType: 'maintenance_plan', entityId: id, requestId: meta.requestId, metadata: { from: fromDbDate(p.nextDueOn), to: input.nextDueOn, reason: input.reason } });
+  }
+
+  /**
+   * Membuat tiket untuk rencana aktif yang sudah jatuh tempo dan belum punya tiket terbuka. Aman diulang
+   * (indeks unik parsial: satu tiket terbuka per rencana). Aset tanpa lokasi dilewati karena tiket wajib berlokasi.
+   */
+  async generateDue(schoolId: string): Promise<GenerateDueResult> {
+    const today = todayIn(await schoolTz(this.prisma, schoolId));
+    const year = today.slice(0, 4);
+    const due = await this.prisma.maintenancePlan.findMany({
+      where: { schoolId, isActive: true, nextDueOn: { lte: toDbDate(today) }, tickets: { none: { status: { notIn: CLOSED } } } },
+      include: { asset: { select: { id: true, assetTag: true, roomId: true, status: true } }, assignee: { select: { id: true, person: { select: { user: { select: { id: true } } } } } } },
+    });
+    const result: GenerateDueResult = { created: 0, skipped: [] };
+    for (const p of due) {
+      if (!p.asset.roomId) { result.skipped.push({ plan: p.title, reason: `Aset ${p.asset.assetTag} belum punya lokasi.` }); continue; }
+      if (p.asset.status === 'DISPOSED' || p.asset.status === 'LOST') { result.skipped.push({ plan: p.title, reason: `Aset ${p.asset.assetTag} sudah dilepas/hilang.` }); continue; }
+      try {
+        await this.prisma.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT id FROM school WHERE id = ${schoolId}::uuid FOR UPDATE`;
+          const n = await tx.maintenanceTicket.count({ where: { schoolId, ticketNo: { startsWith: `TKT-${year}-` } } });
+          const ticketNo = `TKT-${year}-${String(n + 1).padStart(4, '0')}`;
+          const status: TicketStatus = p.assigneeEmployeeId ? 'ASSIGNED' : 'SUBMITTED';
+          const t = await tx.maintenanceTicket.create({
+            data: {
+              schoolId, ticketNo, roomId: p.asset.roomId!, assetId: p.asset.id, planId: p.id, title: `Pemeliharaan rutin: ${p.title}`, description: p.checklist,
+              priority: 'MEDIUM', status, reportedById: p.createdById, assigneeEmployeeId: p.assigneeEmployeeId,
+            },
+          });
+          await this.event(tx, t.id, p.createdById, `Dibuat dari rencana pemeliharaan (jatuh tempo ${fromDbDate(p.nextDueOn)})`, null, status, null);
+          const uid = p.assignee?.person.user?.id;
+          if (uid) {
+            await this.notifications.emit(tx, { schoolId, sourceEventId: `ticket.preventive:${t.id}`, eventType: 'ticket.assigned' }, [
+              { recipientId: uid, title: `Pemeliharaan rutin ${ticketNo}`, body: `${p.asset.assetTag}: ${p.title}`, link: `/maintenance/tickets/${t.id}` },
+            ]);
+          }
+        });
+        result.created++;
+      } catch (err) {
+        if (isUniqueViolation(err)) continue; // Sudah dibuat proses lain.
+        throw err;
+      }
+    }
+    return result;
+  }
+
+  @Interval(PLAN_JOB, PLAN_INTERVAL_MS)
+  async planJob() {
+    if (process.env.NODE_ENV === 'test') return;
+    try {
+      const schools = await this.prisma.school.findMany({ select: { id: true } });
+      let created = 0;
+      for (const s of schools) created += (await this.generateDue(s.id)).created;
+      this.jobs.succeeded(PLAN_JOB);
+      if (created) this.logger.log({ job: PLAN_JOB, created });
+    } catch (err) {
+      this.jobs.failed(PLAN_JOB);
+      this.logger.error({ job: PLAN_JOB, message: 'Pembuatan tiket pemeliharaan rutin gagal', error: (err as Error).message }, (err as Error).stack);
+    }
   }
 
   async openCount(schoolId: string) {

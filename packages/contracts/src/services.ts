@@ -120,6 +120,8 @@ export interface BookCopyView {
   status: CopyStatus;
   /** Pinjaman aktif (hanya untuk pustakawan). */
   onLoan: { loanId: string; borrower: string; dueOn: string } | null;
+  /** Disimpan untuk reservasi (nama peminjam hanya untuk pustakawan). */
+  heldFor: { name: string | null; until: string } | null;
   lendable: boolean;
 }
 
@@ -128,6 +130,13 @@ export interface CatalogItemDetail {
   copies: BookCopyView[];
   /** Judul lain dengan ISBN sama (peringatan duplikat). */
   sameIsbn: { id: string; title: string }[];
+  /** Jumlah antrean reservasi menunggu. */
+  queue: number;
+  /** Reservasi aktif milik pengguna untuk judul ini. */
+  myReservation: ReservationView | null;
+  /** Pengguna boleh mengantre: peminjam aktif, belum punya reservasi, dan tidak ada eksemplar tersedia. */
+  canReserve: boolean;
+  digital: DigitalResourceView[];
 }
 
 export interface FineView {
@@ -164,6 +173,7 @@ export interface BorrowerOption {
 }
 
 export interface MyLibrary {
+  reservations: ReservationView[];
   loans: LoanView[];
   history: LoanView[];
   unpaidFines: number;
@@ -361,11 +371,13 @@ export interface TicketView {
   status: TicketStatus;
   reporter: { id: string; name: string };
   assignee: { id: string; fullName: string } | null;
+  /** Rencana pemeliharaan rutin asal tiket, bila ada. */
+  plan: { id: string; title: string } | null;
   createdAt: string;
   resolvedAt: string | null;
   closedAt: string | null;
   /** Aksi yang boleh dilakukan pengguna saat ini. */
-  can: { edit: boolean; assign: boolean; work: boolean; close: boolean; reopen: boolean; cancel: boolean };
+  can: { edit: boolean; assign: boolean; work: boolean; close: boolean; reopen: boolean; cancel: boolean; materials: boolean };
 }
 
 export interface TicketEventView {
@@ -381,6 +393,9 @@ export interface TicketEventView {
 export interface TicketDetail {
   ticket: TicketView;
   events: TicketEventView[];
+  materials: TicketMaterialView[];
+  /** Total biaya referensi material (rupiah). */
+  materialsTotal: number;
 }
 
 export interface AssetDetail {
@@ -502,3 +517,101 @@ export const UpdateRoomBlockSchema = z
 
 /** Ubah laporan kerusakan. Status "ruang tidak aman" tidak diubah di sini (penutupan ruang mengikuti tiket). */
 export const UpdateTicketSchema = TicketSchema.omit({ roomUnsafe: true });
+
+// ───────────── R3b lanjutan: reservasi, materi digital (E21), pemeliharaan rutin dan material (E23) ─────────────
+
+export const RESERVATION_STATUSES = ['WAITING', 'READY', 'FULFILLED', 'CANCELLED', 'EXPIRED'] as const;
+export type ReservationStatus = (typeof RESERVATION_STATUSES)[number];
+export const RESERVATION_STATUS_LABELS: Record<ReservationStatus, string> = { WAITING: 'Mengantre', READY: 'Siap diambil', FULFILLED: 'Dipinjam', CANCELLED: 'Dibatalkan', EXPIRED: 'Kedaluwarsa' };
+
+export const ReserveSchema = z.object({ borrowerPersonId: z.uuid().optional() });
+
+export interface ReservationView {
+  id: string;
+  item: { id: string; title: string };
+  borrower: { personId: string; fullName: string; kind: BorrowerKind; identifier: string };
+  status: ReservationStatus;
+  queuedAt: string;
+  /** Urutan antrean (1 = berikutnya) untuk status mengantre. */
+  position: number | null;
+  copy: { id: string; barcode: string } | null;
+  holdUntil: string | null;
+}
+
+export const DIGITAL_AUDIENCES = ['ALL', 'STAFF', 'STUDENTS'] as const;
+export type DigitalAudience = (typeof DIGITAL_AUDIENCES)[number];
+export const DIGITAL_AUDIENCE_LABELS: Record<DigitalAudience, string> = { ALL: 'Semua warga sekolah', STAFF: 'Guru dan staf', STUDENTS: 'Siswa (dan guru/staf)' };
+
+/** Kolom teks unggahan materi digital (multipart; file di kolom "file"). */
+export const DigitalResourceSchema = z.object({
+  title: z.string().trim().min(3, { error: 'Judul minimal 3 karakter.' }).max(200),
+  description: optionalText(1000),
+  audience: z.enum(DIGITAL_AUDIENCES).default('ALL'),
+  rightsNote: optionalText(300),
+  catalogItemId: z.uuid().optional().nullable().or(z.literal('').transform(() => null)),
+});
+
+export const UpdateDigitalResourceSchema = DigitalResourceSchema.extend({ isActive: z.boolean().optional() });
+
+export interface DigitalResourceView {
+  id: string;
+  title: string;
+  description: string | null;
+  audience: DigitalAudience;
+  rightsNote: string | null;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  catalogItem: { id: string; title: string } | null;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export const MaintenancePlanSchema = z.object({
+  assetId: z.uuid({ error: 'Pilih aset.' }),
+  title: z.string().trim().min(3, { error: 'Judul minimal 3 karakter.' }).max(120),
+  checklist: z.string().trim().min(5, { error: 'Tulis daftar periksa (min. 5 karakter).' }).max(2000),
+  intervalDays: intIn(1, 3650, 'Interval'),
+  nextDueOn: isoDate,
+  assigneeEmployeeId: z.uuid().optional().nullable().or(z.literal('').transform(() => null)),
+});
+export const UpdateMaintenancePlanSchema = MaintenancePlanSchema.omit({ assetId: true, nextDueOn: true }).extend({ isActive: z.boolean().optional() });
+export const PostponePlanSchema = z.object({ nextDueOn: isoDate, reason: z.string().trim().min(5, { error: 'Tulis alasan penundaan.' }).max(300) });
+
+export interface MaintenancePlanView {
+  id: string;
+  asset: { id: string; assetTag: string; name: string; room: { id: string; code: string } | null };
+  title: string;
+  checklist: string;
+  intervalDays: number;
+  nextDueOn: string;
+  overdue: boolean;
+  assignee: { id: string; fullName: string } | null;
+  isActive: boolean;
+  postponeReason: string | null;
+  openTicket: { id: string; ticketNo: string; status: TicketStatus } | null;
+}
+
+export interface GenerateDueResult {
+  created: number;
+  skipped: { plan: string; reason: string }[];
+}
+
+export const TicketMaterialSchema = z.object({
+  name: z.string().trim().min(2, { error: 'Isi nama material.' }).max(120),
+  quantity: intIn(1, 100000, 'Jumlah'),
+  unit: z.string().trim().min(1, { error: 'Isi satuan.' }).max(20),
+  unitCost: intIn(0, 100_000_000, 'Harga satuan'),
+});
+
+export interface TicketMaterialView {
+  id: string;
+  name: string;
+  quantity: number;
+  unit: string;
+  unitCost: number;
+  total: number;
+  recordedBy: string;
+  createdAt: string;
+}
+

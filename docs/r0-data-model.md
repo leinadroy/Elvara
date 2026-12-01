@@ -269,4 +269,14 @@ Ditambahkan untuk [PRD R3](prd-r3.md) tahap R3b dengan aturan default [ADR 0007]
 | `extracurricular_session` | `extracurricularId`, `date`, `startTime`, `endTime`, `topic` | Unik per ekskul, tanggal, jam mulai |
 | `extracurricular_attendance` | `sessionId`, `studentId`, `status` (`PRESENT`/`EXCUSED`/`ABSENT`) | Satu per peserta per sesi; terpisah dari absensi kelas |
 
+**Tambahan R3b lanjutan (4 tabel + 1 kolom).**
+
+| Tabel | Kolom utama | Aturan |
+| --- | --- | --- |
+| `reservation` | `catalogItemId`, `borrowerPersonId`, `borrowerKind`, `status` (`WAITING`/`READY`/`FULFILLED`/`CANCELLED`/`EXPIRED`), `queuedAt`, `copyId`, `holdUntil`, `loanId` | Satu reservasi aktif per peminjam per judul; satu eksemplar disimpan untuk paling banyak satu reservasi (unik parsial). Kedaluwarsa memindahkan eksemplar ke antrean berikutnya |
+| `digital_resource` | `title`, `audience` (`ALL`/`STAFF`/`STUDENTS`), `rightsNote`, `catalogItemId`, `fileName`, `mimeType`, `sizeBytes`, `sha256`, `storageKey`, `isActive` | File privat; unduh lewat API setelah audiens diperiksa |
+| `maintenance_plan` | `assetId`, `title`, `checklist`, `intervalDays` (1–3650), `nextDueOn`, `assigneeEmployeeId`, `isActive`, `postponeReason` | Satu tiket terbuka per rencana (unik parsial di `maintenance_ticket.planId`) |
+| `ticket_material` | `ticketId`, `name`, `quantity` (> 0), `unit`, `unitCost` (rupiah, ≥ 0), `recordedById` | Biaya referensi, bukan transaksi keuangan |
+| `maintenance_ticket` (+`planId`) | tiket yang dibuat dari rencana | Penutupan tiket menggeser `nextDueOn` rencana |
+
 **Angka beranda R3b (E25).** Staf/admin: pinjaman terlambat, tiket terbuka (prioritas tinggi). Admin: pemesanan ruang menunggu. Petugas: tiket yang ditugaskan. Pembina/kurikulum: pendaftar ekskul menunggu. Peminjam: buku yang sedang dipinjam.

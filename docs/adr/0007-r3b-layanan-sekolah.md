@@ -15,11 +15,15 @@ R3b ([PRD R3](../prd-r3.md) bagian 8) membutuhkan pemilik proses tiap layanan, k
 | Pemilik proses | Perpustakaan, aset, dan tiket perbaikan: peran **Staf** (tata usaha) dan Admin. Peminjaman ruang diputuskan **Admin**. Ekstrakurikuler dikoordinasi **Kurikulum** dan Admin; pembina adalah guru/pegawai yang ditugaskan ke ekskul itu. |
 | Kebijakan pinjam | Siswa: maks. 3 buku, 7 hari. Pegawai: maks. 5 buku, 14 hari. Perpanjangan 1 kali dengan lama yang sama, ditolak bila sudah terlambat. Kebijakan diatur di aplikasi; nilai yang berlaku disalin ke setiap pinjaman. |
 | Denda | Siswa Rp500 per hari kalender keterlambatan; pegawai tanpa denda. Denda dicatat saat pengembalian, lalu ditandai **lunas** (dibayar tunai ke pustakawan) atau **dihapuskan** dengan alasan. Penagihan lewat modul keuangan menunggu R3c. |
-| Belum termasuk (perpustakaan) | Reservasi/antrean, materi digital, kartu anggota/pemindai khusus (barcode diketik atau dipindai sebagai teks). |
+| Reservasi buku | Hanya bila tidak ada eksemplar tersedia. Antrean per judul menurut waktu daftar; maks. **3** reservasi aktif per peminjam. Saat eksemplar kembali, antrean terdepan mendapat eksemplar itu **disimpan 3 hari**; lewat batas → kedaluwarsa dan pindah ke antrean berikutnya. Perpanjangan ditolak bila ada antrean. |
+| Materi digital | PDF/JPG/PNG maks. sesuai `MAX_UPLOAD_MB`, disimpan privat, diunduh lewat API. Audiens: semua warga sekolah (termasuk wali), guru & staf, atau siswa (dan guru/staf). Setiap unduhan dicatat di audit. |
+| Belum termasuk (perpustakaan) | Kartu anggota/pemindai khusus (barcode diketik atau dipindai sebagai teks), materi digital berlisensi pihak ketiga (DRM). |
 | Ruang yang dapat dipesan | Ditandai pengelola per ruang. Satu pemesanan = satu rentang waktu pada satu hari, oleh pegawai. Tanpa pemesanan berulang dan tanpa jeda persiapan. |
 | Benturan ruang | Diperiksa saat pengajuan dan saat persetujuan: pemesanan lain yang disetujui, penutupan ruang, dan jadwal pelajaran terbit (ruang slot, atau ruang utama rombel bila slot tanpa ruang). |
 | Tiket perbaikan | Semua pegawai dapat melapor (lokasi wajib, aset opsional). Alur: diajukan → ditugaskan → dikerjakan → (menunggu material) → selesai → ditutup; pelapor atau pengelola dapat membuka kembali. Prioritas ditetapkan pengelola. Tiket yang menyatakan ruang tidak aman membuat **penutupan ruang** sampai tiket ditutup. |
-| Belum termasuk (aset) | Pemeliharaan preventif, material dan biaya, garansi/dokumen, integrasi pengadaan. |
+| Pemeliharaan rutin | Rencana per aset dengan interval hari dan daftar periksa. Saat jatuh tempo (dicek tiap jam) dibuat satu tiket; jatuh tempo berikutnya = tanggal tiket ditutup + interval. Penundaan wajib alasan. Aset tanpa lokasi atau sudah dilepas dilewati. |
+| Material dan biaya | Dicatat petugas atau pengelola selama tiket terbuka: nama, jumlah, satuan, harga satuan (rupiah). Hanya referensi laporan, bukan transaksi keuangan. |
+| Belum termasuk (aset) | Garansi/dokumen aset, stok gudang material, integrasi pengadaan dan keuangan. |
 | Ekstrakurikuler | Per tahun ajaran; status draf → dibuka → ditutup. Siswa mendaftar sendiri; koordinator atau pembina menerima/menolak; bila penuh masuk **daftar tunggu**; pengunduran diri menaikkan daftar tunggu pertama. Tanpa persetujuan wali (wali dapat melihat). Kehadiran latihan dicatat pembina, terpisah dari absensi kelas. |
 | Belum termasuk (ekskul) | Persetujuan wali, biaya, prestasi/kompetisi, benturan dengan jadwal kelas. |
 
@@ -29,9 +33,9 @@ Default ini cukup untuk pilot dan dapat dijelaskan dalam satu halaman. Kuota, la
 
 ## Konsekuensi
 
-- Skema: `library_policy`, `catalog_item`, `book_copy`, `loan`, `library_fine`; `room.bookable`, `room_booking`, `room_block`; `asset`, `asset_movement`, `maintenance_ticket`, `ticket_event`; `extracurricular`, `extracurricular_coach`, `extracurricular_member`, `extracurricular_session`, `extracurricular_attendance`.
+- Skema: `library_policy`, `catalog_item`, `book_copy`, `loan`, `library_fine`, `reservation`, `digital_resource`; `room.bookable`, `room_booking`, `room_block`; `asset`, `asset_movement`, `maintenance_ticket` (+`planId`), `ticket_event`, `maintenance_plan`, `ticket_material`; `extracurricular`, `extracurricular_coach`, `extracurricular_member`, `extracurricular_session`, `extracurricular_attendance`.
 - Pemetaan izin peran ada di `apps/api/src/auth/permissions.ts`; kebijakan pinjam awal dibuat seed dan dapat diubah di halaman Perpustakaan.
 
 ## Masih terbuka
 
-Pemilik proses sebenarnya tiap layanan, besaran denda dan cara bayar, reservasi buku, pemesanan ruang berulang dan prioritas akademik, SLA tiket, persetujuan wali dan biaya ekskul, publikasi prestasi.
+Pemilik proses sebenarnya tiap layanan, besaran denda dan cara bayar, lama simpan reservasi, pemesanan ruang berulang dan prioritas akademik, SLA tiket, persetujuan wali dan biaya ekskul, publikasi prestasi.

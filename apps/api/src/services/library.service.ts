@@ -13,6 +13,8 @@ import type {
   LoanFilter,
   LoanView,
   MyLibrary,
+  ReservationStatus,
+  ReservationView,
   ReturnLoanSchema,
   SettleFineSchema,
   UpdateCopySchema,
@@ -25,7 +27,9 @@ import { fromDbDate, toDbDate } from '../common/dates.js';
 import type { RequestMeta } from '../common/request-meta.js';
 import { addDays, localParts, todayIn } from '../common/school-time.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { NotificationsService } from '../communications/notifications.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { digitalView, visibleAudiences } from './digital-library.service.js';
 import { daysBetween, type Db, isUniqueViolation, schoolTz } from './service-helpers.js';
 
 /** Kebijakan awal bila sekolah belum mengatur (ADR 0007). */
@@ -35,6 +39,17 @@ export const DEFAULT_LIBRARY_POLICY: Record<BorrowerKind, Omit<LibraryPolicyView
 };
 
 const PAGE_SIZE = 20;
+/** Lama eksemplar disimpan untuk reservasi yang siap diambil (hari). */
+export const HOLD_DAYS = 3;
+/** Batas reservasi aktif per peminjam. */
+export const MAX_RESERVATIONS = 3;
+
+const RESERVATION_INCLUDE = {
+  catalogItem: { select: { id: true, title: true } },
+  borrower: { select: { id: true, fullName: true, student: { select: { nis: true } }, employee: { select: { employeeNumber: true } } } },
+  copy: { select: { id: true, barcode: true } },
+} satisfies Prisma.ReservationRequestInclude;
+type ReservationRow = Prisma.ReservationRequestGetPayload<{ include: typeof RESERVATION_INCLUDE }>;
 
 const LOAN_INCLUDE = {
   copy: { select: { id: true, barcode: true, catalogItem: { select: { id: true, title: true } } } },
@@ -52,10 +67,119 @@ export class LibraryService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private isManager(auth: AuthContext) {
     return auth.permissions.has('library:manage');
+  }
+
+  // ───────────── Reservasi (antrean per judul) ─────────────
+
+  private reservationView(r: ReservationRow, position: number | null): ReservationView {
+    return {
+      id: r.id,
+      item: { id: r.catalogItem.id, title: r.catalogItem.title },
+      borrower: {
+        personId: r.borrower.id, fullName: r.borrower.fullName, kind: r.borrowerKind,
+        identifier: r.borrowerKind === 'STUDENT' ? (r.borrower.student?.nis ?? '') : (r.borrower.employee?.employeeNumber ?? ''),
+      },
+      status: r.status as ReservationStatus,
+      queuedAt: r.queuedAt.toISOString(),
+      position,
+      copy: r.copy,
+      holdUntil: r.holdUntil ? fromDbDate(r.holdUntil) : null,
+    };
+  }
+
+  /** Urutan antrean reservasi menunggu per judul. */
+  private async positions(itemIds: string[]) {
+    const waiting = await this.prisma.reservationRequest.findMany({ where: { catalogItemId: { in: itemIds }, status: 'WAITING' }, orderBy: { queuedAt: 'asc' }, select: { id: true, catalogItemId: true } });
+    const pos = new Map<string, number>();
+    const count = new Map<string, number>();
+    for (const w of waiting) {
+      const n = (count.get(w.catalogItemId) ?? 0) + 1;
+      count.set(w.catalogItemId, n);
+      pos.set(w.id, n);
+    }
+    return pos;
+  }
+
+  /** Menyimpan eksemplar yang baru tersedia untuk antrean terdepan judul itu. Mengembalikan true bila ada yang menerima. */
+  private async assignNext(db: Db, schoolId: string, catalogItemId: string, copyId: string, today: string) {
+    const next = await db.reservationRequest.findFirst({
+      where: { catalogItemId, status: 'WAITING' },
+      orderBy: { queuedAt: 'asc' },
+      include: { catalogItem: { select: { title: true } }, borrower: { select: { user: { select: { id: true } } } } },
+    });
+    if (!next) return false;
+    const holdUntil = addDays(today, HOLD_DAYS);
+    await db.reservationRequest.update({ where: { id: next.id }, data: { status: 'READY', copyId, readyAt: new Date(), holdUntil: toDbDate(holdUntil) } });
+    const uid = next.borrower.user?.id;
+    if (uid) {
+      await this.notifications.emit(db, { schoolId, sourceEventId: `library.reservation_ready:${next.id}:${copyId}`, eventType: 'library.reservation_ready' }, [
+        { recipientId: uid, title: 'Buku pesanan siap diambil', body: `"${next.catalogItem.title}" disimpan untuk Anda sampai ${holdUntil}.`, link: '/library/my' },
+      ]);
+    }
+    return true;
+  }
+
+  /** Reservasi siap diambil yang lewat batas menjadi kedaluwarsa; eksemplarnya diberikan ke antrean berikutnya. Aman diulang. */
+  async processHolds(schoolId: string) {
+    const today = todayIn(await schoolTz(this.prisma, schoolId));
+    const due = await this.prisma.reservationRequest.findMany({ where: { schoolId, status: 'READY', holdUntil: { lt: toDbDate(today) } }, select: { id: true, catalogItemId: true, copyId: true } });
+    for (const r of due) {
+      await this.prisma.$transaction(async (tx) => {
+        const n = await tx.reservationRequest.updateMany({ where: { id: r.id, status: 'READY' }, data: { status: 'EXPIRED', closedAt: new Date() } });
+        if (n.count && r.copyId) await this.assignNext(tx, schoolId, r.catalogItemId, r.copyId, today);
+      });
+    }
+    return due.length;
+  }
+
+  async reserve(auth: AuthContext, itemId: string, borrowerPersonId: string | undefined, meta: RequestMeta) {
+    if (borrowerPersonId && !this.isManager(auth)) throw new ForbiddenException('Hanya pustakawan yang memesankan untuk orang lain.');
+    const personId = borrowerPersonId ?? auth.personId;
+    if (!personId) throw new ForbiddenException('Akun ini tidak terhubung ke data siswa/pegawai.');
+    const b = await this.borrowerOf(this.prisma, auth.schoolId, personId);
+    if (!b) throw validationFailed('Reservasi hanya untuk siswa atau pegawai aktif.');
+    const item = await this.prisma.catalogItem.findFirst({ where: { id: itemId, schoolId: auth.schoolId, status: 'ACTIVE' }, select: { id: true } });
+    if (!item) throw new NotFoundException('Judul tidak ditemukan.');
+    await this.processHolds(auth.schoolId);
+    const counts = (await this.withCounts([{ ...(await this.prisma.catalogItem.findUniqueOrThrow({ where: { id: itemId }, select: { id: true, title: true, author: true, publisher: true, publishedYear: true, isbn: true, category: true, status: true } })) }]))[0]!;
+    if (!counts.copies) throw validationFailed('Judul ini belum punya eksemplar.');
+    if (counts.available > 0) throw validationFailed('Masih ada eksemplar tersedia; pinjam langsung di meja perpustakaan.');
+    if (await this.prisma.loan.findFirst({ where: { borrowerPersonId: personId, returnedAt: null, copy: { catalogItemId: itemId } }, select: { id: true } })) throw validationFailed('Peminjam sedang meminjam judul ini.');
+    const active = await this.prisma.reservationRequest.count({ where: { borrowerPersonId: personId, status: { in: ['WAITING', 'READY'] } } });
+    if (active >= MAX_RESERVATIONS) throw validationFailed(`Batas reservasi aktif ${MAX_RESERVATIONS} judul sudah tercapai.`);
+    try {
+      const r = await this.prisma.reservationRequest.create({ data: { schoolId: auth.schoolId, catalogItemId: itemId, borrowerPersonId: personId, borrowerKind: b.kind } });
+      await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'library.reserve', entityType: 'reservation', entityId: r.id, requestId: meta.requestId, metadata: { itemId, borrowerPersonId: personId } });
+      return { id: r.id, position: (await this.positions([itemId])).get(r.id) ?? null };
+    } catch (err) {
+      if (isUniqueViolation(err)) throw conflict('Sudah ada reservasi aktif untuk judul ini.');
+      throw err;
+    }
+  }
+
+  async cancelReservation(auth: AuthContext, id: string, meta: RequestMeta) {
+    const r = await this.prisma.reservationRequest.findFirst({ where: { id, schoolId: auth.schoolId } });
+    if (!r || (r.borrowerPersonId !== auth.personId && !this.isManager(auth))) throw new NotFoundException('Reservasi tidak ditemukan.');
+    const today = todayIn(await schoolTz(this.prisma, auth.schoolId));
+    await this.prisma.$transaction(async (tx) => {
+      const n = await tx.reservationRequest.updateMany({ where: { id, status: { in: ['WAITING', 'READY'] } }, data: { status: 'CANCELLED', closedAt: new Date() } });
+      if (!n.count) throw conflict('Reservasi sudah tidak aktif.');
+      if (r.status === 'READY' && r.copyId) await this.assignNext(tx, auth.schoolId, r.catalogItemId, r.copyId, today);
+      await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'library.reservation_cancel', entityType: 'reservation', entityId: id, requestId: meta.requestId }, tx);
+    });
+  }
+
+  /** Reservasi aktif semua peminjam (pustakawan). */
+  async reservations(auth: AuthContext): Promise<ReservationView[]> {
+    await this.processHolds(auth.schoolId);
+    const rows = await this.prisma.reservationRequest.findMany({ where: { schoolId: auth.schoolId, status: { in: ['WAITING', 'READY'] } }, include: RESERVATION_INCLUDE, orderBy: [{ status: 'desc' }, { queuedAt: 'asc' }] });
+    const pos = await this.positions([...new Set(rows.map((r) => r.catalogItemId))]);
+    return rows.map((r) => this.reservationView(r, pos.get(r.id) ?? null));
   }
 
   // ───────────── Kebijakan (FR-21.2) ─────────────
@@ -86,11 +210,11 @@ export class LibraryService {
   private async withCounts(items: { id: string; title: string; author: string | null; publisher: string | null; publishedYear: number | null; isbn: string | null; category: string | null; status: 'ACTIVE' | 'WITHDRAWN' }[]): Promise<CatalogItemView[]> {
     const copies = await this.prisma.bookCopy.findMany({
       where: { catalogItemId: { in: items.map((i) => i.id) }, status: 'AVAILABLE', condition: { not: 'LOST' } },
-      select: { catalogItemId: true, loans: { where: { returnedAt: null }, select: { id: true }, take: 1 } },
+      select: { catalogItemId: true, loans: { where: { returnedAt: null }, select: { id: true }, take: 1 }, holds: { where: { status: 'READY' }, select: { id: true }, take: 1 } },
     });
     return items.map((i) => {
       const mine = copies.filter((c) => c.catalogItemId === i.id);
-      return { ...i, copies: mine.length, available: mine.filter((c) => !c.loans.length).length };
+      return { ...i, copies: mine.length, available: mine.filter((c) => !c.loans.length && !c.holds.length).length };
     });
   }
 
@@ -125,22 +249,44 @@ export class LibraryService {
     const copies = await this.prisma.bookCopy.findMany({
       where: { catalogItemId: id, ...(manager ? {} : { status: 'AVAILABLE' }) },
       orderBy: { barcode: 'asc' },
-      include: { loans: { where: { returnedAt: null }, select: { id: true, dueOn: true, borrower: { select: { fullName: true } } }, take: 1 } },
+      include: {
+        loans: { where: { returnedAt: null }, select: { id: true, dueOn: true, borrower: { select: { fullName: true } } }, take: 1 },
+        holds: { where: { status: 'READY' }, select: { holdUntil: true, borrower: { select: { fullName: true } } }, take: 1 },
+      },
     });
     const sameIsbn = row.isbn
       ? await this.prisma.catalogItem.findMany({ where: { schoolId: auth.schoolId, isbn: row.isbn, id: { not: id } }, select: { id: true, title: true } })
       : [];
+    const itemView = (await this.withCounts([row]))[0]!;
+    const [queue, mineRow, borrower, digital] = await Promise.all([
+      this.prisma.reservationRequest.count({ where: { catalogItemId: id, status: 'WAITING' } }),
+      auth.personId ? this.prisma.reservationRequest.findFirst({ where: { catalogItemId: id, borrowerPersonId: auth.personId, status: { in: ['WAITING', 'READY'] } }, include: RESERVATION_INCLUDE }) : Promise.resolve(null),
+      auth.personId ? this.borrowerOf(this.prisma, auth.schoolId, auth.personId) : Promise.resolve(null),
+      this.prisma.digitalResource.findMany({
+        where: { catalogItemId: id, schoolId: auth.schoolId, ...(manager ? {} : { isActive: true, audience: { in: visibleAudiences(auth) } }) },
+        include: { catalogItem: { select: { id: true, title: true } } },
+        orderBy: { title: 'asc' },
+      }),
+    ]);
+    const borrowing = auth.personId ? await this.prisma.loan.count({ where: { borrowerPersonId: auth.personId, returnedAt: null, copy: { catalogItemId: id } } }) : 0;
+    const pos = mineRow ? await this.positions([id]) : new Map<string, number>();
     return {
-      item: (await this.withCounts([row]))[0]!,
+      item: itemView,
       copies: copies.map((c) => {
         const loan = c.loans[0];
+        const hold = c.holds[0];
         return {
           id: c.id, barcode: c.barcode, location: c.location, condition: c.condition, status: c.status,
           onLoan: loan && manager ? { loanId: loan.id, borrower: loan.borrower.fullName, dueOn: fromDbDate(loan.dueOn) } : null,
-          lendable: c.status === 'AVAILABLE' && c.condition !== 'LOST' && !loan,
+          heldFor: hold?.holdUntil ? { name: manager ? hold.borrower.fullName : null, until: fromDbDate(hold.holdUntil) } : null,
+          lendable: c.status === 'AVAILABLE' && c.condition !== 'LOST' && !loan && !hold,
         };
       }),
       sameIsbn,
+      queue,
+      myReservation: mineRow ? this.reservationView(mineRow, pos.get(mineRow.id) ?? null) : null,
+      canReserve: !!borrower && !mineRow && !borrowing && row.status === 'ACTIVE' && itemView.copies > 0 && itemView.available === 0,
+      digital: digital.map(digitalView),
     };
   }
 
@@ -251,6 +397,7 @@ export class LibraryService {
   async checkout(auth: AuthContext, input: z.infer<typeof CheckoutSchema>, meta: RequestMeta) {
     const tz = await schoolTz(this.prisma, auth.schoolId);
     const today = todayIn(tz);
+    await this.processHolds(auth.schoolId);
     try {
       return await this.prisma.$transaction(async (tx) => {
         const copy = await tx.bookCopy.findFirst({ where: { schoolId: auth.schoolId, barcode: input.barcode }, include: { catalogItem: { select: { title: true, status: true } } } });
@@ -260,6 +407,8 @@ export class LibraryService {
         if (await tx.loan.findFirst({ where: { copyId: copy.id, returnedAt: null }, select: { id: true } })) throw conflict('Eksemplar sedang dipinjam. Kembalikan dulu.', { barcode: ['Sedang dipinjam.'] });
         const b = await this.borrowerOf(tx, auth.schoolId, input.borrowerPersonId);
         if (!b) throw validationFailed('Peminjam harus siswa atau pegawai aktif.', { borrowerPersonId: ['Peminjam tidak aktif.'] });
+        const hold = await tx.reservationRequest.findFirst({ where: { copyId: copy.id, status: 'READY' }, include: { borrower: { select: { fullName: true } } } });
+        if (hold && hold.borrowerPersonId !== b.person.id) throw conflict(`Eksemplar ini disimpan untuk reservasi ${hold.borrower.fullName} sampai ${hold.holdUntil ? fromDbDate(hold.holdUntil) : '-'}.`, { barcode: ['Disimpan untuk reservasi.'] });
         await tx.$queryRaw`SELECT id FROM person WHERE id = ${b.person.id}::uuid FOR UPDATE`;
         const policy = await this.policyFor(tx, auth.schoolId, b.kind);
         const active = await tx.loan.count({ where: { borrowerPersonId: b.person.id, returnedAt: null } });
@@ -270,6 +419,12 @@ export class LibraryService {
             loanDaysSnapshot: policy.loanDays, maxRenewalsSnapshot: policy.maxRenewals, finePerDaySnapshot: policy.finePerDay, lentById: auth.userId,
           },
         });
+        // Reservasi peminjam untuk judul ini terpenuhi; eksemplar lain yang sempat disimpan untuknya diberikan ke antrean berikutnya.
+        const own = await tx.reservationRequest.findFirst({ where: { catalogItemId: copy.catalogItemId, borrowerPersonId: b.person.id, status: { in: ['WAITING', 'READY'] } } });
+        if (own) {
+          await tx.reservationRequest.update({ where: { id: own.id }, data: { status: 'FULFILLED', closedAt: new Date(), loanId: loan.id } });
+          if (own.status === 'READY' && own.copyId && own.copyId !== copy.id) await this.assignNext(tx, auth.schoolId, copy.catalogItemId, own.copyId, today);
+        }
         await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'library.checkout', entityType: 'loan', entityId: loan.id, requestId: meta.requestId, metadata: { barcode: input.barcode, borrowerPersonId: b.person.id } }, tx);
         return { id: loan.id, dueOn: fromDbDate(loan.dueOn), title: copy.catalogItem.title, borrower: b.person.fullName };
       }, { timeout: 20000 });
@@ -291,6 +446,8 @@ export class LibraryService {
     const today = todayIn(await schoolTz(this.prisma, auth.schoolId));
     if (fromDbDate(loan.dueOn) < today) throw validationFailed('Pinjaman sudah terlambat; kembalikan dulu.');
     if (loan.renewals >= loan.maxRenewalsSnapshot) throw validationFailed(`Batas perpanjangan (${loan.maxRenewalsSnapshot} kali) sudah tercapai.`);
+    const copy = await this.prisma.bookCopy.findUniqueOrThrow({ where: { id: loan.copyId }, select: { catalogItemId: true } });
+    if (await this.prisma.reservationRequest.count({ where: { catalogItemId: copy.catalogItemId, status: 'WAITING' } })) throw validationFailed('Ada antrean reservasi untuk judul ini; pinjaman tidak dapat diperpanjang.');
     const dueOn = toDbDate(addDays(today, loan.loanDaysSnapshot));
     const n = await this.prisma.loan.updateMany({ where: { id, returnedAt: null, renewals: loan.renewals }, data: { dueOn, renewals: { increment: 1 } } });
     if (!n.count) throw conflict('Pinjaman berubah; muat ulang halaman.');
@@ -311,8 +468,13 @@ export class LibraryService {
         fine = lateDays * loan.finePerDaySnapshot;
         await tx.libraryFine.create({ data: { schoolId: auth.schoolId, loanId: id, lateDays, amount: fine } });
       }
-      await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'library.return', entityType: 'loan', entityId: id, requestId: meta.requestId, metadata: { condition: input.condition, lateDays, fine } }, tx);
-      return { lateDays, fine };
+      let reserved = false;
+      if (input.condition !== 'LOST') {
+        const copy = await tx.bookCopy.findUniqueOrThrow({ where: { id: loan.copyId }, select: { catalogItemId: true, status: true } });
+        if (copy.status === 'AVAILABLE') reserved = await this.assignNext(tx, auth.schoolId, copy.catalogItemId, loan.copyId, today);
+      }
+      await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'library.return', entityType: 'loan', entityId: id, requestId: meta.requestId, metadata: { condition: input.condition, lateDays, fine, reserved } }, tx);
+      return { lateDays, fine, reserved };
     }, { timeout: 20000 });
   }
 
@@ -355,7 +517,11 @@ export class LibraryService {
       this.prisma.loan.findMany({ where: { borrowerPersonId: auth.personId, returnedAt: { not: null } }, include: LOAN_INCLUDE, orderBy: { returnedAt: 'desc' }, take: 20 }),
     ]);
     const unpaid = await this.prisma.libraryFine.aggregate({ where: { loan: { borrowerPersonId: auth.personId }, status: 'UNPAID' }, _sum: { amount: true } });
+    await this.processHolds(auth.schoolId);
+    const res = await this.prisma.reservationRequest.findMany({ where: { borrowerPersonId: auth.personId, status: { in: ['WAITING', 'READY'] } }, include: RESERVATION_INCLUDE, orderBy: { queuedAt: 'asc' } });
+    const pos = await this.positions([...new Set(res.map((r) => r.catalogItemId))]);
     return {
+      reservations: res.map((r) => this.reservationView(r, pos.get(r.id) ?? null)),
       loans: active.map((r) => this.loanView(r, today, tz)),
       history: history.map((r) => this.loanView(r, today, tz)),
       unpaidFines: unpaid._sum.amount ?? 0,

@@ -76,7 +76,7 @@ describe('R3b perpustakaan (E21)', () => {
     expect((await staff.get(api('/library/loans?status=OVERDUE')).expect(200)).body).toContainEqual(expect.objectContaining({ id: loan.body.id, overdueDays: 3 }));
     await staff.post(api(`/library/loans/${loan.body.id}/renew`)).expect(422);
     const ret = await staff.post(api(`/library/loans/${loan.body.id}/return`)).send({ condition: 'DAMAGED' }).expect(201);
-    expect(ret.body).toEqual({ lateDays: 3, fine: 3000 });
+    expect(ret.body).toEqual({ lateDays: 3, fine: 3000, reserved: false });
     await staff.post(api(`/library/loans/${loan.body.id}/return`)).send({}).expect(409);
     expect((await prisma.bookCopy.findFirstOrThrow({ where: { barcode: 'BK-0001' } })).condition).toBe('DAMAGED');
     const fines = (await staff.get(api('/library/fines')).expect(200)).body;
