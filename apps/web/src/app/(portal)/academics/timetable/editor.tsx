@@ -89,6 +89,10 @@ export function ExceptionForm({ slots, teachers, rooms, today }: { slots: Timeta
         path={`/timetable/slots/${slotId || "_"}/exceptions`}
         schema={ScheduleExceptionSchema}
         submitLabel="Simpan perubahan pertemuan"
+        onCancel={() => {
+          setKind("CANCELLED");
+          setSlotId("");
+        }}
         className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
         transform={(v) => Object.fromEntries(Object.entries(v).filter(([k]) => k !== "slotId"))}
         fields={(e) => (

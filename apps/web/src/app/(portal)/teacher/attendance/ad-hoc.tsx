@@ -52,6 +52,20 @@ export function AdHocSessionForm({ classes, today }: { classes: { id: string; co
       <Button type="submit" size="sm" disabled={pending || reason.trim().length < 5 || !classGroupId}>
         {pending ? "Membuka…" : "Buka sesi tambahan"}
       </Button>
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        disabled={pending}
+        onClick={() => {
+          setClassGroupId(classes[0]?.id ?? "");
+          setDate(today);
+          setReason("");
+          setError(null);
+        }}
+      >
+        Batal
+      </Button>
       {error && (
         <p role="alert" className="text-xs text-destructive sm:basis-full">
           {error}

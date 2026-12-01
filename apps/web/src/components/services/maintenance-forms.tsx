@@ -37,6 +37,7 @@ export function TicketForm({ options, defaultRoomId, defaultAssetId }: { options
         booleans={["roomUnsafe"]}
         className="grid gap-3 sm:grid-cols-2"
         onSuccess={(d) => router.push(`/maintenance/tickets/${d.id}`)}
+        onCancel={() => setRoomId(defaultRoomId ?? "")}
         fields={(e) => (
           <>
             <SelectField name="roomId" label="Lokasi" required placeholder="Pilih ruang…" defaultValue={defaultRoomId} options={options.rooms.map((r) => ({ value: r.id, label: `${r.code} · ${r.name} (${r.building})` }))} errors={e} />

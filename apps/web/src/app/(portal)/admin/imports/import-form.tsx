@@ -64,9 +64,21 @@ export function ImportStudentsForm() {
             </a>
           </p>
         </div>
-        <div>
+        <div className="flex gap-2">
           <Button type="submit" disabled={form.pending}>
             {form.pending ? "Mengimpor…" : "Impor"}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={form.pending}
+            onClick={(e) => {
+              e.currentTarget.form?.reset();
+              form.reset();
+              setResult(null);
+            }}
+          >
+            Batal
           </Button>
         </div>
       </form>

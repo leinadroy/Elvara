@@ -63,7 +63,13 @@ export function useApiForm() {
     }
   }
 
-  return { pending, fieldErrors, error, run, setError };
+  /** Bersihkan pesan galat (mis. saat pengguna menekan Batal). */
+  function reset() {
+    setError(null);
+    setFieldErrors({});
+  }
+
+  return { pending, fieldErrors, error, run, setError, reset };
 }
 
 export function FormErrorSummary({ error, fieldErrors = {} }: { error: ApiError | null; fieldErrors?: FieldErrors }) {

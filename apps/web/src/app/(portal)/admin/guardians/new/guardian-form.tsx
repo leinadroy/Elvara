@@ -29,9 +29,12 @@ export function GuardianForm({ next }: { next: string }) {
       <FormErrorSummary error={form.error} fieldErrors={form.fieldErrors} />
       <PersonFields errors={form.fieldErrors} emailRequired />
       <TextField name="occupation" label="Pekerjaan" errors={form.fieldErrors} />
-      <div>
+      <div className="flex gap-2">
         <Button type="submit" disabled={form.pending}>
           {form.pending ? "Menyimpan…" : "Simpan wali"}
+        </Button>
+        <Button type="button" variant="ghost" disabled={form.pending} onClick={() => router.push(next)}>
+          Batal
         </Button>
       </div>
     </form>

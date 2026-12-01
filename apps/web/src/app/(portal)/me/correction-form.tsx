@@ -60,9 +60,20 @@ export function CorrectionForm({ person }: { person: PersonView }) {
       </div>
       <TextAreaField name="address" label="Alamat" defaultValue={person.address} errors={fe} />
       <TextAreaField name="reason" label="Alasan koreksi" required errors={fe} description="Mis. nama di akta kelahiran berbeda; nomor telepon sudah ganti." />
-      <div>
+      <div className="flex gap-2">
         <Button type="submit" disabled={form.pending}>
           {form.pending ? "Mengirim…" : "Kirim pengajuan"}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={form.pending}
+          onClick={(e) => {
+            e.currentTarget.form?.reset();
+            form.reset();
+          }}
+        >
+          Batal
         </Button>
       </div>
     </form>

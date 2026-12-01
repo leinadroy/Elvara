@@ -160,6 +160,7 @@ export function CheckoutForm() {
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" size="sm" disabled={pending}>{pending ? "Menyimpan…" : "Pinjamkan"}</Button>
+        <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => { setBarcode(""); setQ(""); setOptions([]); setChosen(null); setError(null); setDone(null); }}>Batal</Button>
         {done && <span role="status" className="text-xs text-muted-foreground">{done}</span>}
         {error && <span role="alert" className="text-xs text-destructive">{error}</span>}
       </div>

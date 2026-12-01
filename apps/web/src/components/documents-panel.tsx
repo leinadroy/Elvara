@@ -105,9 +105,21 @@ export function DocumentsPanel({ personId, documents, canManage }: { personId: s
               <p className={`text-xs ${fieldErrors.file ? "text-destructive" : "text-muted-foreground"}`}>{fieldErrors.file?.join(" ") ?? `PDF, JPG, atau PNG. Maks. ${MAX_MB} MB.`}</p>
             </div>
           </div>
-          <div>
+          <div className="flex gap-2">
             <Button type="submit" disabled={pending}>
               {pending ? "Mengunggah…" : "Unggah"}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={pending}
+              onClick={() => {
+                formRef.current?.reset();
+                setError(null);
+                setFieldErrors({});
+              }}
+            >
+              Batal
             </Button>
           </div>
         </form>

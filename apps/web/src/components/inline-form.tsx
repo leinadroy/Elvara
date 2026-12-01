@@ -21,6 +21,8 @@ export function InlineForm<T = unknown>({
   transform,
   resetOnSuccess = true,
   onSuccess,
+  onCancel,
+  cancelable,
   className = "grid gap-3 sm:grid-cols-2 lg:grid-cols-4",
 }: {
   method?: "POST" | "PUT" | "PATCH";
@@ -32,6 +34,10 @@ export function InlineForm<T = unknown>({
   transform?: (values: Record<string, unknown>) => unknown;
   resetOnSuccess?: boolean;
   onSuccess?: (data: T) => void;
+  /** Dipanggil setelah Batal (isian dikosongkan dan pesan galat dihapus). */
+  onCancel?: () => void;
+  /** Tampilkan tombol Batal. Bawaan: ya untuk form tambah (POST). */
+  cancelable?: boolean;
   className?: string;
 }) {
   const router = useRouter();
@@ -62,6 +68,22 @@ export function InlineForm<T = unknown>({
         <Button type="submit" size="sm" disabled={form.pending}>
           {form.pending ? "Menyimpan…" : submitLabel}
         </Button>
+        {(cancelable ?? method === "POST") && (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={form.pending}
+            onClick={() => {
+              ref.current?.reset();
+              form.reset();
+              setDone(null);
+              onCancel?.();
+            }}
+          >
+            Batal
+          </Button>
+        )}
         {done && (
           <span role="status" className="text-xs text-muted-foreground">
             {done}
