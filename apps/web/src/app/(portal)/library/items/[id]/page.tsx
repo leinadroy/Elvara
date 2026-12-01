@@ -8,6 +8,8 @@ import { Section, StatusPill } from "@/components/services/bits";
 import { CopyActions, CopyForm } from "@/components/services/library-forms";
 import { apiGet, getMe } from "@/lib/api-server";
 import { formatDate } from "@/lib/format";
+import { EditToggle } from "@/components/edit-toggle";
+import { EditCatalogItemForm, EditCopyLocationForm } from "@/components/edit-forms";
 
 export const metadata: Metadata = { title: "Judul perpustakaan" };
 
@@ -23,6 +25,7 @@ async function Content({ params }: PageProps<"/library/items/[id]">) {
         <h2 className="text-lg font-semibold">{item.title}</h2>
         <p className="text-sm text-muted-foreground">{item.available} dari {item.copies} eksemplar tersedia</p>
       </div>
+      {manager && <EditToggle label="Ubah data judul"><EditCatalogItemForm item={item} /></EditToggle>}
       <DefinitionList
         items={[
           { label: "Penulis", value: item.author ?? "—" },
@@ -62,7 +65,14 @@ async function Content({ params }: PageProps<"/library/items/[id]">) {
                         : <StatusPill>Tidak tersedia</StatusPill>}
                       {c.condition === "DAMAGED" && <span className="ml-1 text-xs text-muted-foreground">({COPY_CONDITION_LABELS.DAMAGED.toLowerCase()})</span>}
                     </td>
-                    {manager && <td className="px-2 py-2"><CopyActions copy={c} /></td>}
+                    {manager && (
+                      <td className="px-2 py-2">
+                        <span className="flex flex-col gap-1">
+                          <CopyActions copy={c} />
+                          <EditToggle label="Ubah lokasi"><EditCopyLocationForm copyId={c.id} location={c.location} /></EditToggle>
+                        </span>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

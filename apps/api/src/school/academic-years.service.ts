@@ -1,10 +1,10 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { AcademicYearView } from '@smart-school/contracts';
-import { CreateAcademicYearSchema } from '@smart-school/contracts';
+import { CreateAcademicYearSchema, UpdateAcademicYearSchema } from '@smart-school/contracts';
 import type { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthContext } from '../auth/auth.types.js';
-import { conflict } from '../common/api-exception.filter.js';
+import { conflict, validationFailed } from '../common/api-exception.filter.js';
 import { fromDbDate, todayIso, toDbDate } from '../common/dates.js';
 import type { RequestMeta } from '../common/request-meta.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -75,6 +75,26 @@ export class AcademicYearsService {
         tx,
       );
       return view(y);
+    });
+  }
+
+  /** Mengubah nama dan rentang tahun ajaran yang masih draf. Semester harus tetap berada di dalam rentang baru. */
+  async update(auth: AuthContext, id: string, input: z.infer<typeof UpdateAcademicYearSchema>, meta: RequestMeta): Promise<AcademicYearView> {
+    const y = await this.find(auth, id);
+    if (y.status !== 'DRAFT') throw conflict('Hanya tahun ajaran berstatus draf yang dapat diubah.');
+    const dup = await this.prisma.academicYear.findFirst({ where: { schoolId: auth.schoolId, name: input.name, id: { not: id } } });
+    if (dup) throw conflict('Tahun ajaran dengan nama ini sudah ada.', { name: ['Nama tahun ajaran sudah dipakai.'] });
+    const overlap = await this.prisma.academicYear.findFirst({
+      where: { schoolId: auth.schoolId, id: { not: id }, startDate: { lte: toDbDate(input.endDate) }, endDate: { gte: toDbDate(input.startDate) } },
+    });
+    if (overlap) throw conflict(`Rentang tanggal bertumpang tindih dengan tahun ajaran ${overlap.name}.`, { startDate: ['Rentang tanggal bertumpang tindih dengan tahun ajaran lain.'] });
+    const terms = await this.prisma.term.findMany({ where: { academicYearId: id } });
+    const outside = terms.find((t) => fromDbDate(t.startDate) < input.startDate || fromDbDate(t.endDate) > input.endDate);
+    if (outside) throw validationFailed(`${outside.name} berada di luar rentang baru.`, { startDate: ['Semester harus berada di dalam rentang tahun ajaran.'] });
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.academicYear.update({ where: { id }, data: { name: input.name, startDate: toDbDate(input.startDate), endDate: toDbDate(input.endDate) }, include: { terms: true } });
+      await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'academic_year.update', entityType: 'academic_year', entityId: id, requestId: meta.requestId, metadata: { before: { name: y.name }, after: input } }, tx);
+      return view(updated);
     });
   }
 

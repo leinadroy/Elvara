@@ -250,3 +250,15 @@ export interface LeaveCoverage {
   /** Pertemuan yang belum punya perubahan jadwal (belum ada pengganti dan belum ditiadakan). */
   open: number;
 }
+
+// Ubah tugas staf terjadwal (pegawai tidak diganti; batalkan lalu buat baru untuk pegawai lain).
+export const UpdateWorkShiftSchema = z
+  .object({
+    title: z.string().trim().min(3, { error: 'Nama tugas minimal 3 karakter.' }).max(80),
+    date: isoDate,
+    startTime: time,
+    endTime: time,
+    roomId: z.uuid().optional().nullable().or(z.literal('').transform(() => null)),
+    note: z.string().trim().max(200).optional().nullable(),
+  })
+  .refine((v) => v.endTime > v.startTime, { path: ['endTime'], message: 'Jam selesai harus setelah jam mulai.' });

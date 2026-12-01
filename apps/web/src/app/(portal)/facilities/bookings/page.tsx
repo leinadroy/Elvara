@@ -9,6 +9,8 @@ import { BookingForm } from "@/components/services/room-forms";
 import { DecisionButtons } from "@/components/staff/r3a-forms";
 import { apiGet, flatParams, getMe } from "@/lib/api-server";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { EditToggle } from "@/components/edit-toggle";
+import { EditBookingForm } from "@/components/edit-forms";
 
 export const metadata: Metadata = { title: "Pemesanan ruang" };
 
@@ -64,6 +66,11 @@ async function Content({ searchParams }: PageProps<"/facilities/bookings">) {
                   <ActionButton path={`/facilities/bookings/${b.id}/cancel`} label="Batalkan pemesanan" variant="ghost" confirm={`Batalkan pemesanan "${b.title}"?`} />
                 )}
               </div>
+              {b.status === "PENDING" && b.requester.id === me.user.id && bookable.length > 0 && (
+                <div className="md:col-span-2">
+                  <EditToggle label="Ubah pemesanan"><EditBookingForm booking={b} rooms={bookable.map((r) => ({ value: r.id, label: `${r.code} · ${r.name}` }))} /></EditToggle>
+                </div>
+              )}
             </li>
           ))}
         </ul>

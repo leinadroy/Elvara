@@ -127,4 +127,22 @@ export class SchoolService {
       );
     });
   }
+
+  async updateBuilding(auth: AuthContext, id: string, input: { name: string }, meta: RequestMeta) {
+    const b = await this.prisma.building.findFirst({ where: { id, schoolId: auth.schoolId } });
+    if (!b) throw new NotFoundException('Gedung tidak ditemukan.');
+    await this.prisma.$transaction(async (tx) => {
+      await tx.building.update({ where: { id }, data: { name: input.name } });
+      await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'building.update', entityType: 'building', entityId: id, requestId: meta.requestId, metadata: { before: b.name, after: input.name } }, tx);
+    });
+  }
+
+  async updateFloor(auth: AuthContext, id: string, input: { name: string }, meta: RequestMeta) {
+    const f = await this.prisma.floor.findFirst({ where: { id, building: { schoolId: auth.schoolId } } });
+    if (!f) throw new NotFoundException('Lantai tidak ditemukan.');
+    await this.prisma.$transaction(async (tx) => {
+      await tx.floor.update({ where: { id }, data: { name: input.name } });
+      await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'floor.update', entityType: 'floor', entityId: id, requestId: meta.requestId, metadata: { before: f.name, after: input.name } }, tx);
+    });
+  }
 }

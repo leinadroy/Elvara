@@ -7,6 +7,8 @@ import { Section, StatusPill, TicketStatusPill } from "@/components/services/bit
 import { AssignForm, TicketSteps } from "@/components/services/maintenance-forms";
 import { apiGet } from "@/lib/api-server";
 import { formatDateTime } from "@/lib/format";
+import { EditToggle } from "@/components/edit-toggle";
+import { EditTicketForm } from "@/components/edit-forms";
 
 export const metadata: Metadata = { title: "Tiket perbaikan" };
 
@@ -15,7 +17,7 @@ async function Content({ params }: PageProps<"/maintenance/tickets/[id]">) {
   const res = await apiGet<TicketDetail>(`/maintenance/tickets/${id}`);
   if (!res.ok) return <ApiErrorState status={res.status} error={res.error} />;
   const { ticket: t, events } = res.data;
-  const options = t.can.assign ? await apiGet<MaintenanceOptions>("/maintenance/options") : null;
+  const options = t.can.assign || t.can.edit ? await apiGet<MaintenanceOptions>("/maintenance/options") : null;
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
@@ -33,6 +35,7 @@ async function Content({ params }: PageProps<"/maintenance/tickets/[id]">) {
         ]}
       />
       <p className="whitespace-pre-wrap rounded-2xl border bg-card p-4 text-sm">{t.description}</p>
+      {t.can.edit && options?.ok && <EditToggle label="Ubah laporan" size="sm"><EditTicketForm ticket={t} options={options.data} /></EditToggle>}
       {t.can.assign && options?.ok && (
         <Section title="Penugasan" description="Tetapkan prioritas menurut dampak dan risiko, lalu pilih petugas.">
           <AssignForm ticket={t} technicians={options.data.technicians} />

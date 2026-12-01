@@ -183,6 +183,27 @@ export class RoomsService {
     }, { timeout: 20000 });
   }
 
+  /** Pemohon mengubah pemesanannya yang masih menunggu; benturan diperiksa ulang. */
+  async update(auth: AuthContext, id: string, input: z.infer<typeof RoomBookingSchema>, meta: RequestMeta) {
+    const tz = await schoolTz(this.prisma, auth.schoolId);
+    const row = await this.prisma.roomBooking.findFirst({ where: { id, schoolId: auth.schoolId } });
+    if (!row) throw new NotFoundException('Pemesanan tidak ditemukan.');
+    if (row.requestedById !== auth.userId) throw new ForbiddenException('Hanya pemohon yang dapat mengubah pemesanan.');
+    if (row.status !== 'PENDING') throw conflict('Hanya pemesanan yang masih menunggu yang dapat diubah. Batalkan lalu ajukan baru bila perlu.');
+    if (input.date < todayIn(tz)) throw validationFailed('Tanggal sudah lewat.', { date: ['Pilih hari ini atau sesudahnya.'] });
+    const room = await this.prisma.room.findFirst({ where: { id: input.roomId, ...roomInSchool(auth.schoolId), isActive: true } });
+    if (!room || !room.bookable) throw validationFailed('Ruang ini tidak dapat dipesan.', { roomId: ['Pilih ruang yang dapat dipesan.'] });
+    if (room.capacity && input.participants && input.participants > room.capacity) throw validationFailed(`Peserta melebihi kapasitas ruang (${room.capacity} orang).`, { participants: ['Melebihi kapasitas.'] });
+    const found = await this.conflicts(this.prisma, auth.schoolId, room.id, input.date, input.startTime, input.endTime, tz, id);
+    if (found.length) throw conflict(`Bentrok: ${found.join('; ')}.`, { startTime: ['Waktu bentrok.'] });
+    const n = await this.prisma.roomBooking.updateMany({
+      where: { id, status: 'PENDING' },
+      data: { roomId: room.id, title: input.title, participants: input.participants, startsAt: atTimeIn(input.date, input.startTime, tz), endsAt: atTimeIn(input.date, input.endTime, tz) },
+    });
+    if (!n.count) throw conflict('Pemesanan sudah diputuskan; muat ulang halaman.');
+    await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'room_booking.update', entityType: 'room_booking', entityId: id, requestId: meta.requestId, metadata: input });
+  }
+
   async cancel(auth: AuthContext, id: string, meta: RequestMeta) {
     const row = await this.prisma.roomBooking.findFirst({ where: { id, schoolId: auth.schoolId } });
     if (!row) throw new NotFoundException('Pemesanan tidak ditemukan.');
@@ -241,6 +262,18 @@ export class RoomsService {
     await this.notifications.emit(tx, { schoolId, sourceEventId: `room_block.created:${blockId}`, eventType: 'room_block.created' },
       affected.map((a) => ({ recipientId: a.requestedById, title: `Ruang ${roomCode} ditutup`, body: `Pemesanan "${a.title}" terdampak: ${reason}. Hubungi pengelola fasilitas.`, link: '/facilities/bookings?mine=1' })));
     return affected.length;
+  }
+
+  /** Mengubah alasan dan akhir penutupan manual (penutupan dari tiket mengikuti tiket). */
+  async updateBlock(auth: AuthContext, id: string, input: { reason: string; endDate: string; endTime: string }, meta: RequestMeta) {
+    const tz = await schoolTz(this.prisma, auth.schoolId);
+    const b = await this.prisma.roomBlock.findFirst({ where: { id, schoolId: auth.schoolId } });
+    if (!b) throw new NotFoundException('Penutupan tidak ditemukan.');
+    if (b.ticketId) throw conflict('Penutupan dari tiket perbaikan diubah lewat tiketnya.');
+    const endsAt = atTimeIn(input.endDate, input.endTime, tz);
+    if (endsAt <= b.startsAt) throw validationFailed('Akhir penutupan harus setelah awal.', { endTime: ['Terlalu awal.'] });
+    await this.prisma.roomBlock.update({ where: { id }, data: { reason: input.reason, endsAt } });
+    await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'room_block.update', entityType: 'room_block', entityId: id, requestId: meta.requestId, metadata: input });
   }
 
   async endBlock(auth: AuthContext, id: string, meta: RequestMeta) {

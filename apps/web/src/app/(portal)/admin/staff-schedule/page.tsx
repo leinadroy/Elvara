@@ -7,6 +7,8 @@ import { ApiErrorState, EmptyState, LoadingBlock, PageHeader } from "@/component
 import { ShiftList } from "@/components/staff/shift-list";
 import { apiGet, flatParams, getMe } from "@/lib/api-server";
 import { CancelShift, NewShiftForm } from "./forms";
+import { EditToggle } from "@/components/edit-toggle";
+import { EditShiftForm } from "@/components/edit-forms";
 
 export const metadata: Metadata = { title: "Jadwal tugas staf" };
 const BASE = "/admin/staff-schedule";
@@ -31,6 +33,7 @@ async function Content({ searchParams }: PageProps<"/admin/staff-schedule">) {
   ]);
   if (!res.ok) return <ApiErrorState status={res.status} error={res.error} />;
   const employees = options?.ok ? options.data.employees.map((e) => ({ value: e.id, label: `${e.fullName} · ${e.position}` })) : [];
+  const rooms = options?.ok ? options.data.rooms.map((r) => ({ value: r.id, label: `${r.code} · ${r.name}` })) : [];
   return (
     <>
       <Picker
@@ -42,7 +45,12 @@ async function Content({ searchParams }: PageProps<"/admin/staff-schedule">) {
         ]}
       />
       {res.data.length ? (
-        <ShiftList items={res.data} showEmployee today={today} action={canManage ? (s) => (s.status === "SCHEDULED" ? <CancelShift id={s.id} title={s.title} /> : null) : undefined} />
+        <ShiftList items={res.data} showEmployee today={today} action={canManage ? (s) => (s.status === "SCHEDULED" ? (
+          <span className="flex flex-wrap items-start gap-1">
+            {s.date >= today && <EditToggle><EditShiftForm shift={s} rooms={rooms} /></EditToggle>}
+            <CancelShift id={s.id} title={s.title} />
+          </span>
+        ) : null) : undefined} />
       ) : (
         <EmptyState title="Belum ada tugas pada rentang ini" description={canManage ? "Tambahkan tugas di bawah." : undefined} />
       )}

@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import type { WorkShiftOptions, WorkShiftSchema, WorkShiftView } from '@smart-school/contracts';
+import type { UpdateWorkShiftSchema, WorkShiftOptions, WorkShiftSchema, WorkShiftView } from '@smart-school/contracts';
 import type { z } from 'zod';
 import { ScopeService } from '../academics/scope.service.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -114,6 +114,28 @@ export class WorkShiftsService {
     await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'work_shift.create', entityType: 'work_shift', entityId: row.id, requestId: meta.requestId, metadata: input });
     await this.attendance.refreshDay(auth.schoolId, input.employeeId, input.date);
     return { id: row.id };
+  }
+
+  /** Mengubah tugas terjadwal hari ini atau mendatang (judul, waktu, lokasi, catatan). Tugas lewat tidak diubah. */
+  async update(auth: AuthContext, id: string, input: z.infer<typeof UpdateWorkShiftSchema>, meta: RequestMeta) {
+    const tz = await this.tz(auth.schoolId);
+    const row = await this.prisma.workShift.findFirst({ where: { id, schoolId: auth.schoolId } });
+    if (!row) throw new NotFoundException('Tugas tidak ditemukan.');
+    if (row.status !== 'SCHEDULED') throw conflict('Tugas yang dibatalkan tidak dapat diubah.');
+    const today = todayIn(tz);
+    const oldDate = localParts(row.startsAt, tz).date;
+    if (oldDate < today || input.date < today) throw conflict('Tugas untuk tanggal yang sudah lewat tidak diubah; batalkan dengan alasan bila perlu.');
+    if (input.roomId && !(await this.prisma.room.findFirst({ where: { id: input.roomId, floor: { building: { schoolId: auth.schoolId } } } }))) throw validationFailed('Lokasi tidak ditemukan.', { roomId: ['Pilih ruang.'] });
+    const startsAt = atTimeIn(input.date, input.startTime, tz);
+    const endsAt = atTimeIn(input.date, input.endTime, tz);
+    const clash = await this.prisma.workShift.findFirst({ where: { employeeId: row.employeeId, id: { not: id }, status: 'SCHEDULED', startsAt: { lt: endsAt }, endsAt: { gt: startsAt } }, include: INCLUDE });
+    if (clash) {
+      const c = this.view(clash, tz);
+      throw conflict(`Bentrok dengan tugas "${c.title}" ${c.startTime}–${c.endTime} pada tanggal yang sama.`, { startTime: ['Bentrok dengan tugas lain.'] });
+    }
+    await this.prisma.workShift.update({ where: { id }, data: { title: input.title, startsAt, endsAt, roomId: input.roomId ?? null, note: input.note ?? null } });
+    await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'work_shift.update', entityType: 'work_shift', entityId: id, requestId: meta.requestId, metadata: { before: { startsAt: row.startsAt, endsAt: row.endsAt, title: row.title }, after: input } });
+    for (const d of new Set([oldDate, input.date])) await this.attendance.refreshDay(auth.schoolId, row.employeeId, d);
   }
 
   async cancel(auth: AuthContext, id: string, reason: string, meta: RequestMeta) {

@@ -6,12 +6,14 @@ import { ApiErrorState, EmptyState, LoadingBlock, PageHeader } from "@/component
 import { apiGet, getMe } from "@/lib/api-server";
 import { formatDateTime } from "@/lib/format";
 import { ComposeAnnouncement, MarkRead } from "./compose";
+import { EditToggle } from "@/components/edit-toggle";
+import { EditAnnouncementForm } from "@/components/edit-forms";
 
 export const metadata: Metadata = { title: "Pengumuman" };
 
 const STATUS_LABELS = { SCHEDULED: "Terjadwal", PUBLISHED: "Terbit", WITHDRAWN: "Ditarik" } as const;
 
-function Item({ a, manage }: { a: AnnouncementView; manage: boolean }) {
+function Item({ a, manage, canEdit = false }: { a: AnnouncementView; manage: boolean; canEdit?: boolean }) {
   return (
     <li id={a.id} className="scroll-mt-20 rounded-2xl border bg-card p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -28,8 +30,9 @@ function Item({ a, manage }: { a: AnnouncementView; manage: boolean }) {
           </p>
         </div>
         {manage ? (
-          <span className="flex items-center gap-2">
+          <span className="flex flex-wrap items-center gap-2">
             <span className={`rounded-md px-1.5 py-0.5 text-xs font-medium ${a.status === "PUBLISHED" ? "bg-secondary" : a.status === "SCHEDULED" ? "border border-[var(--module)]" : "bg-muted text-muted-foreground"}`}>{STATUS_LABELS[a.status]}</span>
+            {a.status !== "WITHDRAWN" && canEdit && <EditToggle><EditAnnouncementForm id={a.id} title={a.title} body={a.body} /></EditToggle>}
             {a.status !== "WITHDRAWN" && <ActionButton path={`/announcements/${a.id}/withdraw`} label="Tarik" confirm="Tarik pengumuman ini? Penerima tidak akan melihatnya lagi." />}
           </span>
         ) : (
@@ -76,7 +79,7 @@ async function Content() {
           <h2 className="font-semibold">Semua pengumuman sekolah</h2>
           <ul className="flex flex-col gap-2">
             {managed.data.map((a) => (
-              <Item key={a.id} a={a} manage />
+              <Item key={a.id} a={a} manage canEdit={a.authorId === me.user.id || me.activeRole === "ADMIN"} />
             ))}
           </ul>
         </section>

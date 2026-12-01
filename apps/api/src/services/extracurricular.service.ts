@@ -293,6 +293,17 @@ export class ExtracurricularService {
     }
   }
 
+  async updateSession(auth: AuthContext, sessionId: string, input: z.infer<typeof ExSessionSchema>, meta: RequestMeta) {
+    const { s } = await this.sessionOf(auth, sessionId);
+    try {
+      await this.prisma.extracurricularSession.update({ where: { id: s.id }, data: { date: toDbDate(input.date), startTime: input.startTime, endTime: input.endTime, topic: input.topic } });
+    } catch (err) {
+      if (isUniqueViolation(err)) throw conflict('Sesi pada tanggal dan jam itu sudah ada.', { startTime: ['Sesi sudah ada.'] });
+      throw err;
+    }
+    await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'extracurricular.session_update', entityType: 'extracurricular_session', entityId: sessionId, requestId: meta.requestId, metadata: input });
+  }
+
   private async sessionOf(auth: AuthContext, sessionId: string) {
     const s = await this.prisma.extracurricularSession.findFirst({ where: { id: sessionId, extracurricular: { schoolId: auth.schoolId } }, include: { attendance: true } });
     if (!s) throw new NotFoundException('Sesi tidak ditemukan.');

@@ -7,6 +7,8 @@ import { LeaveBadge } from "@/components/staff/r3a-bits";
 import { CancelLeave, LeaveRequestForm } from "@/components/staff/r3a-forms";
 import { apiGet } from "@/lib/api-server";
 import { formatDate } from "@/lib/format";
+import { EditToggle } from "@/components/edit-toggle";
+import { EditLeaveForm } from "@/components/edit-forms";
 
 export const metadata: Metadata = { title: "Cuti dan izin" };
 
@@ -47,6 +49,7 @@ async function Content() {
                 </span>
                 <LeaveBadge status={r.status} />
                 {r.status === "PENDING" && <CancelLeave id={r.id} needsReason={false} />}
+                {r.status === "PENDING" && types.ok && <EditToggle><EditLeaveForm request={r} types={types.data.map((t) => ({ value: t.id, label: t.name }))} /></EditToggle>}
               </li>
             ))}
           </ul>

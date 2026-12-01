@@ -232,6 +232,35 @@ export class LeaveService {
     return { id: created.id, days };
   }
 
+  /** Pegawai mengubah pengajuannya yang masih menunggu (jenis, tanggal, alasan); aturan sama dengan pengajuan baru. */
+  async updateRequest(auth: AuthContext, id: string, input: z.infer<typeof LeaveRequestSchema>, meta: RequestMeta) {
+    const emp = await this.scope.employee(auth);
+    const own = await this.prisma.leaveRequest.findFirst({ where: { id, schoolId: auth.schoolId } });
+    if (!own || !emp || own.employeeId !== emp.id) throw new NotFoundException('Pengajuan tidak ditemukan.');
+    if (own.status !== 'PENDING') throw conflict('Hanya pengajuan yang masih menunggu yang dapat diubah.');
+    const type = await this.prisma.leaveType.findFirst({ where: { id: input.leaveTypeId, schoolId: auth.schoolId, isActive: true } });
+    if (!type) throw validationFailed('Jenis cuti/izin tidak tersedia.', { leaveTypeId: ['Pilih jenis yang aktif.'] });
+    const year = await this.yearOf(auth.schoolId, input.startDate);
+    if (!year || fromDbDate(year.endDate) < input.endDate) throw validationFailed('Rentang cuti harus berada dalam tahun ajaran aktif.', { endDate: ['Di luar tahun ajaran aktif.'] });
+    const days = await countWorkingDays(this.prisma, auth.schoolId, emp.id, input.startDate, input.endDate);
+    if (!days) throw validationFailed('Tidak ada hari kerja dalam rentang ini (libur atau di luar hari kerja).', { startDate: ['Pilih rentang yang memuat hari kerja.'] });
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM employee WHERE id = ${emp.id}::uuid FOR UPDATE`;
+      const overlap = await tx.leaveRequest.findFirst({ where: { employeeId: emp.id, id: { not: id }, status: { in: ['PENDING', 'APPROVED'] }, startDate: { lte: toDbDate(input.endDate) }, endDate: { gte: toDbDate(input.startDate) } }, select: { startDate: true, endDate: true } });
+      if (overlap) throw conflict(`Tumpang tindih dengan pengajuan ${fromDbDate(overlap.startDate)} s.d. ${fromDbDate(overlap.endDate)} yang masih menunggu atau sudah disetujui.`, { startDate: ['Tanggal tumpang tindih.'] });
+      if (type.annualQuotaDays !== null) {
+        const balance = (await this.balances(auth.schoolId, emp.id, year.id, tx)).find((b) => b.type.id === type.id)!;
+        const pendingOthers = balance.pending - (own.leaveTypeId === type.id && own.academicYearId === year.id ? own.days : 0);
+        const left = type.annualQuotaDays - balance.used - pendingOthers;
+        if (days > left) throw validationFailed(`Melebihi sisa kuota ${type.name}: tersisa ${Math.max(0, left)} hari, diajukan ${days} hari.`, { endDate: ['Melebihi sisa kuota.'] });
+      }
+      const n = await tx.leaveRequest.updateMany({ where: { id, status: 'PENDING' }, data: { leaveTypeId: type.id, academicYearId: year.id, startDate: toDbDate(input.startDate), endDate: toDbDate(input.endDate), days, reason: input.reason } });
+      if (!n.count) throw conflict('Pengajuan sudah diputuskan; muat ulang halaman.');
+      await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'leave.update', entityType: 'leave_request', entityId: id, requestId: meta.requestId, metadata: { type: type.code, startDate: input.startDate, endDate: input.endDate, days } }, tx);
+    }, { timeout: 30000 });
+    return { days };
+  }
+
   // ───────────── Keputusan dan pembatalan (FR-19.3–19.5) ─────────────
 
   private async loadRow(auth: AuthContext, id: string) {

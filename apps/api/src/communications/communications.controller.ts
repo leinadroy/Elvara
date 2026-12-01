@@ -1,7 +1,7 @@
 import { ApiTags } from '@nestjs/swagger';
-import { Body, Controller, Get, HttpCode, Param, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, Put } from '@nestjs/common';
 import type { Request } from 'express';
-import { CreateAnnouncementSchema, NotificationQuerySchema, UuidParamSchema } from '@smart-school/contracts';
+import { CreateAnnouncementSchema, NotificationQuerySchema, UuidParamSchema, UpdateAnnouncementSchema } from '@smart-school/contracts';
 import type { z } from 'zod';
 import type { AuthContext } from '../auth/auth.types.js';
 import { CurrentAuth, RequirePermissions } from '../auth/decorators.js';
@@ -33,6 +33,13 @@ export class CommunicationsController {
   @RequirePermissions('announcements:publish')
   create(@CurrentAuth() auth: AuthContext, @Body({ schema: CreateAnnouncementSchema }) body: z.infer<typeof CreateAnnouncementSchema>, @Req() req: Request) {
     return this.announcements.create(auth, body, requestMeta(req));
+  }
+
+  @Put('announcements/:id')
+  @HttpCode(204)
+  @RequirePermissions('announcements:publish')
+  update(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Body({ schema: UpdateAnnouncementSchema }) body: z.infer<typeof UpdateAnnouncementSchema>, @Req() req: Request) {
+    return this.announcements.update(auth, id, body, requestMeta(req));
   }
 
   @Post('announcements/:id/withdraw')

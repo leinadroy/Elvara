@@ -141,6 +141,11 @@ export class StaffR3Controller {
   }
 
   /** FR-19.6: pertemuan yang perlu guru pengganti selama cuti guru. */
+  @Put('me/leave-requests/:id')
+  updateLeave(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Body({ schema: LeaveRequestSchema }) body: z.infer<typeof LeaveRequestSchema>, @Req() req: Request) {
+    return this.leave.updateRequest(auth, id, body, requestMeta(req));
+  }
+
   @Get('leave-requests/coverage')
   @RequirePermissions('curriculum:manage')
   leaveCoverage(@CurrentAuth() auth: AuthContext) {

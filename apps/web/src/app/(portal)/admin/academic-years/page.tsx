@@ -8,6 +8,8 @@ import { ApiErrorState, EmptyState, LoadingBlock, PageHeader } from "@/component
 import { apiGet, getMe } from "@/lib/api-server";
 import { formatDate } from "@/lib/format";
 import { AcademicYearForm } from "./academic-year-form";
+import { EditToggle } from "@/components/edit-toggle";
+import { EditAcademicYearForm } from "@/components/edit-forms";
 
 export const metadata: Metadata = { title: "Tahun ajaran" };
 
@@ -31,7 +33,10 @@ async function Content() {
               </p>
             </div>
             {canManage && y.status === "DRAFT" && (
-              <ActionButton path={`/academic-years/${y.id}/activate`} label="Aktifkan" variant="default" confirm={`Aktifkan tahun ajaran ${y.name}?`} />
+              <span className="flex flex-wrap items-start gap-2">
+                <ActionButton path={`/academic-years/${y.id}/activate`} label="Aktifkan" variant="default" confirm={`Aktifkan tahun ajaran ${y.name}?`} />
+                <EditToggle label="Ubah" size="sm"><EditAcademicYearForm year={y} /></EditToggle>
+              </span>
             )}
             {canManage && y.status === "ACTIVE" && (
               <ActionButton

@@ -1,5 +1,5 @@
 import { ApiTags } from '@nestjs/swagger';
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Req, Put } from '@nestjs/common';
 import type { Request } from 'express';
 import {
   CreateAcademicYearSchema,
@@ -9,6 +9,9 @@ import {
   UpdateRoomSchema,
   UpdateSchoolSchema,
   UuidParamSchema,
+  UpdateBuildingSchema,
+  UpdateFloorSchema,
+  UpdateAcademicYearSchema,
 } from '@smart-school/contracts';
 import type { z } from 'zod';
 import type { AuthContext } from '../auth/auth.types.js';
@@ -43,6 +46,20 @@ export class SchoolController {
   @RequirePermissions('school:manage')
   createBuilding(@CurrentAuth() auth: AuthContext, @Body({ schema: CreateBuildingSchema }) body: z.infer<typeof CreateBuildingSchema>, @Req() req: Request) {
     return this.school.createBuilding(auth, body, requestMeta(req));
+  }
+
+  @Patch('buildings/:id')
+  @HttpCode(204)
+  @RequirePermissions('school:manage')
+  updateBuilding(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Body({ schema: UpdateBuildingSchema }) body: z.infer<typeof UpdateBuildingSchema>, @Req() req: Request) {
+    return this.school.updateBuilding(auth, id, body, requestMeta(req));
+  }
+
+  @Patch('floors/:id')
+  @HttpCode(204)
+  @RequirePermissions('school:manage')
+  updateFloor(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Body({ schema: UpdateFloorSchema }) body: z.infer<typeof UpdateFloorSchema>, @Req() req: Request) {
+    return this.school.updateFloor(auth, id, body, requestMeta(req));
   }
 
   @Post('buildings/:id/floors')
@@ -103,6 +120,12 @@ export class AcademicYearsController {
   @RequirePermissions('academic-years:manage')
   activate(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Req() req: Request) {
     return this.years.activate(auth, id, requestMeta(req));
+  }
+
+  @Put(':id')
+  @RequirePermissions('academic-years:manage')
+  update(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Body({ schema: UpdateAcademicYearSchema }) body: z.infer<typeof UpdateAcademicYearSchema>, @Req() req: Request) {
+    return this.years.update(auth, id, body, requestMeta(req));
   }
 
   @Post(':id/close')

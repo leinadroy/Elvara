@@ -14,6 +14,7 @@ import {
   type TicketProgressSchema,
   type TicketSchema,
   type TicketStatus,
+  type UpdateTicketSchema,
   type TicketView,
   type UpdateAssetSchema,
 } from '@smart-school/contracts';
@@ -177,6 +178,7 @@ export class MaintenanceService {
       assignee: t.assignee ? { id: t.assignee.id, fullName: t.assignee.person.fullName } : null,
       createdAt: t.createdAt.toISOString(), resolvedAt: t.resolvedAt?.toISOString() ?? null, closedAt: t.closedAt?.toISOString() ?? null,
       can: {
+        edit: !CLOSED.includes(t.status) && (manager || (reporter && t.status === 'SUBMITTED')),
         assign: manager && !CLOSED.includes(t.status),
         work: (assignee || manager) && WORKABLE.includes(t.status),
         close: (reporter || manager) && t.status === 'RESOLVED',
@@ -253,6 +255,24 @@ export class MaintenanceService {
         managers.map((u) => ({ recipientId: u.id, title: `Laporan kerusakan ${ticketNo}`, body: `${room.code}: ${input.title}${input.roomUnsafe ? ' (ruang ditutup)' : ''}`, link: `/maintenance/tickets/${t.id}` })));
       return { id: t.id, ticketNo };
     }, { timeout: 20000 });
+  }
+
+  /** Pelapor mengubah laporannya selama belum ditugaskan; pengelola selama tiket belum ditutup. */
+  async updateTicket(auth: AuthContext, id: string, input: z.infer<typeof UpdateTicketSchema>, meta: RequestMeta) {
+    const { t } = await this.load(auth, id);
+    const manager = this.isManager(auth);
+    if (CLOSED.includes(t.status)) throw conflict('Tiket yang sudah ditutup atau dibatalkan tidak dapat diubah.');
+    if (!manager && !(t.reportedById === auth.userId && t.status === 'SUBMITTED')) throw new ForbiddenException('Laporan hanya dapat diubah pelapor sebelum ditugaskan, atau oleh pengelola.');
+    const room = await this.prisma.room.findFirst({ where: { id: input.roomId, floor: { building: { schoolId: auth.schoolId } } }, select: { id: true } });
+    if (!room) throw validationFailed('Lokasi tidak ditemukan.', { roomId: ['Pilih lokasi.'] });
+    if (input.assetId && !(await this.prisma.asset.findFirst({ where: { id: input.assetId, schoolId: auth.schoolId } }))) throw validationFailed('Aset tidak ditemukan.', { assetId: ['Pilih aset lain.'] });
+    await this.prisma.$transaction(async (tx) => {
+      await tx.maintenanceTicket.update({ where: { id }, data: { roomId: room.id, assetId: input.assetId ?? null, title: input.title, description: input.description } });
+      // Penutupan ruang ikut pindah bila lokasi tiket "ruang tidak aman" diubah.
+      if (t.roomUnsafe && room.id !== t.roomId) await tx.roomBlock.updateMany({ where: { ticketId: id }, data: { roomId: room.id, reason: `Tiket ${t.ticketNo}: ${input.title}` } });
+      await this.event(tx, id, auth.userId, 'Laporan diubah', null, null, null);
+      await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'ticket.update', entityType: 'maintenance_ticket', entityId: id, requestId: meta.requestId, metadata: { before: { roomId: t.roomId, title: t.title }, after: input } }, tx);
+    });
   }
 
   async assign(auth: AuthContext, id: string, input: z.infer<typeof TicketAssignSchema>, meta: RequestMeta) {

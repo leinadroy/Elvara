@@ -6,6 +6,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiErrorState, DefinitionList, EmptyState, LoadingBlock, PageHeader } from "@/components/page-states";
 import { apiGet, getMe } from "@/lib/api-server";
 import { AddBuildingForm, AddFloorForm, AddRoomForm, RoomActiveToggle } from "./school-forms";
+import { EditToggle } from "@/components/edit-toggle";
+import { EditNameForm, EditRoomForm } from "@/components/edit-forms";
 
 export const metadata: Metadata = { title: "Gedung & ruang" };
 
@@ -41,20 +43,24 @@ async function Content() {
               <CardTitle>
                 {b.name} <span className="font-mono text-sm text-muted-foreground">({b.code})</span>
               </CardTitle>
+              {canManage && <EditToggle label="Ubah nama gedung"><EditNameForm kind="building" id={b.id} name={b.name} /></EditToggle>}
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
               {b.floors.length === 0 && <p className="text-sm text-muted-foreground">Belum ada lantai.</p>}
               {b.floors.map((f) => (
                 <section key={f.id} aria-labelledby={`floor-${f.id}`} className="flex flex-col gap-2">
-                  <h3 id={`floor-${f.id}`} className="text-sm font-medium">
-                    {f.name}
-                  </h3>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 id={`floor-${f.id}`} className="text-sm font-medium">
+                      {f.name}
+                    </h3>
+                    {canManage && <EditToggle label="Ubah nama lantai"><EditNameForm kind="floor" id={f.id} name={f.name} /></EditToggle>}
+                  </div>
                   {f.rooms.length === 0 ? (
                     <p className="text-sm text-muted-foreground">Belum ada ruang.</p>
                   ) : (
                     <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                       {f.rooms.map((r) => (
-                        <li key={r.id} className={`flex items-start justify-between gap-2 rounded-lg border p-2 text-sm ${r.isActive ? "" : "opacity-60"}`}>
+                        <li key={r.id} className={`flex flex-wrap items-start justify-between gap-2 rounded-lg border p-2 text-sm ${r.isActive ? "" : "opacity-60"}`}>
                           <div>
                             <p className="font-medium">
                               {r.name} <span className="font-mono text-xs text-muted-foreground">{r.code}</span>
@@ -69,7 +75,12 @@ async function Content() {
                               )}
                             </p>
                           </div>
-                          {canManage && <RoomActiveToggle roomId={r.id} isActive={r.isActive} name={r.name} />}
+                          {canManage && (
+                            <span className="flex flex-wrap gap-1">
+                              <RoomActiveToggle roomId={r.id} isActive={r.isActive} name={r.name} />
+                              <EditToggle><EditRoomForm room={r} /></EditToggle>
+                            </span>
+                          )}
                         </li>
                       ))}
                     </ul>

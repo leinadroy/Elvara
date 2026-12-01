@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import type { ChildSummary, GuardianListItem, InvitationCreated, Paginated } from '@smart-school/contracts';
-import { CreateGuardianSchema, LinkGuardianSchema, type PageQuery } from '@smart-school/contracts';
+import type { ChildSummary, GuardianDetail, GuardianListItem, InvitationCreated, Paginated } from '@smart-school/contracts';
+import { CreateGuardianSchema, LinkGuardianSchema, UpdateGuardianSchema, type PageQuery } from '@smart-school/contracts';
 import type { z } from 'zod';
 import { InvitationsService } from '../accounts/invitations.service.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -9,7 +9,7 @@ import { conflict } from '../common/api-exception.filter.js';
 import type { RequestMeta } from '../common/request-meta.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { personData } from './person.mapper.js';
+import { diff, personData, personView } from './person.mapper.js';
 
 @Injectable()
 export class GuardiansService {
@@ -62,6 +62,31 @@ export class GuardiansService {
         tx,
       );
       return { id: g.id };
+    });
+  }
+
+  async get(auth: AuthContext, id: string): Promise<GuardianDetail> {
+    const g = await this.prisma.guardian.findFirst({
+      where: { id, schoolId: auth.schoolId },
+      include: { person: true, students: { include: { student: { select: { id: true, nis: true, person: { select: { fullName: true } } } } } } },
+    });
+    if (!g) throw new NotFoundException('Wali tidak ditemukan.');
+    return {
+      id: g.id, person: personView(g.person), occupation: g.occupation,
+      children: g.students.map((l) => ({ studentId: l.student.id, fullName: l.student.person.fullName, nis: l.student.nis, relationship: l.relationship, status: l.status })),
+    };
+  }
+
+  async update(auth: AuthContext, id: string, input: z.infer<typeof UpdateGuardianSchema>, meta: RequestMeta): Promise<void> {
+    const g = await this.prisma.guardian.findFirst({ where: { id, schoolId: auth.schoolId }, include: { person: true } });
+    if (!g) throw new NotFoundException('Wali tidak ditemukan.');
+    const personChanges = personData(input);
+    const changes = { ...diff(g.person, personChanges), ...diff(g, { occupation: input.occupation }) };
+    if (!Object.keys(changes).length) return;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.person.update({ where: { id: g.personId }, data: { ...personChanges, updatedById: auth.userId } });
+      if (input.occupation !== undefined) await tx.guardian.update({ where: { id }, data: { occupation: input.occupation } });
+      await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'guardian.update', entityType: 'guardian', entityId: id, requestId: meta.requestId, metadata: { changes } }, tx);
     });
   }
 

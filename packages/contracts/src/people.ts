@@ -222,3 +222,13 @@ export interface GuardianLinkView {
   verifiedAt: string | null;
   pendingInvitationExpiresAt: string | null;
 }
+
+// Ubah data wali (add & edit per modul)
+export const UpdateGuardianSchema = PersonInputSchema.partial().extend({ occupation: optionalText(100) });
+
+export interface GuardianDetail {
+  id: string;
+  person: PersonView;
+  occupation: string | null;
+  children: { studentId: string; fullName: string; nis: string; relationship: string; status: string }[];
+}

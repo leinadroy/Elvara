@@ -34,6 +34,8 @@ import {
   UpdateAssetSchema,
   UpdateCopySchema,
   UuidParamSchema,
+  UpdateRoomBlockSchema,
+  UpdateTicketSchema,
 } from '@smart-school/contracts';
 import { z } from 'zod';
 import type { AuthContext } from '../auth/auth.types.js';
@@ -190,6 +192,13 @@ export class ServicesController {
     return this.rooms.request(auth, body, requestMeta(req));
   }
 
+  @Put('facilities/bookings/:id')
+  @HttpCode(204)
+  @RequirePermissions('room-bookings:request')
+  updateBooking(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Body({ schema: RoomBookingSchema }) body: z.infer<typeof RoomBookingSchema>, @Req() req: Request) {
+    return this.rooms.update(auth, id, body, requestMeta(req));
+  }
+
   @Post('facilities/bookings/:id/decision')
   @HttpCode(204)
   @RequirePermissions('facilities:manage')
@@ -214,6 +223,13 @@ export class ServicesController {
   @RequirePermissions('facilities:manage')
   createBlock(@CurrentAuth() auth: AuthContext, @Body({ schema: RoomBlockSchema }) body: z.infer<typeof RoomBlockSchema>, @Req() req: Request) {
     return this.rooms.createBlock(auth, body, requestMeta(req));
+  }
+
+  @Put('facilities/blocks/:id')
+  @HttpCode(204)
+  @RequirePermissions('facilities:manage')
+  updateBlock(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Body({ schema: UpdateRoomBlockSchema }) body: z.infer<typeof UpdateRoomBlockSchema>, @Req() req: Request) {
+    return this.rooms.updateBlock(auth, id, body, requestMeta(req));
   }
 
   @Post('facilities/blocks/:id/end')
@@ -285,6 +301,13 @@ export class ServicesController {
   @RequirePermissions('maintenance:report')
   ticket(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string) {
     return this.maintenance.ticket(auth, id);
+  }
+
+  @Put('maintenance/tickets/:id')
+  @HttpCode(204)
+  @RequirePermissions('maintenance:report')
+  updateTicket(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Body({ schema: UpdateTicketSchema }) body: z.infer<typeof UpdateTicketSchema>, @Req() req: Request) {
+    return this.maintenance.updateTicket(auth, id, body, requestMeta(req));
   }
 
   @Post('maintenance/tickets/:id/assign')
@@ -384,6 +407,12 @@ export class ServicesController {
   @Get('extracurricular-sessions/:id')
   session(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string) {
     return this.ex.session(auth, id);
+  }
+
+  @Put('extracurricular-sessions/:id')
+  @HttpCode(204)
+  updateSession(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Body({ schema: ExSessionSchema }) body: z.infer<typeof ExSessionSchema>, @Req() req: Request) {
+    return this.ex.updateSession(auth, id, body, requestMeta(req));
   }
 
   @Put('extracurricular-sessions/:id/attendance')

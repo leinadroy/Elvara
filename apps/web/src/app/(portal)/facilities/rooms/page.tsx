@@ -9,8 +9,16 @@ import { Section, StatusPill } from "@/components/services/bits";
 import { BlockForm } from "@/components/services/room-forms";
 import { apiGet } from "@/lib/api-server";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { EditToggle } from "@/components/edit-toggle";
+import { EditBlockForm } from "@/components/edit-forms";
 
 export const metadata: Metadata = { title: "Pengaturan ruang" };
+
+/** ISO → tanggal dan jam Asia/Jakarta untuk mengisi form. */
+const jkt = (iso: string) => ({
+  date: new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date(iso)),
+  time: new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso)),
+});
 
 async function Content() {
   await connection();
@@ -33,7 +41,12 @@ async function Content() {
                     <span className="text-xs text-primary">Pemesanan terdampak: {b.affectedBookings.map((a) => `${a.title} (${formatDate(a.date)} ${a.startTime})`).join("; ")}</span>
                   )}
                 </div>
-                {!b.ticket && <ActionButton path={`/facilities/blocks/${b.id}/end`} label="Akhiri penutupan" size="xs" confirm={`Buka kembali ${b.room.code} sekarang?`} />}
+                {!b.ticket && (
+                  <span className="flex flex-wrap items-start gap-1">
+                    <EditToggle><EditBlockForm block={b} endDate={b.endsAt ? jkt(b.endsAt).date : today} endTime={b.endsAt ? jkt(b.endsAt).time : "17:00"} /></EditToggle>
+                    <ActionButton path={`/facilities/blocks/${b.id}/end`} label="Akhiri penutupan" size="xs" confirm={`Buka kembali ${b.room.code} sekarang?`} />
+                  </span>
+                )}
               </li>
             ))}
           </ul>

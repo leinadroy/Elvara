@@ -40,6 +40,8 @@ export interface AnnouncementView {
   publishAt: string;
   withdrawnAt: string | null;
   author: string | null;
+  /** Pembuat pengumuman (untuk menampilkan tombol ubah). */
+  authorId: string;
   /** Untuk penerbit: jumlah penerima notifikasi saat terbit. */
   recipientCount?: number;
 }
@@ -59,4 +61,10 @@ export const NotificationQuerySchema = z.object({
     .enum(['true', 'false'])
     .optional()
     .transform((v) => v === 'true'),
+});
+
+// Ubah pengumuman (judul/isi); sasaran tidak diubah agar penerima tetap konsisten.
+export const UpdateAnnouncementSchema = z.object({
+  title: z.string().trim().min(5, { error: 'Judul minimal 5 karakter.' }).max(150),
+  body: z.string().trim().min(10, { error: 'Isi minimal 10 karakter.' }).max(5000),
 });

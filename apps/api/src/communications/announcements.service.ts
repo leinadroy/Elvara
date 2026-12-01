@@ -46,6 +46,7 @@ export class AnnouncementsService {
       publishAt: a.publishAt.toISOString(),
       withdrawnAt: a.withdrawnAt?.toISOString() ?? null,
       author: authorName,
+      authorId: a.createdById,
       recipientCount,
     };
   }
@@ -160,6 +161,16 @@ export class AnnouncementsService {
     if (a.status === 'WITHDRAWN') throw conflict('Pengumuman sudah ditarik.');
     await this.prisma.announcement.update({ where: { id }, data: { status: 'WITHDRAWN', withdrawnAt: new Date() } });
     await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'announcement.withdraw', entityType: 'announcement', entityId: id, requestId: meta.requestId });
+  }
+
+  /** Mengubah judul/isi pengumuman yang belum ditarik. Hanya pembuatnya atau admin. */
+  async update(auth: AuthContext, id: string, input: { title: string; body: string }, meta: RequestMeta) {
+    const a = await this.prisma.announcement.findFirst({ where: { id, schoolId: auth.schoolId } });
+    if (!a) throw new NotFoundException('Pengumuman tidak ditemukan.');
+    if (a.status === 'WITHDRAWN') throw conflict('Pengumuman yang sudah ditarik tidak dapat diubah.');
+    if (a.createdById !== auth.userId && auth.activeRole !== 'ADMIN') throw new ForbiddenException('Hanya pembuat pengumuman atau admin yang dapat mengubahnya.');
+    await this.prisma.announcement.update({ where: { id }, data: { title: input.title, body: input.body } });
+    await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'announcement.update', entityType: 'announcement', entityId: id, requestId: meta.requestId, metadata: { before: { title: a.title }, after: { title: input.title } } });
   }
 
   private async authorNames(rows: Row[]) {

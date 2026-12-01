@@ -365,7 +365,7 @@ export interface TicketView {
   resolvedAt: string | null;
   closedAt: string | null;
   /** Aksi yang boleh dilakukan pengguna saat ini. */
-  can: { assign: boolean; work: boolean; close: boolean; reopen: boolean; cancel: boolean };
+  can: { edit: boolean; assign: boolean; work: boolean; close: boolean; reopen: boolean; cancel: boolean };
 }
 
 export interface TicketEventView {
@@ -494,3 +494,11 @@ export interface ExtracurricularOptions {
   employees: { id: string; fullName: string; position: string }[];
   rooms: { id: string; code: string; name: string }[];
 }
+
+// Ubah data R3b (add & edit per modul)
+export const UpdateRoomBlockSchema = z
+  .object({ reason: z.string().trim().min(5, { error: 'Tulis alasan penutupan.' }).max(200), endDate: isoDate, endTime: time })
+  .strict();
+
+/** Ubah laporan kerusakan. Status "ruang tidak aman" tidak diubah di sini (penutupan ruang mengikuti tiket). */
+export const UpdateTicketSchema = TicketSchema.omit({ roomUnsafe: true });

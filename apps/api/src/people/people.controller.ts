@@ -12,6 +12,7 @@ import {
   UpdateEmployeeSchema,
   UpdateStudentSchema,
   UuidParamSchema,
+  UpdateGuardianSchema,
 } from '@smart-school/contracts';
 import type { z } from 'zod';
 import type { AuthContext } from '../auth/auth.types.js';
@@ -146,6 +147,19 @@ export class GuardiansController {
   @RequirePermissions('people:manage')
   create(@CurrentAuth() auth: AuthContext, @Body({ schema: CreateGuardianSchema }) body: z.infer<typeof CreateGuardianSchema>, @Req() req: Request) {
     return this.guardians.create(auth, body, requestMeta(req));
+  }
+
+  @Get(':id')
+  @RequirePermissions('people:read')
+  getOne(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string) {
+    return this.guardians.get(auth, id);
+  }
+
+  @Patch(':id')
+  @HttpCode(204)
+  @RequirePermissions('people:manage')
+  update(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Body({ schema: UpdateGuardianSchema }) body: z.infer<typeof UpdateGuardianSchema>, @Req() req: Request) {
+    return this.guardians.update(auth, id, body, requestMeta(req));
   }
 }
 

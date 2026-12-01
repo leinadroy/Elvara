@@ -1,7 +1,7 @@
 import { ApiTags } from '@nestjs/swagger';
-import { Body, Controller, Get, HttpCode, Param, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, Put } from '@nestjs/common';
 import type { Request } from 'express';
-import { CancelWorkShiftSchema, MyWorkShiftQuerySchema, UuidParamSchema, WorkShiftQuerySchema, WorkShiftSchema } from '@smart-school/contracts';
+import { CancelWorkShiftSchema, MyWorkShiftQuerySchema, UuidParamSchema, WorkShiftQuerySchema, WorkShiftSchema, UpdateWorkShiftSchema } from '@smart-school/contracts';
 import type { z } from 'zod';
 import type { AuthContext } from '../auth/auth.types.js';
 import { CurrentAuth, RequirePermissions } from '../auth/decorators.js';
@@ -29,6 +29,13 @@ export class StaffController {
   @RequirePermissions('work-shifts:manage')
   create(@CurrentAuth() auth: AuthContext, @Body({ schema: WorkShiftSchema }) body: z.infer<typeof WorkShiftSchema>, @Req() req: Request) {
     return this.shifts.create(auth, body, requestMeta(req));
+  }
+
+  @Put('work-shifts/:id')
+  @HttpCode(204)
+  @RequirePermissions('work-shifts:manage')
+  update(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Body({ schema: UpdateWorkShiftSchema }) body: z.infer<typeof UpdateWorkShiftSchema>, @Req() req: Request) {
+    return this.shifts.update(auth, id, body, requestMeta(req));
   }
 
   @Post('work-shifts/:id/cancel')

@@ -6,6 +6,8 @@ import { AttendanceSheet } from "@/components/services/extracurricular-forms";
 import { weekdayOf } from "@/components/staff/r3a-bits";
 import { apiGet } from "@/lib/api-server";
 import { formatDate } from "@/lib/format";
+import { EditToggle } from "@/components/edit-toggle";
+import { EditSessionForm } from "@/components/edit-forms";
 
 export const metadata: Metadata = { title: "Kehadiran latihan" };
 
@@ -19,6 +21,7 @@ async function Content({ params }: PageProps<"/extracurriculars/sessions/[sessio
       <p className="text-sm">
         <span className="font-medium">{extracurricular.name}</span> · {weekdayOf(s.date)}, {formatDate(s.date)} · {s.startTime}–{s.endTime}{s.topic ? ` · ${s.topic}` : ""}
       </p>
+      <EditToggle label="Ubah jadwal sesi" size="sm"><EditSessionForm session={s} /></EditToggle>
       <AttendanceSheet detail={res.data} />
     </div>
   );

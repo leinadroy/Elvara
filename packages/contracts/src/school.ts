@@ -133,3 +133,16 @@ export interface AcademicYearView {
   status: AcademicYearStatus;
   terms: { id: string; name: string; sequence: number; startDate: string; endDate: string }[];
 }
+
+// Ubah data (add & edit per modul)
+export const UpdateBuildingSchema = z.object({ name: z.string().trim().min(1).max(100) });
+export const UpdateFloorSchema = z.object({ name: z.string().trim().min(1).max(50) });
+
+/** Ubah tahun ajaran yang masih draf: nama dan rentang tanggal (semester harus tetap di dalam rentang). */
+export const UpdateAcademicYearSchema = z
+  .object({
+    name: z.string().trim().regex(/^\d{4}\/\d{4}$/, { error: 'Format nama: 2026/2027.' }),
+    startDate: isoDate,
+    endDate: isoDate,
+  })
+  .refine((v) => v.endDate > v.startDate, { path: ['endDate'], message: 'Tanggal selesai harus setelah tanggal mulai.' });
