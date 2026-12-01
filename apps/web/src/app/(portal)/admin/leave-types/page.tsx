@@ -13,6 +13,10 @@ async function Content() {
   if (!res.ok) return <ApiErrorState status={res.status} error={res.error} />;
   return (
     <div className="flex flex-col gap-4">
+      <section className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
+        <h2 className="font-semibold">Jenis baru</h2>
+        <LeaveTypeForm />
+      </section>
       {res.data.length ? (
         <ul className="flex flex-col divide-y rounded-2xl border bg-card">
           {res.data.map((t) => (
@@ -23,10 +27,6 @@ async function Content() {
           ))}
         </ul>
       ) : <EmptyState title="Belum ada jenis cuti" />}
-      <section className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
-        <h2 className="font-semibold">Jenis baru</h2>
-        <LeaveTypeForm />
-      </section>
     </div>
   );
 }

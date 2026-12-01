@@ -16,8 +16,13 @@ async function Content() {
   const options = coordinator ? await apiGet<ExtracurricularOptions>("/extracurriculars/options") : null;
   return (
     <div className="flex flex-col gap-4">
+      {coordinator && options?.ok && (
+        <Section title="Buat ekskul" description="Ekskul dibuat untuk tahun ajaran aktif dengan status draf. Buka pendaftaran dari halaman ekskulnya.">
+          <ExtracurricularForm rooms={options.data.rooms.map((r) => ({ value: r.id, label: `${r.code} · ${r.name}` }))} />
+        </Section>
+      )}
       {!res.data.length ? (
-        <EmptyState title={coordinator ? "Belum ada ekskul tahun ajaran ini" : "Anda belum ditugaskan sebagai pembina"} description={coordinator ? "Buat ekskul lewat form di bawah, lalu buka pendaftarannya." : undefined} />
+        <EmptyState title={coordinator ? "Belum ada ekskul tahun ajaran ini" : "Anda belum ditugaskan sebagai pembina"} description={coordinator ? "Buat ekskul lewat form di atas, lalu buka pendaftarannya." : undefined} />
       ) : (
         <ul className="grid gap-3 md:grid-cols-2">
           {res.data.map((x) => (
@@ -33,11 +38,6 @@ async function Content() {
             </li>
           ))}
         </ul>
-      )}
-      {coordinator && options?.ok && (
-        <Section title="Buat ekskul" description="Ekskul dibuat untuk tahun ajaran aktif dengan status draf. Buka pendaftaran dari halaman ekskulnya.">
-          <ExtracurricularForm rooms={options.data.rooms.map((r) => ({ value: r.id, label: `${r.code} · ${r.name}` }))} />
-        </Section>
       )}
     </div>
   );
