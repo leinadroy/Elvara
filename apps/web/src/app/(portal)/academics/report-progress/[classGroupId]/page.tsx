@@ -35,7 +35,7 @@ async function Content({ params, searchParams }: PageProps<"/academics/report-pr
         return <details key={s.studentId} className="rounded-lg border bg-card p-4 text-sm">
           <summary className="cursor-pointer">
             <span className="font-medium">{s.fullName}</span> · NIS {s.nis} · {STATUS_LABELS[s.status] ?? s.status}
-            {s.status !== "PUBLISHED" && <span className="text-muted-foreground"> · {s.ready ? "siap diajukan" : `${issues.length} kekurangan`}</span>}
+            {s.status !== "PUBLISHED" && s.status !== "SUBMITTED" && <span className="text-muted-foreground"> · {s.ready ? "siap diajukan" : `${issues.length} kekurangan`}</span>}
           </summary>
           <div className="mt-3 grid gap-3">
             {issues.length > 0 && s.status !== "PUBLISHED" && <ul className="list-disc pl-5 text-muted-foreground">{issues.map((i) => <li key={i}>{i}</li>)}</ul>}
