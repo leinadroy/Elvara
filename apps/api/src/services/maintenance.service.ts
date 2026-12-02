@@ -538,7 +538,7 @@ export class MaintenanceService {
               priority: 'MEDIUM', status, reportedById: p.createdById, assigneeEmployeeId: p.assigneeEmployeeId,
             },
           });
-          await this.event(tx, t.id, p.createdById, `Dibuat dari rencana pemeliharaan (jatuh tempo ${fromDbDate(p.nextDueOn)})`, null, status, null);
+          await this.event(tx, t.id, p.createdById, `Dibuat dari rencana pemeliharaan (jatuh tempo ${longDate(p.nextDueOn)})`, null, status, null);
           const uid = p.assignee?.person.user?.id;
           if (uid) {
             await this.notifications.emit(tx, { schoolId, sourceEventId: `ticket.preventive:${t.id}`, eventType: 'ticket.assigned' }, [
