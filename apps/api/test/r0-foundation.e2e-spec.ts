@@ -1,3 +1,5 @@
+import { readdir, readFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
@@ -159,8 +161,42 @@ describe('E3 guardian linking and portal isolation', () => {
       .send({ guardianId: g.body.id, relationship: 'FATHER', isPrimaryContact: true })
       .expect(201);
     const token = String(inv.body.invitePath).split('/').pop()!;
-    return { admin, guardianId: g.body.id as string, token };
+    return { admin, guardianId: g.body.id as string, token, invitation: inv.body as { emailStatus: string; email: string } };
   }
+
+  /** Email di outbox lokal (tanpa SMTP), dengan quoted-printable diurai agar tautan bisa dicari utuh. */
+  async function outboxMailContaining(text: string) {
+    const dir = resolve(process.cwd(), 'storage-test', 'outbox');
+    for (const f of (await readdir(dir)).sort().reverse()) {
+      const raw = await readFile(join(dir, f), 'utf8');
+      const decoded = raw.replace(/=\r?\n/g, '').replace(/=([0-9A-F]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
+      if (decoded.includes(text)) return decoded;
+    }
+    return null;
+  }
+
+  it('sends the invitation by email and records the delivery', async () => {
+    const { admin, token, invitation } = await linkGuardian();
+    expect(invitation).toMatchObject({ emailStatus: 'SENT', email: 'bapak@tes.test' });
+    const row = await prisma.invitation.findFirstOrThrow({ where: { email: 'bapak@tes.test', revokedAt: null } });
+    expect(row.emailSentAt).not.toBeNull();
+    expect(row.emailError).toBeNull();
+    const mail = await outboxMailContaining(`/invite/${token}`);
+    expect(mail).not.toBeNull();
+    expect(mail).toContain('To: bapak@tes.test');
+    expect(mail).toContain('Undangan akun orang tua/wali Siswa Satu di Elvara');
+    expect(mail).toContain(`${WEB_ORIGIN}/invite/${token}`);
+
+    // Membuat tautan baru mengirim email baru; tautan lama tidak berlaku lagi.
+    const link = await prisma.studentGuardian.findFirstOrThrow();
+    const again = await admin.post(api(`/student-guardians/${link.id}/invitations`)).expect(201);
+    expect(again.body.emailStatus).toBe('SENT');
+    const newToken = String(again.body.invitePath).split('/').pop()!;
+    expect(await outboxMailContaining(`/invite/${newToken}`)).not.toBeNull();
+    await request(app.getHttpServer()).get(api(`/invitations/${token}`)).expect(404);
+    const audit = await prisma.auditEvent.count({ where: { action: 'invitation.email' } });
+    expect(audit).toBe(2);
+  });
 
   it('a guardian sees only the verified child, never another student', async () => {
     const { token } = await linkGuardian();

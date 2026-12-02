@@ -126,15 +126,32 @@ export function ActionButton({
   );
 }
 
-/** Menampilkan tautan undangan sekali saja, dengan tombol salin. */
+const INVITATION_EMAIL_TEXT: Record<InvitationCreated["emailStatus"], { title: (email: string) => string; hint: string }> = {
+  SENT: {
+    title: (email) => `Undangan sudah dikirim ke ${email}`,
+    hint: "Minta penerima memeriksa kotak masuk (dan folder spam). Bila email tidak sampai, salin tautan di bawah dan kirimkan lewat kanal resmi sekolah.",
+  },
+  FAILED: {
+    title: (email) => `Email undangan ke ${email} gagal dikirim`,
+    hint: "Salin tautan di bawah dan kirimkan lewat kanal resmi sekolah, atau coba buat tautan baru nanti.",
+  },
+  DISABLED: {
+    title: (email) => `Tautan undangan untuk ${email}`,
+    hint: "Pengiriman email belum diatur di server ini. Salin tautan di bawah dan kirimkan lewat kanal resmi sekolah.",
+  },
+};
+
+/** Menampilkan hasil undangan: status email dan tautan cadangan untuk disalin (hanya ditampilkan sekali). */
 export function InvitationLink({ invitation, onClose }: { invitation: InvitationCreated; onClose?: () => void }) {
   const url = typeof window === "undefined" ? invitation.invitePath : `${window.location.origin}${invitation.invitePath}`;
   const [copied, setCopied] = useState(false);
+  const text = INVITATION_EMAIL_TEXT[invitation.emailStatus] ?? INVITATION_EMAIL_TEXT.DISABLED;
+  const failed = invitation.emailStatus === "FAILED";
   return (
-    <div role="status" className="flex flex-col gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm">
-      <p className="font-medium">Tautan undangan untuk {invitation.email}</p>
+    <div role="status" className={`flex flex-col gap-2 rounded-lg border p-3 text-sm ${failed ? "border-destructive/40 bg-destructive/5" : "border-primary/30 bg-primary/5"}`}>
+      <p className="font-medium">{text.title(invitation.email)}</p>
       <p className="text-xs text-muted-foreground">
-        Kirimkan tautan ini lewat kanal resmi sekolah. Tautan hanya ditampilkan sekali dan berlaku sampai {formatDateTime(invitation.expiresAt)}.
+        {text.hint} Tautan hanya ditampilkan sekali dan berlaku sampai {formatDateTime(invitation.expiresAt)}.
       </p>
       <div className="flex flex-col gap-2 sm:flex-row">
         <input readOnly value={url} aria-label="Tautan undangan" className="min-w-0 flex-1 rounded-md border bg-background px-2 py-1 font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />

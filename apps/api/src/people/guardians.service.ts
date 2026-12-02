@@ -103,7 +103,7 @@ export class GuardiansService {
       throw conflict('Wali ini sudah tertaut ke siswa tersebut.', { guardianId: ['Sudah tertaut.'] });
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const draft = await this.prisma.$transaction(async (tx) => {
       const fields = {
         relationship: input.relationship,
         isPrimaryContact: input.isPrimaryContact,
@@ -126,14 +126,16 @@ export class GuardiansService {
       );
       return this.invitations.create(tx, auth, meta, { personId: guardian.personId, role: 'GUARDIAN', studentGuardianId: link.id });
     });
+    return this.invitations.deliver(draft, meta);
   }
 
   async reissueInvitation(auth: AuthContext, linkId: string, meta: RequestMeta): Promise<InvitationCreated> {
     const link = await this.findLink(auth, linkId);
     if (link.status !== 'PENDING') throw conflict('Undangan hanya dapat dikirim ulang untuk tautan yang menunggu verifikasi.');
-    return this.prisma.$transaction((tx) =>
+    const draft = await this.prisma.$transaction((tx) =>
       this.invitations.create(tx, auth, meta, { personId: link.guardian.personId, role: 'GUARDIAN', studentGuardianId: link.id }),
     );
+    return this.invitations.deliver(draft, meta);
   }
 
   /** Mencabut hak wali segera. Peran GUARDIAN dilepas bila tidak ada anak terverifikasi lain. */

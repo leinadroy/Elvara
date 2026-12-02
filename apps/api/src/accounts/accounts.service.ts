@@ -63,7 +63,8 @@ export class AccountsService {
     if (role === 'STUDENT' && !person.student) {
       throw validationFailed('Peran siswa hanya untuk data siswa.', { role: ['Orang ini bukan siswa.'] });
     }
-    return this.prisma.$transaction((tx) => this.invitations.create(tx, auth, meta, { personId, role }));
+    const draft = await this.prisma.$transaction((tx) => this.invitations.create(tx, auth, meta, { personId, role }));
+    return this.invitations.deliver(draft, meta);
   }
 
   async setStatus(auth: AuthContext, userId: string, status: 'ACTIVE' | 'DISABLED', meta: RequestMeta): Promise<void> {

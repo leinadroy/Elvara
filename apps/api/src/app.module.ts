@@ -9,6 +9,7 @@ import { HealthController } from './health/health.controller.js';
 import { RequestIdMiddleware } from './common/request-id.middleware.js';
 import { RequestLogMiddleware } from './common/request-log.middleware.js';
 import { JobStatusModule } from './common/job-status.service.js';
+import { MailModule } from './mail/mail.module.js';
 import { ApiExceptionFilter } from './common/api-exception.filter.js';
 import { createValidationPipe } from './common/validation.js';
 import { AuditModule } from './audit/audit.module.js';
@@ -38,6 +39,7 @@ import { GradingModule } from './grading/grading.module.js';
     ScheduleModule.forRoot(),
     JobStatusModule,
     PrismaModule,
+    MailModule,
     AuditModule,
     AuthModule,
     AccountsModule,

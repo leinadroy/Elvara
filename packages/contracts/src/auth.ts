@@ -115,7 +115,11 @@ export interface InvitationCreated {
   invitePath: string;
   email: string;
   expiresAt: string;
+  /** SENT: email terkirim; FAILED: gagal dikirim; DISABLED: pengiriman email belum diatur. Tautan tetap bisa disalin. */
+  emailStatus: InvitationEmailStatus;
 }
+
+export type InvitationEmailStatus = 'SENT' | 'FAILED' | 'DISABLED';
 
 // ───────────── MFA (TOTP) ─────────────
 

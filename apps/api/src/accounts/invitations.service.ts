@@ -1,10 +1,14 @@
 import { HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { InvitationCreated, InvitationPreview, RoleKey } from '@smart-school/contracts';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthContext } from '../auth/auth.types.js';
 import { hashPassword, hashToken, newToken } from '../auth/crypto.js';
 import { ApiException, conflict, validationFailed } from '../common/api-exception.filter.js';
 import type { RequestMeta } from '../common/request-meta.js';
+import type { Env } from '../config/env.js';
+import { MailService } from '../mail/mail.service.js';
+import { invitationMail } from './invitation-mail.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
@@ -12,12 +16,16 @@ export const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const INVALID = 'Tautan undangan tidak valid, sudah dipakai, atau sudah kedaluwarsa.';
 
 type Tx = Prisma.TransactionClient;
+/** Undangan yang baru dibuat di dalam transaksi; email dikirim sesudah transaksi selesai lewat deliver(). */
+export type InvitationDraft = Omit<InvitationCreated, 'emailStatus'>;
 
 @Injectable()
 export class InvitationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly mail: MailService,
+    private readonly config: ConfigService<Env, true>,
   ) {}
 
   /**
@@ -29,7 +37,7 @@ export class InvitationsService {
     auth: AuthContext,
     meta: RequestMeta,
     input: { personId: string; role: RoleKey; studentGuardianId?: string },
-  ): Promise<InvitationCreated> {
+  ): Promise<InvitationDraft> {
     const person = await tx.person.findFirst({ where: { id: input.personId, schoolId: auth.schoolId } });
     if (!person) throw new NotFoundException('Data orang tidak ditemukan.');
     if (!person.email) {
@@ -76,6 +84,50 @@ export class InvitationsService {
       tx,
     );
     return { id: invitation.id, invitePath: `/invite/${token}`, email: person.email, expiresAt: expiresAt.toISOString() };
+  }
+
+  /**
+   * Mengirim email undangan sesudah transaksi pembuatnya selesai (email tidak ikut dibatalkan bila transaksi gagal,
+   * dan transaksi tidak menunggu server email). Kegagalan kirim tidak menggagalkan permintaan: admin tetap
+   * mendapat tautan untuk disalin, dan statusnya tersimpan di undangan.
+   */
+  async deliver(draft: InvitationDraft, meta: RequestMeta): Promise<InvitationCreated> {
+    const inv = await this.prisma.invitation.findUniqueOrThrow({
+      where: { id: draft.id },
+      include: {
+        school: { select: { name: true, timezone: true } },
+        person: { select: { fullName: true, user: { select: { id: true } } } },
+        studentGuardian: { select: { student: { select: { person: { select: { fullName: true } } } } } },
+      },
+    });
+    const url = `${this.config.get('APP_URL', { infer: true })}${draft.invitePath}`;
+    const result = await this.mail.send(
+      invitationMail({
+        to: inv.email,
+        personName: inv.person.fullName,
+        schoolName: inv.school.name,
+        role: inv.role,
+        studentName: inv.studentGuardian?.student.person.fullName ?? null,
+        hasAccount: !!inv.person.user,
+        url,
+        expiresAt: inv.expiresAt,
+        timezone: inv.school.timezone,
+      }),
+    );
+    await this.prisma.invitation.update({
+      where: { id: inv.id },
+      data: result.status === 'SENT' ? { emailSentAt: new Date(), emailError: null } : { emailError: result.status === 'FAILED' ? result.error : 'Pengiriman email belum diatur.' },
+    });
+    await this.audit.record({
+      schoolId: inv.schoolId,
+      actorUserId: inv.createdById,
+      action: 'invitation.email',
+      entityType: 'person',
+      entityId: inv.personId,
+      requestId: meta.requestId,
+      metadata: { invitationId: inv.id, status: result.status, to: inv.email },
+    });
+    return { ...draft, emailStatus: result.status };
   }
 
   private async findUsable(token: string) {

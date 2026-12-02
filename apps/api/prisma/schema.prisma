@@ -120,6 +120,10 @@ model Invitation {
   expiresAt         DateTime
   acceptedAt        DateTime?
   revokedAt         DateTime?
+  /// Waktu email undangan terkirim (atau tersimpan di outbox lokal). Kosong bila belum/gagal.
+  emailSentAt       DateTime?
+  /// Pesan kegagalan pengiriman terakhir, untuk ditampilkan ke admin.
+  emailError        String?
   createdById       String?          @db.Uuid
   createdAt         DateTime         @default(now())
 
