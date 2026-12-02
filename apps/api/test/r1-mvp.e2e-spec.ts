@@ -144,6 +144,8 @@ describe('R1 absensi', () => {
     const recordId = detail.body.roster.find((r: { studentId: string }) => r.studentId === fx.studentIds[2]).recordId;
     const cid = (await teacher.post(api(`/attendance/records/${recordId}/corrections`)).send({ proposedStatus: 'ABSENT', reason: 'Lupa diisi kemarin' }).expect(201)).body.id;
     await teacher.post(api(`/attendance/records/${recordId}/corrections`)).send({ proposedStatus: 'SICK', reason: 'Koreksi kedua' }).expect(409);
+    // Sesi kemarin tampil di Absensi hari ini sebagai jalan masuk ke koreksi.
+    expect((await teacher.get(api('/teacher/today')).expect(200)).body.recentSessions).toContainEqual(expect.objectContaining({ id: sid, date: yesterday, pendingCorrections: 1 }));
     await teacher.post(api(`/attendance/corrections/${cid}/approve`)).send({}).expect(403);
 
     const homeroom = await loginAs(app, r1.homeroomEmail);

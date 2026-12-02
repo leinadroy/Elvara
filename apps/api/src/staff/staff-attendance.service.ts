@@ -15,7 +15,7 @@ import { ScopeService } from '../academics/scope.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthContext } from '../auth/auth.types.js';
 import { conflict, validationFailed } from '../common/api-exception.filter.js';
-import { fromDbDate, toDbDate } from '../common/dates.js';
+import { fromDbDate, toDbDate, longDate } from '../common/dates.js';
 import { JobStatusService } from '../common/job-status.service.js';
 import type { RequestMeta } from '../common/request-meta.js';
 import { addDays, atTimeIn, localParts, todayIn } from '../common/school-time.js';
@@ -354,7 +354,7 @@ export class StaffAttendanceService {
       const userId = c.employee.person.user?.id;
       if (userId) {
         await this.notifications.emit(tx, { schoolId: auth.schoolId, sourceEventId: `staff_attendance.correction_decided:${id}`, eventType: 'staff_attendance.correction_decided' }, [
-          { recipientId: userId, title: input.approve ? 'Koreksi kehadiran disetujui' : 'Koreksi kehadiran ditolak', body: `Tanggal ${date}.${input.note ? ` ${input.note}` : ''}`, link: '/staff/attendance' },
+          { recipientId: userId, title: input.approve ? 'Koreksi kehadiran disetujui' : 'Koreksi kehadiran ditolak', body: `Tanggal ${longDate(date)}.${input.note ? ` ${input.note}` : ''}`, link: '/staff/attendance' },
         ]);
       }
     }, { timeout: 20000 });

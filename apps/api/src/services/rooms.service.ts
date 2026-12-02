@@ -18,7 +18,7 @@ import type { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthContext } from '../auth/auth.types.js';
 import { conflict, validationFailed } from '../common/api-exception.filter.js';
-import { toDbDate } from '../common/dates.js';
+import { toDbDate, longDate, dateRange } from '../common/dates.js';
 import type { RequestMeta } from '../common/request-meta.js';
 import { addDays, atTimeIn, isoDayOfWeek, localParts, todayIn } from '../common/school-time.js';
 import { NotificationsService } from '../communications/notifications.service.js';
@@ -160,7 +160,7 @@ export class RoomsService {
       if (found.blocking.length) skipped.push({ date, reason: found.blocking.join('; ') });
       else ok.push(date);
     }
-    if (!ok.length) throw conflict(`Bentrok: ${skipped.map((x) => (dates.length > 1 ? `${x.date}: ${x.reason}` : x.reason)).join('; ')}.`, { startTime: ['Waktu bentrok.'] });
+    if (!ok.length) throw conflict(`Bentrok: ${skipped.map((x) => (dates.length > 1 ? `${longDate(x.date)}: ${x.reason}` : x.reason)).join('; ')}.`, { startTime: ['Waktu bentrok.'] });
     const seriesId = dates.length > 1 ? randomUUID() : null;
     const ids = await this.prisma.$transaction(async (tx) => {
       const out: string[] = [];
@@ -172,7 +172,7 @@ export class RoomsService {
       }
       await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'room_booking.request', entityType: 'room_booking', entityId: out[0], requestId: meta.requestId, metadata: { ...input, seriesId, created: out.length, skipped: skipped.length } }, tx);
       const admins = await usersWithRoles(tx, auth.schoolId, ['ADMIN'], auth.userId);
-      const when = seriesId ? `tiap pekan ${input.date} s.d. ${input.repeatUntil} (${out.length} kali)` : input.date;
+      const when = seriesId ? `tiap pekan ${dateRange(input.date, input.repeatUntil!)} (${out.length} kali)` : longDate(input.date);
       await this.notifications.emit(tx, { schoolId: auth.schoolId, sourceEventId: `room_booking.requested:${out[0]}`, eventType: 'room_booking.requested' },
         admins.map((u) => ({ recipientId: u.id, title: input.category === 'ACADEMIC' ? 'Pemesanan ruang akademik baru' : 'Pemesanan ruang baru', body: `${room.code} ${when} ${input.startTime}–${input.endTime}: ${input.title}`, link: '/facilities/bookings?status=PENDING' })));
       return out;
@@ -217,7 +217,7 @@ export class RoomsService {
     for (const d of found.displace) {
       await tx.roomBooking.update({ where: { id: d.id }, data: { status: 'CANCELLED', cancelledAt: new Date(), decisionNote: `Digeser kegiatan akademik: ${row.title}` } });
       await this.notifications.emit(tx, { schoolId: auth.schoolId, sourceEventId: `room_booking.displaced:${d.id}`, eventType: 'room_booking.displaced' }, [
-        { recipientId: d.requestedById, title: `Pemesanan ruang ${row.room.code} digeser`, body: `"${d.title}" ${v.date} dibatalkan karena kegiatan akademik "${row.title}". Silakan pesan ruang/waktu lain.`, link: '/facilities/bookings?mine=1' },
+        { recipientId: d.requestedById, title: `Pemesanan ruang ${row.room.code} digeser`, body: `"${d.title}" ${longDate(v.date)} dibatalkan karena kegiatan akademik "${row.title}". Silakan pesan ruang/waktu lain.`, link: '/facilities/bookings?mine=1' },
       ]);
     }
     await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'room_booking.approve', entityType: 'room_booking', entityId: row.id, requestId, metadata: { note, displaced: found.displace.map((d) => d.id) } }, tx);
@@ -236,7 +236,7 @@ export class RoomsService {
         await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'room_booking.reject', entityType: 'room_booking', entityId: id, requestId: meta.requestId, metadata: { note: input.note } }, tx);
       }
       await this.notifications.emit(tx, { schoolId: auth.schoolId, sourceEventId: `room_booking.decided:${id}`, eventType: 'room_booking.decided' }, [
-        { recipientId: row.requestedById, title: `Pemesanan ruang ${input.approve ? 'disetujui' : 'ditolak'}`, body: `${row.room.code} ${v.date} ${v.startTime}–${v.endTime}: ${row.title}.${input.note ? ` ${input.note}` : ''}`, link: '/facilities/bookings?mine=1' },
+        { recipientId: row.requestedById, title: `Pemesanan ruang ${input.approve ? 'disetujui' : 'ditolak'}`, body: `${row.room.code} ${longDate(v.date)} ${v.startTime}–${v.endTime}: ${row.title}.${input.note ? ` ${input.note}` : ''}`, link: '/facilities/bookings?mine=1' },
       ]);
     }, { timeout: 20000 });
   }

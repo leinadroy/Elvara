@@ -32,7 +32,7 @@ import type { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthContext } from '../auth/auth.types.js';
 import { conflict, validationFailed } from '../common/api-exception.filter.js';
-import { fromDbDate, toDbDate } from '../common/dates.js';
+import { fromDbDate, longDate, toDbDate } from '../common/dates.js';
 import type { RequestMeta } from '../common/request-meta.js';
 import { addDays, todayIn } from '../common/school-time.js';
 import { JobStatusService } from '../common/job-status.service.js';
@@ -258,7 +258,7 @@ export class MaintenanceService {
     for (const a of list) {
       const until = fromDbDate(a.warrantyUntil!);
       n += await this.notifications.emit(null, { schoolId, sourceEventId: `asset.warranty:${a.id}:${until}`, eventType: 'asset.warranty' },
-        managers.map((u) => ({ recipientId: u.id, title: `Garansi ${a.assetTag} segera habis`, body: `${a.name}: garansi sampai ${until}. Periksa kondisi atau klaim sebelum habis.`, link: `/maintenance/assets/${a.id}` })));
+        managers.map((u) => ({ recipientId: u.id, title: `Garansi ${a.assetTag} segera habis`, body: `${a.name}: garansi sampai ${longDate(until)}. Periksa kondisi atau klaim sebelum habis.`, link: `/maintenance/assets/${a.id}` })));
     }
     return n;
   }

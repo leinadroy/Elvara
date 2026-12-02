@@ -23,7 +23,7 @@ import type { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthContext } from '../auth/auth.types.js';
 import { conflict, validationFailed } from '../common/api-exception.filter.js';
-import { fromDbDate, toDbDate } from '../common/dates.js';
+import { fromDbDate, longDate, toDbDate } from '../common/dates.js';
 import type { RequestMeta } from '../common/request-meta.js';
 import { addDays, localParts, todayIn } from '../common/school-time.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -118,7 +118,7 @@ export class LibraryService {
     const uid = next.borrower.user?.id;
     if (uid) {
       await this.notifications.emit(db, { schoolId, sourceEventId: `library.reservation_ready:${next.id}:${copyId}`, eventType: 'library.reservation_ready' }, [
-        { recipientId: uid, title: 'Buku pesanan siap diambil', body: `"${next.catalogItem.title}" disimpan untuk Anda sampai ${holdUntil}.`, link: '/library/my' },
+        { recipientId: uid, title: 'Buku pesanan siap diambil', body: `"${next.catalogItem.title}" disimpan untuk Anda sampai ${longDate(holdUntil)}.`, link: '/library/my' },
       ]);
     }
     return true;
@@ -408,7 +408,7 @@ export class LibraryService {
         const b = await this.borrowerOf(tx, auth.schoolId, input.borrowerPersonId);
         if (!b) throw validationFailed('Peminjam harus siswa atau pegawai aktif.', { borrowerPersonId: ['Peminjam tidak aktif.'] });
         const hold = await tx.reservationRequest.findFirst({ where: { copyId: copy.id, status: 'READY' }, include: { borrower: { select: { fullName: true } } } });
-        if (hold && hold.borrowerPersonId !== b.person.id) throw conflict(`Eksemplar ini disimpan untuk reservasi ${hold.borrower.fullName} sampai ${hold.holdUntil ? fromDbDate(hold.holdUntil) : '-'}.`, { barcode: ['Disimpan untuk reservasi.'] });
+        if (hold && hold.borrowerPersonId !== b.person.id) throw conflict(`Eksemplar ini disimpan untuk reservasi ${hold.borrower.fullName} sampai ${hold.holdUntil ? longDate(hold.holdUntil) : '-'}.`, { barcode: ['Disimpan untuk reservasi.'] });
         await tx.$queryRaw`SELECT id FROM person WHERE id = ${b.person.id}::uuid FOR UPDATE`;
         const policy = await this.policyFor(tx, auth.schoolId, b.kind);
         const active = await tx.loan.count({ where: { borrowerPersonId: b.person.id, returnedAt: null } });

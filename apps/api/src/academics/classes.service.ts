@@ -16,7 +16,7 @@ import type { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthContext } from '../auth/auth.types.js';
 import { conflict, validationFailed } from '../common/api-exception.filter.js';
-import { fromDbDate, toDbDate } from '../common/dates.js';
+import { fromDbDate, longDate, toDbDate } from '../common/dates.js';
 import type { RequestMeta } from '../common/request-meta.js';
 import { addDays, todayIn } from '../common/school-time.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -245,7 +245,7 @@ export class ClassesService {
     const open = c.homeroomAssignments.find((h) => !h.validTo);
     if (open?.employeeId === input.employeeId) throw conflict('Guru ini sudah menjadi wali kelas rombel ini.');
     if (open && input.validFrom <= fromDbDate(open.validFrom)) {
-      throw validationFailed('Tanggal mulai harus setelah tanggal mulai wali kelas sebelumnya.', { validFrom: [`Setelah ${fromDbDate(open.validFrom)}.`] });
+      throw validationFailed('Tanggal mulai harus setelah tanggal mulai wali kelas sebelumnya.', { validFrom: [`Setelah ${longDate(open.validFrom)}.`] });
     }
     await this.prisma.$transaction(async (tx) => {
       if (open) await tx.homeroomAssignment.update({ where: { id: open.id }, data: { validTo: toDbDate(addDays(input.validFrom, -1)) } });

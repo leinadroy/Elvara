@@ -47,6 +47,16 @@ export function Chip({ children }: { children: ReactNode }) {
   );
 }
 
+/** Halaman pengelola yang dibuka langsung lewat URL oleh peran tanpa izin. */
+export function DeniedState({ message = "Anda tidak memiliki izin untuk membuka halaman ini." }: { message?: string }) {
+  return (
+    <Alert>
+      <AlertTitle>Akses ditolak</AlertTitle>
+      <AlertDescription><p>{message}</p></AlertDescription>
+    </Alert>
+  );
+}
+
 /** Keadaan gagal dari API: akses ditolak dibedakan dari kesalahan lain, requestId selalu tampil untuk dukungan. */
 export function ApiErrorState({ status, error }: { status: number; error: ApiError }) {
   const denied = status === 403;

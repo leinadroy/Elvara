@@ -346,6 +346,9 @@ export class ExtracurricularService {
 
   async updateSession(auth: AuthContext, sessionId: string, input: z.infer<typeof ExSessionSchema>, meta: RequestMeta) {
     const { s } = await this.sessionOf(auth, sessionId);
+    if (s.attendance.length && input.date > todayIn(await schoolTz(this.prisma, auth.schoolId))) {
+      throw validationFailed('Sesi yang sudah ada catatan kehadirannya tidak bisa dipindah ke tanggal mendatang.', { date: ['Kehadiran sudah dicatat.'] });
+    }
     try {
       await this.prisma.extracurricularSession.update({ where: { id: s.id }, data: { date: toDbDate(input.date), startTime: input.startTime, endTime: input.endTime, topic: input.topic } });
     } catch (err) {
@@ -376,6 +379,7 @@ export class ExtracurricularService {
       roster: members
         .map((m) => ({ studentId: m.studentId, fullName: m.student.person.fullName, nis: m.student.nis, status: s.attendance.find((a) => a.studentId === m.studentId)?.status ?? null }))
         .sort((a, b) => a.fullName.localeCompare(b.fullName)),
+      canRecord: fromDbDate(s.date) <= todayIn(await schoolTz(this.prisma, auth.schoolId)),
     };
   }
 
@@ -403,6 +407,9 @@ export class ExtracurricularService {
 
   async saveAttendance(auth: AuthContext, sessionId: string, input: z.infer<typeof ExAttendanceSchema>, meta: RequestMeta) {
     const { s, row } = await this.sessionOf(auth, sessionId);
+    if (fromDbDate(s.date) > todayIn(await schoolTz(this.prisma, auth.schoolId))) {
+      throw validationFailed('Kehadiran baru bisa dicatat pada hari latihan.', { entries: ['Sesi belum berlangsung.'] });
+    }
     const allowed = new Set((await this.prisma.extracurricularMember.findMany({ where: { extracurricularId: row.id, status: 'ACCEPTED' }, select: { studentId: true } })).map((m) => m.studentId));
     for (const a of s.attendance) allowed.add(a.studentId);
     const bad = input.entries.filter((e) => !allowed.has(e.studentId));

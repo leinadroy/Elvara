@@ -30,6 +30,8 @@ import { PrismaService } from '../prisma/prisma.service.js';
 type Tx = Prisma.TransactionClient;
 const FINALIZE_JOB = 'attendance-finalize';
 const FINALIZE_INTERVAL_MS = 10 * 60_000;
+/** Rentang sesi lampau yang ditampilkan di Absensi hari ini (jalan masuk ke koreksi). */
+const RECENT_DAYS = 7;
 /** Tanggal kalender (kolom DATE, UTC tengah malam) → "23 November 2026". */
 const LONG_DATE = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
@@ -88,10 +90,10 @@ export class AttendanceService {
     const weekday = isoDayOfWeek(date);
     const emp = await this.scope.employee(auth);
     const term = await this.timetable.termOn(auth.schoolId, date);
-    if (!emp) return { date, weekday, term, lessons: [], homeroomClasses: [], adHocSessions: [] };
+    if (!emp) return { date, weekday, term, lessons: [], homeroomClasses: [], adHocSessions: [], recentSessions: [] };
     const day = toDbDate(date);
     const versionWhere = { termId: term?.id, status: 'PUBLISHED' as const, OR: [{ effectiveFrom: null }, { effectiveFrom: { lte: day } }] };
-    const [slots, homerooms, adHoc] = await Promise.all([
+    const [slots, homerooms, adHoc, recent] = await Promise.all([
       term
         ? this.prisma.timetableSlot.findMany({
             where: {
@@ -115,11 +117,41 @@ export class AttendanceService {
         select: { id: true, reason: true, status: true, classGroup: { select: { id: true, code: true } }, records: { select: { status: true } } },
         orderBy: { createdAt: 'asc' },
       }),
+      this.prisma.studentAttendanceSession.findMany({
+        where: {
+          schoolId: auth.schoolId,
+          sessionDate: { gte: toDbDate(addDays(date, -RECENT_DAYS)), lt: day },
+          status: { not: 'CANCELLED' },
+          OR: [{ takenById: emp.id }, { teachingAssignment: { employeeId: emp.id } }],
+        },
+        select: {
+          id: true, sessionDate: true, kind: true, status: true,
+          classGroup: { select: { id: true, code: true } },
+          teachingAssignment: { select: { subject: { select: { code: true, name: true } } } },
+          timetableSlot: { select: { startTime: true, endTime: true } },
+          records: { select: { status: true, corrections: { where: { decision: 'PENDING' }, select: { id: true } } } },
+        },
+        orderBy: [{ sessionDate: 'desc' }, { startsAt: 'asc' }],
+        take: 40,
+      }),
     ]);
     return {
       date,
       weekday,
       term,
+      recentSessions: recent.map((x) => ({
+        id: x.id,
+        date: fromDbDate(x.sessionDate),
+        kind: x.kind,
+        status: x.status,
+        classGroup: x.classGroup,
+        subject: x.teachingAssignment?.subject ?? null,
+        startTime: x.timetableSlot?.startTime ?? null,
+        endTime: x.timetableSlot?.endTime ?? null,
+        filled: x.records.filter((r) => r.status).length,
+        total: x.records.length,
+        pendingCorrections: x.records.reduce((n, r) => n + r.corrections.length, 0),
+      })),
       homeroomClasses: homerooms.map((h) => h.classGroup),
       adHocSessions: adHoc.map((x) => ({ id: x.id, classGroup: x.classGroup, reason: x.reason, status: x.status, filled: x.records.filter((r) => r.status).length, total: x.records.length })),
       lessons: slots.map((s) => {

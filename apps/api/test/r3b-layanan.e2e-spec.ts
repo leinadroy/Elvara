@@ -209,6 +209,12 @@ describe('R3b ekstrakurikuler (E24)', () => {
     const sess = await coach.post(api(`/extracurriculars/${ex.body.id}/sessions`)).send({ date: today(), startTime: '14:00', endTime: '16:00', topic: 'Pertolongan pertama' }).expect(201);
     await coach.put(api(`/extracurricular-sessions/${sess.body.id}/attendance`)).send({ entries: [{ studentId: fx.studentIds[3], status: 'PRESENT' }] }).expect(422);
     await coach.put(api(`/extracurricular-sessions/${sess.body.id}/attendance`)).send({ entries: [{ studentId: fx.studentIds[2], status: 'PRESENT' }] }).expect(204);
+    expect((await coach.get(api(`/extracurricular-sessions/${sess.body.id}`)).expect(200)).body.canRecord).toBe(true);
+    // Sesi mendatang: kehadiran belum bisa dicatat; sesi yang sudah ada kehadirannya tidak bisa dipindah ke depan.
+    const future = await coach.post(api(`/extracurriculars/${ex.body.id}/sessions`)).send({ date: addDays(today(), 7), startTime: '14:00', endTime: '16:00' }).expect(201);
+    expect((await coach.get(api(`/extracurricular-sessions/${future.body.id}`)).expect(200)).body.canRecord).toBe(false);
+    await coach.put(api(`/extracurricular-sessions/${future.body.id}/attendance`)).send({ entries: [{ studentId: fx.studentIds[2], status: 'PRESENT' }] }).expect(422);
+    await coach.put(api(`/extracurricular-sessions/${sess.body.id}`)).send({ date: addDays(today(), 7), startTime: '15:00', endTime: '16:00' }).expect(422);
     expect(await prisma.studentAttendanceRecord.count()).toBe(0);
 
     // Siswa 1 mundur → siswa 2 naik dari daftar tunggu.

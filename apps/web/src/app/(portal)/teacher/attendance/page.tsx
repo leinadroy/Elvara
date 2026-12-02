@@ -7,6 +7,7 @@ import { ApiErrorState, EmptyState, LinkButton, LoadingBlock, PageHeader } from 
 import { AdHocSessionForm } from "./ad-hoc";
 import { apiGet } from "@/lib/api-server";
 import { formatDate } from "@/lib/format";
+import { weekdayOf } from "@/components/staff/r3a-bits";
 
 export const metadata: Metadata = { title: "Absensi hari ini" };
 
@@ -92,6 +93,38 @@ async function Content() {
           <AdHocSessionForm classes={t.homeroomClasses} today={t.date} />
         </section>
       )}
+      <section aria-labelledby="recent-title" className="flex flex-col gap-2">
+        <div>
+          <h2 id="recent-title" className="font-semibold">Sesi 7 hari terakhir</h2>
+          <p className="text-sm text-muted-foreground">Buka sesi untuk melihat isinya atau mengajukan koreksi beralasan bila ada yang salah.</p>
+        </div>
+        {t.recentSessions.length === 0 ? (
+          <p className="rounded-2xl border border-dashed p-4 text-sm text-muted-foreground">Belum ada sesi dalam 7 hari terakhir.</p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {t.recentSessions.map((x) => (
+              <li key={x.id} className="flex flex-wrap items-center gap-3 rounded-2xl border bg-card p-4">
+                <div className="flex w-48 flex-col">
+                  <span className="text-sm font-semibold">{weekdayOf(x.date)}, {formatDate(x.date)}</span>
+                  <span className="font-mono text-xs text-muted-foreground tabular-nums">{x.startTime ? `${x.startTime}–${x.endTime}` : "Sesi tambahan"}</span>
+                </div>
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <span className="font-semibold">{x.classGroup.code}</span>
+                  <span className="text-sm text-muted-foreground">{x.subject?.name ?? "Sesi tambahan"}</span>
+                </div>
+                <span className="flex flex-wrap items-center gap-2 text-sm">
+                  <SessionBadge status={x.status} />
+                  <span className="tabular-nums">{x.filled}/{x.total} terisi</span>
+                  {x.pendingCorrections > 0 && <span className="rounded-md bg-accent px-2 py-0.5 text-xs text-accent-foreground">{x.pendingCorrections} koreksi menunggu</span>}
+                </span>
+                <LinkButton href={`/teacher/attendance/sessions/${x.id}`} variant="outline">
+                  Buka
+                </LinkButton>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </>
   );
 }

@@ -561,6 +561,8 @@ export interface ExSessionDetail {
   /** Peserta yang punya pelajaran pada jam sesi ini (peringatan, tidak memblokir). */
   clashes: string[];
   roster: { studentId: string; fullName: string; nis: string; status: ExAttendanceStatus | null }[];
+  /** False bila tanggal sesi masih di masa depan: kehadiran baru bisa dicatat pada hari latihan. */
+  canRecord: boolean;
 }
 
 /** Ekskul untuk siswa (atau anak wali): yang dibuka dan keanggotaannya sendiri. */

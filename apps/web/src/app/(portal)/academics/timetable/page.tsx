@@ -14,7 +14,7 @@ import {
 import { ActionButton } from "@/components/actions";
 import { Picker } from "@/components/academics/picker";
 import { WeekTimetable } from "@/components/academics/week-timetable";
-import { ApiErrorState, EmptyState, LoadingBlock, PageHeader } from "@/components/page-states";
+import { ApiErrorState, DeniedState, EmptyState, LoadingBlock, PageHeader } from "@/components/page-states";
 import { RecordTabs, TabPanel } from "@/components/record";
 import { getAcademicOptions, getClasses, pickTerm } from "@/lib/academics";
 import { apiGet, flatParams, getMe } from "@/lib/api-server";
@@ -230,6 +230,7 @@ async function LensView({ sp, kind }: { sp: Record<string, string | undefined>; 
 async function Content({ searchParams }: PageProps<"/academics/timetable">) {
   const sp = flatParams(await searchParams);
   const me = await getMe();
+  if (!me.permissions.includes("classes:read")) return <DeniedState message="Jadwal pelajaran semua rombel hanya untuk kurikulum dan pimpinan. Jadwal mengajar Anda ada di Jadwal tugas saya." />;
   const v = sp.tab ?? sp.view;
   const view = v === "guru" || v === "ruang" ? v : "rombel";
   return (

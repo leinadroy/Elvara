@@ -3,7 +3,7 @@ import { Controller, Get, Logger } from '@nestjs/common';
 import { MFA_RECOMMENDED_ROLES, type DashboardMetric, type DashboardSummary } from '@smart-school/contracts';
 import type { AuthContext } from '../auth/auth.types.js';
 import { CurrentAuth } from '../auth/decorators.js';
-import { fromDbDate, todayIso } from '../common/dates.js';
+import { fromDbDate, longDate, todayIso } from '../common/dates.js';
 import { MetricsService } from '../academics/metrics.service.js';
 import { WorkShiftsService } from '../staff/work-shifts.service.js';
 import { LeaveService } from '../staff/leave.service.js';
@@ -177,7 +177,7 @@ export class DashboardController {
     // FR-25.3 peminjam.
     if (role === 'STUDENT' || role === 'TEACHER' || role === 'STAFF') {
       const mine = await this.library.myActive(auth);
-      if (mine?.count) out.push({ key: 'my_loans', label: 'Buku yang saya pinjam', value: mine.count, note: mine.nextDue ? `jatuh tempo terdekat ${mine.nextDue}` : undefined, href: '/library/my', definition: 'Pinjaman buku atas nama Anda yang belum dikembalikan.', source: 'loan' });
+      if (mine?.count) out.push({ key: 'my_loans', label: 'Buku yang saya pinjam', value: mine.count, note: mine.nextDue ? `jatuh tempo terdekat ${longDate(mine.nextDue)}` : undefined, href: '/library/my', definition: 'Pinjaman buku atas nama Anda yang belum dikembalikan.', source: 'loan' });
     }
     return out;
   }

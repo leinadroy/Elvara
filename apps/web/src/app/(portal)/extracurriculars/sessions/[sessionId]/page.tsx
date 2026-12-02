@@ -29,7 +29,13 @@ async function Content({ params }: PageProps<"/extracurriculars/sessions/[sessio
         </div>
       )}
       <EditToggle label="Ubah jadwal sesi" size="sm"><EditSessionForm session={s} /></EditToggle>
-      <AttendanceSheet detail={res.data} />
+      {res.data.canRecord ? (
+        <AttendanceSheet detail={res.data} />
+      ) : (
+        <p role="note" className="rounded-2xl border bg-card p-4 text-sm text-muted-foreground">
+          Kehadiran baru bisa dicatat pada hari latihan, {formatDate(s.date)}. Peserta yang diterima: {res.data.roster.length} orang.
+        </p>
+      )}
     </div>
   );
 }

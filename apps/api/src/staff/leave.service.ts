@@ -7,7 +7,7 @@ import { ScopeService } from '../academics/scope.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthContext } from '../auth/auth.types.js';
 import { conflict, validationFailed } from '../common/api-exception.filter.js';
-import { fromDbDate, toDbDate } from '../common/dates.js';
+import { fromDbDate, toDbDate, dateRange } from '../common/dates.js';
 import type { RequestMeta } from '../common/request-meta.js';
 import { addDays, isoDayOfWeek, todayIn } from '../common/school-time.js';
 import { NotificationsService } from '../communications/notifications.service.js';
@@ -225,7 +225,7 @@ export class LeaveService {
     const created = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM employee WHERE id = ${emp.id}::uuid FOR UPDATE`;
       const overlap = await tx.leaveRequest.findFirst({ where: { employeeId: emp.id, status: { in: ['PENDING', 'APPROVED'] }, startDate: { lte: toDbDate(input.endDate) }, endDate: { gte: toDbDate(input.startDate) } }, select: { startDate: true, endDate: true } });
-      if (overlap) throw conflict(`Tumpang tindih dengan pengajuan ${fromDbDate(overlap.startDate)} s.d. ${fromDbDate(overlap.endDate)} yang masih menunggu atau sudah disetujui.`, { startDate: ['Tanggal tumpang tindih.'] });
+      if (overlap) throw conflict(`Tumpang tindih dengan pengajuan ${dateRange(overlap.startDate, overlap.endDate)} yang masih menunggu atau sudah disetujui.`, { startDate: ['Tanggal tumpang tindih.'] });
       if (type.annualQuotaDays !== null) {
         const balance = (await this.balances(auth.schoolId, emp.id, year.id, tx)).find((b) => b.type.id === type.id)!;
         const left = type.annualQuotaDays - balance.used - balance.pending;
@@ -239,7 +239,7 @@ export class LeaveService {
       // FR-19.7: beri tahu pemberi persetujuan (pimpinan dan admin), kecuali diri sendiri.
       const approvers = await tx.user.findMany({ where: { status: 'ACTIVE', id: { not: auth.userId }, roles: { some: { schoolId: auth.schoolId, role: { in: ['MANAGEMENT', 'ADMIN'] } } } }, select: { id: true } });
       await this.notifications.emit(tx, { schoolId: auth.schoolId, sourceEventId: `leave.requested:${row.id}`, eventType: 'leave.requested' },
-        approvers.map((u) => ({ recipientId: u.id, title: `Pengajuan ${type.name} baru`, body: `${row.employee.person.fullName}, ${input.startDate} s.d. ${input.endDate} (${days} hari).`, link: '/management/leave' })));
+        approvers.map((u) => ({ recipientId: u.id, title: `Pengajuan ${type.name} baru`, body: `${row.employee.person.fullName}, ${dateRange(input.startDate, input.endDate)} (${days} hari).`, link: '/management/leave' })));
       return row;
     }, { timeout: 30000 });
     return { id: created.id, days };
@@ -260,7 +260,7 @@ export class LeaveService {
     await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM employee WHERE id = ${emp.id}::uuid FOR UPDATE`;
       const overlap = await tx.leaveRequest.findFirst({ where: { employeeId: emp.id, id: { not: id }, status: { in: ['PENDING', 'APPROVED'] }, startDate: { lte: toDbDate(input.endDate) }, endDate: { gte: toDbDate(input.startDate) } }, select: { startDate: true, endDate: true } });
-      if (overlap) throw conflict(`Tumpang tindih dengan pengajuan ${fromDbDate(overlap.startDate)} s.d. ${fromDbDate(overlap.endDate)} yang masih menunggu atau sudah disetujui.`, { startDate: ['Tanggal tumpang tindih.'] });
+      if (overlap) throw conflict(`Tumpang tindih dengan pengajuan ${dateRange(overlap.startDate, overlap.endDate)} yang masih menunggu atau sudah disetujui.`, { startDate: ['Tanggal tumpang tindih.'] });
       if (type.annualQuotaDays !== null) {
         const balance = (await this.balances(auth.schoolId, emp.id, year.id, tx)).find((b) => b.type.id === type.id)!;
         const pendingOthers = balance.pending - (own.leaveTypeId === type.id && own.academicYearId === year.id ? own.days : 0);
@@ -361,14 +361,14 @@ export class LeaveService {
       const userId = row.employee.person.user?.id;
       if (userId) {
         await this.notifications.emit(tx, { schoolId: auth.schoolId, sourceEventId: `leave.decided:${id}`, eventType: 'leave.decided' }, [
-          { recipientId: userId, title: `${row.leaveType.name} ${input.approve ? 'disetujui' : 'ditolak'}`, body: `${fromDbDate(row.startDate)} s.d. ${fromDbDate(row.endDate)}.${input.note ? ` ${input.note}` : ''}`, link: '/staff/leave' },
+          { recipientId: userId, title: `${row.leaveType.name} ${input.approve ? 'disetujui' : 'ditolak'}`, body: `${dateRange(row.startDate, row.endDate)}.${input.note ? ` ${input.note}` : ''}`, link: '/staff/leave' },
         ]);
       }
       // FR-19.6: kurikulum menetapkan guru pengganti untuk pertemuan yang terdampak.
       if (lessonCount > 0) {
         const curriculum = await tx.user.findMany({ where: { status: 'ACTIVE', id: { not: userId ?? undefined }, roles: { some: { schoolId: auth.schoolId, role: 'CURRICULUM' } } }, select: { id: true } });
         await this.notifications.emit(tx, { schoolId: auth.schoolId, sourceEventId: `leave.coverage:${id}`, eventType: 'leave.coverage_needed' },
-          curriculum.map((u) => ({ recipientId: u.id, title: 'Perlu guru pengganti', body: `${row.employee.person.fullName} cuti ${fromDbDate(row.startDate)} s.d. ${fromDbDate(row.endDate)}: ${lessonCount} pertemuan.`, link: '/academics/substitutes' })));
+          curriculum.map((u) => ({ recipientId: u.id, title: 'Perlu guru pengganti', body: `${row.employee.person.fullName} cuti ${dateRange(row.startDate, row.endDate)}: ${lessonCount} pertemuan.`, link: '/academics/substitutes' })));
       }
     }, { timeout: 30000 });
   }

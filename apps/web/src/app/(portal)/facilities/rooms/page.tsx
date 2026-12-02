@@ -4,10 +4,10 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import type { BookableRoomView, RoomBlockView } from "@smart-school/contracts";
 import { ActionButton } from "@/components/actions";
-import { ApiErrorState, LoadingBlock, PageHeader } from "@/components/page-states";
+import { ApiErrorState, DeniedState, LoadingBlock, PageHeader } from "@/components/page-states";
 import { Section, StatusPill } from "@/components/services/bits";
 import { BlockForm } from "@/components/services/room-forms";
-import { apiGet } from "@/lib/api-server";
+import { apiGet, getMe } from "@/lib/api-server";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { EditToggle } from "@/components/edit-toggle";
 import { EditBlockForm } from "@/components/edit-forms";
@@ -22,6 +22,8 @@ const jkt = (iso: string) => ({
 
 async function Content() {
   await connection();
+  const me = await getMe();
+  if (!me.permissions.includes("facilities:manage")) return <DeniedState message="Pengaturan ruang hanya untuk pengelola fasilitas. Untuk memesan ruang, buka Pemesanan ruang." />;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
   const [rooms, blocks] = await Promise.all([apiGet<BookableRoomView[]>("/facilities/rooms"), apiGet<RoomBlockView[]>("/facilities/blocks")]);
   if (!rooms.ok) return <ApiErrorState status={rooms.status} error={rooms.error} />;

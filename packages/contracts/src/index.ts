@@ -1,3 +1,5 @@
+// Dipasang lebih dulu agar pesan validasi bawaan berbahasa Indonesia.
+export * from './zod-messages.js';
 export * from './academics.js';
 export * from './attendance.js';
 export * from './audit.js';

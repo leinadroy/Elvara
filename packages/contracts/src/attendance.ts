@@ -69,6 +69,22 @@ export interface TeacherToday {
   homeroomClasses: { id: string; code: string }[];
   /** Sesi tambahan (ad hoc) yang dibuka pegawai ini pada hari ini. */
   adHocSessions: { id: string; classGroup: { id: string; code: string }; reason: string | null; status: SessionStatus; filled: number; total: number }[];
+  /** Sesi 7 hari terakhir (sebelum hari ini) yang dibuka pegawai ini atau untuk jam pelajarannya: jalan masuk ke koreksi. */
+  recentSessions: RecentSession[];
+}
+
+export interface RecentSession {
+  id: string;
+  date: string;
+  kind: 'SCHEDULED' | 'AD_HOC';
+  status: SessionStatus;
+  classGroup: { id: string; code: string };
+  subject: { code: string; name: string } | null;
+  startTime: string | null;
+  endTime: string | null;
+  filled: number;
+  total: number;
+  pendingCorrections: number;
 }
 
 export interface RosterRow {
