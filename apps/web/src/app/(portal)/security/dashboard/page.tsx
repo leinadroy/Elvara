@@ -3,8 +3,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import type { SecurityBoard } from "@smart-school/contracts";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Plus } from "lucide-react";
 import { ApiErrorState, LoadingBlock, PageHeader } from "@/components/page-states";
+import { IncidentCard } from "@/components/security/incident-bits";
 import { DutyNotice, PermitCard, VisitCard } from "@/components/security/security-bits";
 import { ROLE_AREA, homeFor } from "@/lib/areas";
 import { apiGet, getMe } from "@/lib/api-server";
@@ -43,13 +44,24 @@ async function Content() {
   const exitsOpen = b.exits.filter((e) => e.status === "APPROVED");
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-4">
+      <Link href="/security/incidents/new" className="inline-flex h-14 items-center justify-center gap-2 rounded-2xl bg-primary px-5 text-lg font-semibold text-primary-foreground hover:bg-primary/90">
+        <Plus className="size-6" aria-hidden="true" />Lapor insiden
+      </Link>
       <DutyNotice duty={b.duty} />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Tile label="Tamu di dalam" value={b.inside.length} href="/security/visits" />
         <Tile label="Dijadwalkan hari ini" value={b.expected.length} href="/security/visits#dijadwalkan" />
         <Tile label="Belum check-out" value={b.overdue.length} href="/security/visits" warn />
         <Tile label="Izin keluar belum dilepas" value={exitsOpen.length} href="/security/exit-permits" warn />
+        <Tile label="Insiden terbuka" value={b.incidents.length} href="/security/incidents?status=OPEN" warn />
+        <Tile label="Kendaraan di dalam" value={b.vehicles.inside} href="/security/vehicles" />
+        <Tile label="Kendaraan belum keluar" value={b.vehicles.notExited} href="/security/vehicles#belum-keluar" warn />
       </div>
+      {b.incidents.length > 0 && (
+        <Section title="Insiden terbuka" href="/security/incidents?status=OPEN">
+          <ul className="flex flex-col gap-2">{b.incidents.slice(0, 5).map((i) => <IncidentCard key={i.id} i={i} />)}</ul>
+        </Section>
+      )}
       {b.overdue.length > 0 && (
         <Section title="Belum check-out" href="/security/visits">
           <ul className="flex flex-col gap-2">{b.overdue.map((v) => <VisitCard key={v.id} v={v} />)}</ul>
@@ -68,7 +80,7 @@ async function Content() {
 export default function SecurityHomePage() {
   return (
     <>
-      <PageHeader title="Beranda keamanan" description="Tamu, izin keluar siswa, dan tugas jaga Anda hari ini." />
+      <PageHeader title="Beranda keamanan" description="Tamu, izin keluar siswa, insiden, kendaraan, dan tugas jaga Anda hari ini." />
       <Suspense fallback={<LoadingBlock rows={6} />}><Content /></Suspense>
     </>
   );

@@ -65,6 +65,14 @@ export const PERMISSIONS = [
   'visits:register',
   'exit-permits:request',
   'exit-permits:approve',
+  // R4b (ADR 0010)
+  'security-incidents:report',
+  'security-incidents:manage',
+  'security-incidents:read',
+  'parking:manage',
+  'vehicles:register',
+  'security-reports:read',
+  'security-reports:export',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 

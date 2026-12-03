@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isoDate } from './common.js';
+import { VisitVehicleSchema, type IncidentListItem, type VehicleType } from './security-r4b.js';
 
 // R4a Keamanan kampus (docs/prd-r4a.md, ADR 0009): pos jaga, tamu, izin keluar siswa.
 
@@ -95,6 +96,8 @@ export const WalkInVisitSchema = z
     endTime: time.optional().nullable(),
     badgeNo: optText(20),
     idChecked: z.literal(true, { error: 'Periksa identitas tamu lebih dahulu.' }),
+    /** R4b: kendaraan tamu dicatat masuk sekaligus. */
+    vehicle: VisitVehicleSchema.optional().nullable(),
   })
   .refine(needsVisitor, visitorMessage);
 
@@ -102,9 +105,15 @@ export const CheckInSchema = z.object({
   postId: z.uuid({ error: 'Pilih pos.' }),
   badgeNo: optText(20),
   idChecked: z.literal(true, { error: 'Periksa identitas tamu lebih dahulu.' }),
+  /** R4b: kendaraan tamu dicatat masuk sekaligus. */
+  vehicle: VisitVehicleSchema.optional().nullable(),
 });
 
-export const CheckOutSchema = z.object({ postId: z.uuid({ error: 'Pilih pos.' }) });
+export const CheckOutSchema = z.object({
+  postId: z.uuid({ error: 'Pilih pos.' }),
+  /** R4b: catat juga kendaraan tamu yang masih di dalam keluar. */
+  vehicleExit: z.boolean().default(false),
+});
 
 export const CancelVisitSchema = z.object({ reason: z.string().trim().min(3, { error: 'Isi alasan pembatalan.' }).max(200) });
 
@@ -134,6 +143,8 @@ export interface VisitView {
   /** Masih di dalam setelah jam rencana selesai + 30 menit, atau sudah lewat hari. */
   overdue: boolean;
   cancelReason: string | null;
+  /** R4b: kendaraan tamu yang tertaut (terakhir), bila ada. */
+  vehicle: { id: string; plate: string; type: VehicleType; status: 'INSIDE' | 'EXITED' } | null;
 }
 
 export interface VisitorMatch {
@@ -261,4 +272,8 @@ export interface SecurityBoard {
   needsReview: number;
   /** Koordinator: semua pos dan status jaga. */
   posts: SecurityPostView[] | null;
+  /** R4b: insiden terbuka di gedung tugas, yang saya laporkan, atau yang saya tangani (FR-34.6). */
+  incidents: IncidentListItem[];
+  /** R4b: kendaraan tamu/vendor di dalam gedung tugas. */
+  vehicles: { inside: number; notExited: number };
 }

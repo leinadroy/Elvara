@@ -18,6 +18,8 @@ import { RoomsService } from '../services/rooms.service.js';
 
 /** Ringkasan beranda per peran. Angka dihitung langsung dari data (tanpa cache) dan disaring sesuai izin. */
 import { ExitPermitsService } from '../security/exit-permits.service.js';
+import { IncidentsService } from '../security/incidents.service.js';
+import { VehiclesService } from '../security/vehicles.service.js';
 import { VisitsService } from '../security/visits.service.js';
 @ApiTags('Beranda')
 @Controller('dashboard')
@@ -37,6 +39,8 @@ export class DashboardController {
     private readonly ex: ExtracurricularService,
     private readonly visits: VisitsService,
     private readonly exitPermits: ExitPermitsService,
+    private readonly incidents: IncidentsService,
+    private readonly vehicles: VehiclesService,
   ) {}
 
   @Get('summary')
@@ -168,6 +172,22 @@ export class DashboardController {
     // FR-30.2 koordinator.
     if (p.has('security:coordinate') && role === 'ADMIN') {
       out.push({ key: 'visitors_inside', label: 'Tamu di dalam', value: await this.visits.insideCount(auth.schoolId), href: '/security/visits', definition: 'Kunjungan yang sudah check-in dan belum check-out, semua gedung.', source: 'visit' });
+    }
+    // R4b FR-34.7 koordinator, FR-34.8 kepala sekolah, penangan insiden.
+    if (p.has('security-incidents:manage') && role === 'ADMIN') {
+      const c = await this.incidents.counts(auth);
+      const v = await this.vehicles.counts(auth);
+      out.push({ key: 'incidents_untriaged', label: 'Insiden belum ditriase', value: c.untriaged, note: c.overdue ? `${c.overdue} lewat target` : undefined, warn: true, href: '/security/incidents?status=REPORTED', definition: 'Insiden berstatus dilaporkan atau dibuka kembali yang belum ditriase koordinator. Target: tinggi/darurat 15 menit, sedang 1 hari sekolah, rendah 3 hari sekolah.', source: 'security_incident' });
+      out.push({ key: 'incidents_urgent_open', label: 'Insiden tinggi/darurat terbuka', value: c.urgentOpen, warn: true, href: '/security/incidents?status=OPEN&level=EMERGENCY', definition: 'Insiden tingkat tinggi atau darurat yang belum selesai.', source: 'security_incident' });
+      out.push({ key: 'vehicles_inside', label: 'Kendaraan tamu/vendor di dalam', value: v.inside, note: v.notExited ? `${v.notExited} belum keluar saat pos tutup` : undefined, href: '/security/vehicles', definition: 'Kendaraan tamu, vendor, dan lainnya yang dicatat masuk dan belum dicatat keluar, semua gedung.', source: 'vehicle_visit' });
+    } else if (p.has('security-incidents:read') && role === 'MANAGEMENT') {
+      const c = await this.incidents.counts(auth);
+      const lv = c.byLevel!;
+      out.push({ key: 'incidents_open', label: 'Insiden keamanan terbuka', value: c.open, note: `Darurat ${lv.EMERGENCY} · tinggi ${lv.HIGH} · sedang ${lv.MEDIUM} · rendah ${lv.LOW}`, warn: lv.EMERGENCY + lv.HIGH > 0, href: '/security/incidents?status=OPEN', definition: 'Insiden yang belum selesai menurut tingkat terakhir. Laporan keamanan per periode ada di menu Keamanan.', source: 'security_incident' });
+    }
+    if (role !== 'SECURITY' && !p.has('security-incidents:manage')) {
+      const c = await this.incidents.counts(auth);
+      if (c.assignedToMe > 0) out.push({ key: 'incidents_assigned', label: 'Insiden yang saya tangani', value: c.assignedToMe, warn: true, href: '/security/incidents', definition: 'Insiden keamanan terbuka yang ditugaskan koordinator kepada Anda.', source: 'security_incident' });
     }
     // FR-30.4 pegawai host.
     if (p.has('visits:register') && auth.personId && role !== 'ADMIN') {

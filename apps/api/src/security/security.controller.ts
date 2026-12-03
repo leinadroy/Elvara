@@ -30,7 +30,9 @@ import { todayIn } from '../common/school-time.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { schoolTz } from '../services/service-helpers.js';
 import { ExitPermitsService } from './exit-permits.service.js';
+import { IncidentsService } from './incidents.service.js';
 import { SecurityDutyService } from './security-duty.service.js';
+import { VehiclesService } from './vehicles.service.js';
 import { VisitsService } from './visits.service.js';
 
 const StudentPickQuery = z.object({ q: z.string().trim().max(60).optional() });
@@ -44,6 +46,8 @@ export class SecurityController {
     private readonly duty: SecurityDutyService,
     private readonly visits: VisitsService,
     private readonly permits: ExitPermitsService,
+    private readonly incidents: IncidentsService,
+    private readonly vehicles: VehiclesService,
   ) {}
 
   // ───────────── Pos dan penugasan ─────────────
@@ -83,13 +87,15 @@ export class SecurityController {
   @RequirePermissions('security:operate')
   async board(@CurrentAuth() auth: AuthContext): Promise<SecurityBoard> {
     const duty = await this.duty.myDuty(auth);
-    const [inside, expected, exits, posts] = await Promise.all([
+    const [inside, expected, exits, posts, incidents, vehicles] = await Promise.all([
       this.visits.list(auth, { status: 'INSIDE' }, duty),
       this.visits.list(auth, { status: 'SCHEDULED' }, duty),
       this.permits.forGuards(auth, duty),
       duty.coordinator ? this.duty.posts(auth) : Promise.resolve(null),
+      this.incidents.list(auth, { status: 'OPEN' }),
+      this.vehicles.counts(auth, duty),
     ]);
-    return { duty, inside, expected, overdue: inside.filter((v) => v.overdue), exits, needsReview: exits.filter((e) => e.status === 'NEEDS_REVIEW').length, posts };
+    return { duty, inside, expected, overdue: inside.filter((v) => v.overdue), exits, needsReview: exits.filter((e) => e.status === 'NEEDS_REVIEW').length, posts, incidents: incidents.slice(0, 20), vehicles };
   }
 
   // ───────────── Tamu: petugas ─────────────
@@ -117,7 +123,7 @@ export class SecurityController {
   @HttpCode(204)
   @RequirePermissions('security:operate')
   checkOut(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Body({ schema: CheckOutSchema }) body: z.infer<typeof CheckOutSchema>, @Req() req: Request) {
-    return this.visits.checkOut(auth, id, body.postId, requestMeta(req));
+    return this.visits.checkOut(auth, id, body.postId, requestMeta(req), body.vehicleExit);
   }
 
   @Get('security/hosts')

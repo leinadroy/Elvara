@@ -13,6 +13,9 @@
  *   keamanan@smartschool.test  — Petugas keamanan, jaga Pos Gerbang Utama (Gedung A) setiap hari 06:00–22:00
  *   keamanan2@smartschool.test — Petugas keamanan, jaga Pos Gerbang Belakang (Gedung B) 06:00–14:00
  *
+ * Contoh R4b: area parkir per gedung, kendaraan pegawai (guru, kepala sekolah), dua kendaraan tamu/vendor di dalam
+ * Gedung A, empat insiden (selesai, ditangani, baru tingkat tinggi, dan satu bertanda rujukan keselamatan siswa).
+ *
  * Contoh R2 di 7A: nilai lengkap MTK/BIN/IPA, satu penilaian draf, tugas bernilai + latihan tanpa nilai,
  * rapor Andi menunggu persetujuan, rapor Bunga siap diajukan, rapor Citra masih kurang deskripsi IPA.
  */
@@ -707,6 +710,81 @@ async function main() {
       const [andiId, bungaId] = sevenA;
       await prisma.studentExitPermit.create({ data: { schoolId: school.id, studentId: andiId!, permitDate: d(t0), plannedTime: '13:00', reasonCategory: 'APPOINTMENT', reasonNote: 'Kontrol gigi', requestedById: waliUser.id, pickupGuardianId: wali.id } });
       await prisma.studentExitPermit.create({ data: { schoolId: school.id, studentId: bungaId!, permitDate: d(t0), plannedTime: '11:00', reasonCategory: 'FAMILY', reasonNote: 'Acara keluarga', requestedById: guruUser.id, pickupName: 'Joko Lestari', pickupRelation: 'Paman', exitPostId: postA.id, status: 'APPROVED', decidedById: admin.id, decidedAt: new Date(), version: 2 } });
+    }
+  }
+
+  // R4b (ADR 0010): area parkir, kendaraan pegawai, kendaraan tamu/vendor di dalam, insiden di berbagai status.
+  {
+    const tz = school.timezone;
+    const t0 = todayIn(tz);
+    const y = addDays(t0, -1);
+    const [gA, gB] = await Promise.all(['A', 'B'].map((code) => prisma.building.findFirstOrThrow({ where: { schoolId: school.id, code } })));
+    const postA = await prisma.securityPost.findUniqueOrThrow({ where: { roomId: (await roomByCode('A-POS')).id } });
+    const user = (email: string) => prisma.user.findUniqueOrThrow({ where: { email } });
+    const [guard, guard2, kepsekU, stafU] = await Promise.all(['keamanan@smartschool.test', 'keamanan2@smartschool.test', 'kepsek@smartschool.test', 'staf@smartschool.test'].map(user));
+    const areaA = await prisma.parkingArea.upsert({ where: { buildingId_name: { buildingId: gA.id, name: 'Parkir tamu depan' } }, create: { schoolId: school.id, buildingId: gA.id, name: 'Parkir tamu depan', capacity: 12 }, update: {} });
+    await prisma.parkingArea.upsert({ where: { buildingId_name: { buildingId: gB.id, name: 'Parkir motor belakang' } }, create: { schoolId: school.id, buildingId: gB.id, name: 'Parkir motor belakang', capacity: 40 }, update: {} });
+    const vehicle = (plate: string, type: 'MOTORCYCLE' | 'CAR' | 'TRUCK', ownerEmployeeId: string | null = null) => {
+      const plateNormalized = plate.replace(/[^A-Z0-9]/g, '');
+      return prisma.vehicle.upsert({ where: { schoolId_plateNormalized: { schoolId: school.id, plateNormalized } }, create: { schoolId: school.id, plate, plateNormalized, type, ownerEmployeeId }, update: {} });
+    };
+    await vehicle('B 4821 KTA', 'MOTORCYCLE', await emp('P-003'));
+    await vehicle('B 1907 SKL', 'CAR', await emp('P-002'));
+    if (!(await prisma.vehicleVisit.findFirst({ where: { schoolId: school.id } }))) {
+      const tamu = await vehicle('B 2210 DKP', 'CAR');
+      const galon = await vehicle('B 9134 JX', 'TRUCK');
+      const kurir = await vehicle('D 3307 RA', 'MOTORCYCLE');
+      const inside = await prisma.visit.findFirst({ where: { schoolId: school.id, status: 'INSIDE', visitor: { fullName: 'Rina Wulandari' } } });
+      const base = { schoolId: school.id, buildingId: gA.id, entryById: guard.id, entryPostId: postA.id };
+      await prisma.vehicleVisit.create({ data: { ...base, vehicleId: tamu.id, visitId: inside?.id ?? null, category: 'GUEST', purpose: 'Monitoring program sekolah', parkingAreaId: areaA.id, entryAt: atTimeIn(t0, '08:04', tz) } });
+      await prisma.vehicleVisit.create({ data: { ...base, vehicleId: galon.id, category: 'VENDOR', purpose: 'Kirim galon air', driverName: 'Sopir Galon', parkingAreaId: areaA.id, entryAt: atTimeIn(t0, '09:15', tz) } });
+      await prisma.vehicleVisit.create({ data: { ...base, vehicleId: kurir.id, category: 'VENDOR', purpose: 'Antar paket', status: 'EXITED', entryAt: atTimeIn(y, '13:20', tz), exitAt: atTimeIn(y, '13:35', tz), exitById: guard.id, exitPostId: postA.id } });
+    }
+    if (!(await prisma.securityIncident.findFirst({ where: { schoolId: school.id } }))) {
+      const yr = t0.slice(0, 4);
+      const lab = await roomByCode('A-LAB');
+      const at = (date: string, time: string) => atTimeIn(date, time, tz);
+      const inc = async (n: number, data: Omit<Parameters<typeof prisma.securityIncident.create>[0]['data'], 'schoolId' | 'incidentNo'>, events: { actorId: string; action: string; fromStatus?: 'REPORTED' | 'TRIAGED' | 'IN_PROGRESS' | 'RESOLVED' | 'REOPENED'; toStatus?: 'REPORTED' | 'TRIAGED' | 'IN_PROGRESS' | 'RESOLVED' | 'REOPENED'; note?: string; at: Date }[]) => {
+        const r = await prisma.securityIncident.create({ data: { ...data, schoolId: school.id, incidentNo: `INS-${yr}-${String(n).padStart(4, '0')}` } as never });
+        for (const e of events) await prisma.securityIncidentEvent.create({ data: { incidentId: r.id, actorId: e.actorId, action: e.action, fromStatus: e.fromStatus ?? null, toStatus: e.toStatus ?? null, note: e.note ?? null, occurredAt: e.at } });
+        return r;
+      };
+      await inc(1, {
+        category: 'THEFT', level: 'LOW', status: 'RESOLVED', occurredAt: at(addDays(t0, -6), '12:30'), createdAt: at(addDays(t0, -6), '12:45'), buildingId: gB.id, locationNote: 'Parkir motor belakang',
+        title: 'Helm siswa hilang di parkir motor', description: 'Siswa melapor helm hitam hilang dari motor yang diparkir sejak pagi.', initialAction: 'Mencatat ciri helm dan memeriksa area parkir.',
+        reportedById: guard2.id, handlerUserId: guard2.id, triageDueAt: at(addDays(t0, -3), '12:45'), triagedAt: at(addDays(t0, -6), '13:30'), resolvedAt: at(addDays(t0, -5), '10:00'),
+        resolutionSummary: 'Helm ditemukan tertukar dengan milik siswa lain dan sudah dikembalikan.', version: 3,
+      }, [
+        { actorId: guard2.id, action: 'REPORTED', toStatus: 'REPORTED', at: at(addDays(t0, -6), '12:45') },
+        { actorId: admin.id, action: 'TRIAGED', fromStatus: 'REPORTED', toStatus: 'TRIAGED', at: at(addDays(t0, -6), '13:30') },
+        { actorId: admin.id, action: 'RESOLVED', fromStatus: 'TRIAGED', toStatus: 'RESOLVED', note: 'Helm ditemukan tertukar dengan milik siswa lain dan sudah dikembalikan.', at: at(addDays(t0, -5), '10:00') },
+      ]);
+      await inc(2, {
+        category: 'VANDALISM', level: 'MEDIUM', status: 'IN_PROGRESS', occurredAt: at(y, '15:10'), createdAt: at(y, '15:20'), buildingId: gA.id, roomId: lab.id,
+        title: 'Kaca jendela lab IPA retak', description: 'Kaca jendela sisi lorong retak memanjang, diduga terkena bola saat jam pulang.', initialAction: 'Area di bawah jendela dipasang tanda hati-hati.',
+        reportedById: guard.id, handlerUserId: stafU.id, triageDueAt: at(t0, '15:20'), triagedAt: at(y, '16:00'), version: 2,
+      }, [
+        { actorId: guard.id, action: 'REPORTED', toStatus: 'REPORTED', at: at(y, '15:20') },
+        { actorId: admin.id, action: 'TRIAGED', fromStatus: 'REPORTED', toStatus: 'TRIAGED', at: at(y, '16:00') },
+        { actorId: stafU.id, action: 'NOTE', fromStatus: 'TRIAGED', toStatus: 'IN_PROGRESS', note: 'Sudah dicek, perlu penggantian kaca. Menunggu tiket perbaikan.', at: at(t0, '07:30') },
+      ]);
+      const now = new Date();
+      const recent = new Date(now.getTime() - 50 * 60 * 1000);
+      await inc(3, {
+        category: 'INTRUDER', level: 'HIGH', status: 'REPORTED', occurredAt: recent, createdAt: recent, buildingId: gA.id, locationNote: 'Pagar samping dekat kantin',
+        title: 'Orang tidak dikenal memanjat pagar samping', description: 'Seorang pria tanpa badge terlihat memanjat pagar samping lalu pergi ke arah jalan saat ditegur.', initialAction: 'Ditegur dari pos, area pagar diperiksa.',
+        reportedById: guard.id, triageDueAt: new Date(recent.getTime() + 15 * 60 * 1000),
+      }, [{ actorId: guard.id, action: 'REPORTED', toStatus: 'REPORTED', at: recent }]);
+      const r4 = await inc(4, {
+        category: 'VIOLENCE', level: 'MEDIUM', status: 'TRIAGED', occurredAt: at(y, '10:05'), createdAt: at(y, '10:20'), buildingId: gA.id, locationNote: 'Kantin',
+        title: 'Perkelahian siswa di kantin', description: 'Dua siswa saling dorong saat istirahat; satu siswa lecet di siku dan dibawa ke ruang guru.', initialAction: 'Dipisahkan, siswa yang lecet diobati.',
+        reportedById: guard.id, handlerUserId: kepsekU.id, referral: true, triageDueAt: at(t0, '10:20'), triagedAt: at(y, '11:00'), version: 1,
+      }, [
+        { actorId: guard.id, action: 'REPORTED', toStatus: 'REPORTED', note: 'Ditandai perlu rujukan keselamatan siswa.', at: at(y, '10:20') },
+        { actorId: admin.id, action: 'TRIAGED', fromStatus: 'REPORTED', toStatus: 'TRIAGED', at: at(y, '11:00') },
+      ]);
+      await prisma.securityIncidentParty.create({ data: { incidentId: r4.id, kind: 'STUDENT', role: 'VICTIM', studentId: sevenA[1]!, createdById: guard.id } });
+      await prisma.securityIncidentParty.create({ data: { incidentId: r4.id, kind: 'OTHER', role: 'WITNESS', name: 'Penjaga kantin', createdById: guard.id } });
     }
   }
 

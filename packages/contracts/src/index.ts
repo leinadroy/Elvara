@@ -20,3 +20,4 @@ export * from './calendar.js';
 export * from './grading.js';
 export * from './services.js';
 export * from './security.js';
+export * from './security-r4b.js';

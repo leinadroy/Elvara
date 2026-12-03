@@ -16,7 +16,7 @@ export const MODULES: Record<ModuleKey, { label: string; infographic: string }> 
 };
 
 const ROUTES: [RegExp, ModuleKey][] = [
-  [/^\/(security|visits|exit-permits|guardian\/exit-permits|student\/exit-permits)/, "keamanan"],
+  [/^\/(security|visits|vehicles|exit-permits|guardian\/exit-permits|student\/exit-permits)/, "keamanan"],
   [/^\/library/, "perpustakaan"],
   [/^\/facilities/, "fasilitas"],
   [/^\/maintenance/, "aset"],

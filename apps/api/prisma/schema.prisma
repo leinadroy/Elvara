@@ -185,6 +185,9 @@ model Building {
   floors        Floor[]
   announcements Announcement[]
   visits        Visit[]
+  incidents     SecurityIncident[]
+  parkingAreas  ParkingArea[]
+  vehicleVisits VehicleVisit[]
 
   @@unique([schoolId, code])
   @@map("building")
@@ -249,6 +252,7 @@ model Room {
   extracurriculars Extracurricular[]
   securityPost     SecurityPost?
   visits           Visit[]
+  incidents        SecurityIncident[]
 
   @@unique([buildingId, code])
   @@map("room")
@@ -440,7 +444,8 @@ model Student {
 
   achievements Achievement[]
 
-  exitPermits StudentExitPermit[]
+  exitPermits     StudentExitPermit[]
+  incidentParties SecurityIncidentParty[]
 
   @@unique([schoolId, nis])
   @@unique([schoolId, nisn])
@@ -495,6 +500,9 @@ model Employee {
   maintenancePlans MaintenancePlan[]
 
   hostedVisits Visit[]
+
+  vehicles        Vehicle[]
+  incidentParties SecurityIncidentParty[]
 
   @@unique([schoolId, employeeNumber])
   @@unique([schoolId, nip])
@@ -2010,6 +2018,9 @@ model MaintenanceTicket {
   events TicketEvent[]
   block  RoomBlock?
 
+  /// R4b: tiket yang dibuat dari insiden keamanan (FR-31.7).
+  incident SecurityIncident?
+
   materials TicketMaterial[]
 
   @@unique([schoolId, ticketNo])
@@ -2392,6 +2403,8 @@ model SecurityPost {
 
   checkIns    Visit[]               @relation("VisitCheckInPost")
   checkOuts   Visit[]               @relation("VisitCheckOutPost")
+  vehicleIns  VehicleVisit[]        @relation("VehicleEntryPost")
+  vehicleOuts VehicleVisit[]        @relation("VehicleExitPost")
   exitPermits StudentExitPermit[]
   releases    StudentReleaseEvent[]
 
@@ -2457,6 +2470,9 @@ model Visit {
   createdById       String        @db.Uuid
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
+
+  vehicleVisits   VehicleVisit[]
+  incidentParties SecurityIncidentParty[]
 
   @@index([schoolId, status, plannedStart])
   @@index([schoolId, buildingId, plannedStart])
@@ -2531,4 +2547,244 @@ model StudentReleaseEvent {
 
   @@index([postId, releasedAt])
   @@map("student_release_event")
+}
+
+// ───────────────────────── R4b: insiden keamanan, kendaraan (ADR 0010) ─────────────────────────
+
+enum IncidentCategory {
+  THEFT
+  VANDALISM
+  INTRUDER
+  VIOLENCE
+  ACCIDENT
+  FIRE_HAZARD
+  DISORDER
+  OTHER
+}
+
+enum IncidentLevel {
+  LOW
+  MEDIUM
+  HIGH
+  EMERGENCY
+}
+
+enum IncidentStatus {
+  REPORTED
+  TRIAGED
+  IN_PROGRESS
+  RESOLVED
+  REOPENED
+}
+
+/// Insiden keamanan (PRD R4b E31). Tidak dihapus; setiap perubahan tercatat di security_incident_event.
+model SecurityIncident {
+  id                      String             @id @default(uuid()) @db.Uuid
+  schoolId                String             @db.Uuid
+  /// Nomor unik per sekolah, mis. INS-2026-0007.
+  incidentNo              String
+  category                IncidentCategory
+  level                   IncidentLevel
+  status                  IncidentStatus     @default(REPORTED)
+  occurredAt              DateTime
+  buildingId              String?            @db.Uuid
+  building                Building?          @relation(fields: [buildingId], references: [id])
+  roomId                  String?            @db.Uuid
+  room                    Room?              @relation(fields: [roomId], references: [id])
+  /// Keterangan area bila bukan ruang, mis. "parkir motor".
+  locationNote            String?
+  title                   String
+  description             String
+  initialAction           String?
+  reportedById            String             @db.Uuid
+  /// Pengguna yang menangani (pegawai aktif berakun).
+  handlerUserId           String?            @db.Uuid
+  /// Perlu rujukan keselamatan siswa: uraian, pihak, dan bukti dibatasi (FR-31.6).
+  referral                Boolean            @default(false)
+  resolutionSummary       String?
+  /// Batas triase sesuai tingkat; dihitung saat dilaporkan dan saat dibuka kembali.
+  triageDueAt             DateTime
+  triagedAt               DateTime?
+  resolvedAt              DateTime?
+  triageOverdueNotifiedAt DateTime?
+  maintenanceTicketId     String?            @unique @db.Uuid
+  maintenanceTicket       MaintenanceTicket? @relation(fields: [maintenanceTicketId], references: [id])
+  /// Version check untuk perubahan bersamaan (409).
+  version                 Int                @default(0)
+  createdAt               DateTime           @default(now())
+  updatedAt               DateTime           @updatedAt
+
+  events      SecurityIncidentEvent[]
+  parties     SecurityIncidentParty[]
+  attachments SecurityIncidentAttachment[]
+
+  @@unique([schoolId, incidentNo])
+  @@index([schoolId, status, occurredAt])
+  @@index([schoolId, buildingId, status])
+  @@index([handlerUserId, status])
+  @@index([reportedById])
+  @@map("security_incident")
+}
+
+model SecurityIncidentEvent {
+  id         String           @id @default(uuid()) @db.Uuid
+  incidentId String           @db.Uuid
+  incident   SecurityIncident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  actorId    String           @db.Uuid
+  /// REPORTED, TRIAGED, NOTE, RESOLVED, REOPENED, REFERRAL_SET, REFERRAL_CLEARED, PARTY_ADDED, PARTY_REMOVED, ATTACHMENT_ADDED, TICKET_CREATED.
+  action     String
+  fromStatus IncidentStatus?
+  toStatus   IncidentStatus?
+  note       String?
+  occurredAt DateTime         @default(now())
+
+  @@index([incidentId, occurredAt])
+  @@map("security_incident_event")
+}
+
+enum IncidentPartyKind {
+  STUDENT
+  EMPLOYEE
+  VISITOR
+  OTHER
+}
+
+enum IncidentPartyRole {
+  VICTIM
+  SUSPECT
+  WITNESS
+  INVOLVED
+}
+
+model SecurityIncidentParty {
+  id          String            @id @default(uuid()) @db.Uuid
+  incidentId  String            @db.Uuid
+  incident    SecurityIncident  @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  kind        IncidentPartyKind
+  role        IncidentPartyRole
+  studentId   String?           @db.Uuid
+  student     Student?          @relation(fields: [studentId], references: [id])
+  employeeId  String?           @db.Uuid
+  employee    Employee?         @relation(fields: [employeeId], references: [id])
+  visitId     String?           @db.Uuid
+  visit       Visit?            @relation(fields: [visitId], references: [id])
+  /// Nama orang lain (jenis OTHER).
+  name        String?
+  note        String?
+  createdById String            @db.Uuid
+  createdAt   DateTime          @default(now())
+
+  @@index([incidentId])
+  @@map("security_incident_party")
+}
+
+model SecurityIncidentAttachment {
+  id           String           @id @default(uuid()) @db.Uuid
+  incidentId   String           @db.Uuid
+  incident     SecurityIncident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  sha256       String
+  storageKey   String           @unique
+  uploadedById String           @db.Uuid
+  createdAt    DateTime         @default(now())
+
+  @@index([incidentId])
+  @@map("security_incident_attachment")
+}
+
+model ParkingArea {
+  id         String   @id @default(uuid()) @db.Uuid
+  schoolId   String   @db.Uuid
+  buildingId String   @db.Uuid
+  building   Building @relation(fields: [buildingId], references: [id])
+  name       String
+  /// Kapasitas perkiraan (opsional).
+  capacity   Int?
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  vehicleVisits VehicleVisit[]
+
+  @@unique([buildingId, name])
+  @@index([schoolId])
+  @@map("parking_area")
+}
+
+enum VehicleType {
+  MOTORCYCLE
+  CAR
+  TRUCK
+  OTHER
+}
+
+enum VehicleCategory {
+  GUEST
+  VENDOR
+  OTHER
+}
+
+enum VehicleVisitStatus {
+  INSIDE
+  EXITED
+}
+
+/// Kendaraan menurut nomor polisi ternormalisasi. Kendaraan pegawai punya pemilik dan tidak dicatat harian.
+model Vehicle {
+  id              String      @id @default(uuid()) @db.Uuid
+  schoolId        String      @db.Uuid
+  /// Nomor polisi seperti diketik (dirapikan), mis. "B 1234 XYZ".
+  plate           String
+  /// Huruf besar tanpa spasi/tanda baca; ANON-<id> setelah disamarkan.
+  plateNormalized String
+  type            VehicleType
+  ownerEmployeeId String?     @db.Uuid
+  owner           Employee?   @relation(fields: [ownerEmployeeId], references: [id])
+  anonymizedAt    DateTime?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  visits VehicleVisit[]
+
+  @@unique([schoolId, plateNormalized])
+  @@index([ownerEmployeeId])
+  @@map("vehicle")
+}
+
+/// Kendaraan tamu/vendor masuk dan keluar di pos (PRD R4b E32).
+model VehicleVisit {
+  id            String             @id @default(uuid()) @db.Uuid
+  schoolId      String             @db.Uuid
+  vehicleId     String             @db.Uuid
+  vehicle       Vehicle            @relation(fields: [vehicleId], references: [id])
+  visitId       String?            @db.Uuid
+  visit         Visit?             @relation(fields: [visitId], references: [id])
+  category      VehicleCategory
+  purpose       String?
+  driverName    String?
+  buildingId    String             @db.Uuid
+  building      Building           @relation(fields: [buildingId], references: [id])
+  parkingAreaId String?            @db.Uuid
+  parkingArea   ParkingArea?       @relation(fields: [parkingAreaId], references: [id])
+  status        VehicleVisitStatus @default(INSIDE)
+  entryAt       DateTime
+  entryById     String             @db.Uuid
+  entryPostId   String             @db.Uuid
+  entryPost     SecurityPost       @relation("VehicleEntryPost", fields: [entryPostId], references: [id])
+  exitAt        DateTime?
+  exitById      String?            @db.Uuid
+  exitPostId    String?            @db.Uuid
+  exitPost      SecurityPost?      @relation("VehicleExitPost", fields: [exitPostId], references: [id])
+  /// Masuk antrean "belum keluar" (pos tutup) dan sudah diberitahukan.
+  notExitedAt   DateTime?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  @@index([schoolId, status, buildingId])
+  @@index([schoolId, entryAt])
+  @@index([vehicleId, entryAt])
+  @@index([visitId])
+  @@map("vehicle_visit")
 }

@@ -17,7 +17,7 @@ type MenuDef = {
   needsPerson?: boolean;
 };
 
-export type MenuIcon = "home" | "child" | "students" | "staff" | "family" | "users" | "building" | "calendar" | "upload" | "log" | "inbox" | "profile" | "lock" | "classes" | "timetable" | "attendance" | "settings" | "megaphone" | "bell" | "chart" | "book" | "wrench" | "trophy" | "door" | "package" | "shield" | "visitor" | "exit";
+export type MenuIcon = "home" | "child" | "students" | "staff" | "family" | "users" | "building" | "calendar" | "upload" | "log" | "inbox" | "profile" | "lock" | "classes" | "timetable" | "attendance" | "settings" | "megaphone" | "bell" | "chart" | "book" | "wrench" | "trophy" | "door" | "package" | "shield" | "visitor" | "exit" | "alert" | "car";
 
 export type MenuItem = Pick<MenuDef, "href" | "label" | "group" | "icon" | "keywords">;
 
@@ -57,9 +57,14 @@ const MENU: MenuDef[] = [
   { href: "/guardian/extracurriculars", label: "Ekskul anak", group: "Utama", icon: "trophy", roles: ["GUARDIAN"], keywords: "ekstrakurikuler klub" },
   { href: "/security/visits", label: "Tamu di pos", group: "Keamanan", icon: "visitor", permission: "security:operate", keywords: "tamu check-in check-out badge pengunjung satpam" },
   { href: "/security/exit-permits", label: "Pelepasan siswa", group: "Keamanan", icon: "exit", permission: "security:operate", keywords: "izin keluar jemput penjemput pulang awal satpam" },
+  { href: "/security/incidents", label: "Insiden keamanan", group: "Keamanan", icon: "alert", anyPermission: ["security-incidents:report", "security-incidents:read", "security-incidents:manage"], keywords: "insiden kejadian lapor pencurian perkelahian penyusup kerusakan darurat" },
+  { href: "/security/vehicles", label: "Kendaraan di pos", group: "Keamanan", icon: "car", permission: "security:operate", keywords: "kendaraan parkir mobil motor nomor polisi plat tamu vendor" },
   { href: "/security/posts", label: "Pos jaga", group: "Keamanan", icon: "shield", permission: "security:operate", keywords: "pos petugas keamanan satpam bertugas jaga" },
+  { href: "/security/parking", label: "Area parkir", group: "Keamanan", icon: "car", permission: "parking:manage", keywords: "parkir area kapasitas kendaraan pegawai" },
+  { href: "/security/reports", label: "Laporan keamanan", group: "Keamanan", icon: "chart", permission: "security-reports:read", keywords: "laporan keamanan rekap tamu insiden kendaraan ekspor csv waktu respons" },
   { href: "/exit-permits", label: "Izin keluar siswa", group: "Keamanan", icon: "exit", permission: "exit-permits:approve", keywords: "izin keluar pulang awal jemput persetujuan wali kelas" },
   { href: "/visits", label: "Tamu saya", group: "Keamanan", icon: "visitor", permission: "visits:register", keywords: "tamu praregistrasi kunjungan pengunjung" },
+  { href: "/vehicles", label: "Kendaraan saya", group: "Akun saya", icon: "car", permission: "vehicles:register", needsPerson: true, keywords: "kendaraan pribadi nomor polisi plat motor mobil parkir" },
   { href: "/guardian/exit-permits", label: "Izin keluar anak", group: "Utama", icon: "exit", roles: ["GUARDIAN"], keywords: "izin pulang awal jemput sakit" },
   { href: "/student/exit-permits", label: "Izin keluar saya", group: "Utama", icon: "exit", roles: ["STUDENT"], keywords: "izin pulang awal jemput" },
   { href: "/library", label: "Katalog perpustakaan", group: "Layanan", icon: "book", keywords: "buku pustaka cari judul pengarang isbn" },

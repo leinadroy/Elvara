@@ -311,3 +311,17 @@ Ditambahkan untuk [PRD R4a](prd-r4a.md) dengan aturan default [ADR 0009](adr/000
 | `student_exit_permit` | `studentId`, `permitDate`, `plannedTime`, `reasonCategory`, `reasonNote`, `requestedById`, penjemput (`pickupGuardianId` atau `pickupName` + `pickupRelation`), `exitPostId`, `status` (`SUBMITTED`/`APPROVED`/`REJECTED`/`CANCELLED`/`RELEASED`/`NEEDS_REVIEW`/`EXPIRED`), keputusan, `reviewNote`, `version` | Berlaku satu hari; satu izin berjalan per siswa per tanggal. Keputusan memakai `version` (optimistic lock). Penjemput wali harus tautan terverifikasi dengan `canPickUp` |
 | `student_release_event` | `permitId` (unik), `guardUserId`, `postId`, `pickupDescription`, `releasedAt` | Satu pelepasan per izin |
 | `student_guardian` (+`canPickUp`) | boleh menjemput | Terpisah dari hak portal. Default saat menautkan: ya untuk Ayah/Ibu; migrasi memberi hak jemput ke tautan Ayah/Ibu yang ada |
+
+## R4b Insiden keamanan dan kendaraan (7 tabel baru)
+
+Ditambahkan untuk [PRD R4b](prd-r4b.md) dengan aturan default [ADR 0010](adr/0010-r4b-insiden-kendaraan.md). Izin baru `security-incidents:report|manage|read`, `parking:manage`, `vehicles:register`, `security-reports:read|export`.
+
+| Tabel | Kolom utama | Aturan |
+| --- | --- | --- |
+| `security_incident` | `incidentNo` (unik per sekolah, `INS-YYYY-NNNN`), `category`, `level` (`LOW`/`MEDIUM`/`HIGH`/`EMERGENCY`), `status` (`REPORTED`/`TRIAGED`/`IN_PROGRESS`/`RESOLVED`/`REOPENED`), `occurredAt`, `buildingId`, `roomId`, `locationNote`, `title`, `description`, `initialAction`, `reportedById`, `handlerUserId`, `referral`, `resolutionSummary`, `triageDueAt`, `triagedAt`, `resolvedAt`, `triageOverdueNotifiedAt`, `maintenanceTicketId` (unik), `version` | Tidak dihapus. Perubahan status memakai `version` (409 bila berbeda). Target triase: darurat/tinggi 15 menit, sedang 1 hari sekolah, rendah 3 hari sekolah. Bertanda `referral`: uraian, bukti, dan pihak hanya untuk pelapor, koordinator, dan kepala sekolah |
+| `security_incident_event` | `incidentId`, `action`, `fromStatus`, `toStatus`, `note`, `actorId`, `occurredAt` | Jejak setiap perubahan; hanya ditambah |
+| `security_incident_party` | `incidentId`, `kind` (`STUDENT`/`EMPLOYEE`/`VISITOR`/`OTHER`), `studentId`/`employeeId`/`visitId` atau `name`, `role` (`VICTIM`/`SUSPECT`/`WITNESS`/`INVOLVED`), `note` | Hanya terlihat oleh yang boleh membaca uraian |
+| `security_incident_attachment` | `incidentId`, `fileName`, `mimeType`, `sizeBytes`, `sha256`, `storageKey`, `uploadedById` | File privat, maks. 5 per insiden, 5 MB; setiap unduhan diaudit |
+| `parking_area` | `buildingId`, `name` (unik per gedung), `capacity`, `isActive` | Keterisian dihitung dari kendaraan berstatus di dalam (perkiraan) |
+| `vehicle` | `plate`, `plateNormalized` (unik per sekolah), `type`, `ownerEmployeeId`, `anonymizedAt` | Kendaraan pegawai maks. 5 per orang, dilepas saat pegawai nonaktif. Pencarian petugas hanya menampilkan nama pemilik dan jenis |
+| `vehicle_visit` | `vehicleId`, `visitId`, `category` (`GUEST`/`VENDOR`/`OTHER`), `purpose`, `driverName`, `buildingId`, `parkingAreaId`, `status` (`INSIDE`/`EXITED`), masuk/keluar (waktu, petugas, pos), `notExitedAt` | Kendaraan pegawai terdaftar tidak dicatat harian. Satu kunjungan berjalan per kendaraan. Masih di dalam setelah shift pos terakhir hari itu → `notExitedAt` + notifikasi sekali. Nomor polisi dan nama pengemudi disamarkan sesuai retensi tamu (12 bulan) tanpa menghapus baris |

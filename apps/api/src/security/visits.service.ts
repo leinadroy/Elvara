@@ -11,6 +11,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { type Db, schoolTz, USER_NAME_SELECT, userName } from '../services/service-helpers.js';
 import { postName, SecurityDutyService } from './security-duty.service.js';
+import { VehiclesService } from './vehicles.service.js';
 
 /** Tamu dianggap terlambat check-out 30 menit setelah jam rencana selesai (ADR 0009). */
 export const OVERDUE_GRACE_MS = 30 * 60 * 1000;
@@ -23,6 +24,7 @@ export const VISIT_INCLUDE = {
   room: { select: { id: true, code: true, name: true } },
   checkInPost: POST_SELECT,
   checkOutPost: POST_SELECT,
+  vehicleVisits: { select: { id: true, status: true, vehicle: { select: { plate: true, type: true } } }, orderBy: { entryAt: 'desc' }, take: 1 },
 } satisfies Prisma.VisitInclude;
 type VisitRow = Prisma.VisitGetPayload<{ include: typeof VISIT_INCLUDE }>;
 
@@ -44,6 +46,7 @@ export class VisitsService {
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
     private readonly duty: SecurityDutyService,
+    private readonly vehicles: VehiclesService,
   ) {}
 
   async views(db: Db, rows: VisitRow[], tz: string, now = new Date()): Promise<VisitView[]> {
@@ -73,6 +76,7 @@ export class VisitsService {
         checkOut: r.checkOutAt ? { at: r.checkOutAt.toISOString(), post: pn(r.checkOutPost), by: name(r.checkOutById) } : null,
         overdue: isOverdue(r, tz, now),
         cancelReason: r.cancelReason,
+        vehicle: r.vehicleVisits[0] ? { id: r.vehicleVisits[0].id, plate: r.vehicleVisits[0].vehicle.plate, type: r.vehicleVisits[0].vehicle.type, status: r.vehicleVisits[0].status } : null,
       };
     });
   }
@@ -183,7 +187,8 @@ export class VisitsService {
           checkInAt: now, checkInById: auth.userId, checkInPostId: post.id, arrivalNotifiedAt: now, createdById: auth.userId,
         },
       });
-      await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'visit.walk_in', entityType: 'visit', entityId: v.id, requestId: meta.requestId, metadata: { postId: post.id, buildingId: input.buildingId } }, tx);
+      if (input.vehicle) await this.vehicles.enterInTx(tx, { schoolId: auth.schoolId, userId: auth.userId, postId: post.id, buildingId: input.buildingId, visitId: v.id, category: 'GUEST', purpose: input.purpose }, input.vehicle);
+      await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'visit.walk_in', entityType: 'visit', entityId: v.id, requestId: meta.requestId, metadata: { postId: post.id, buildingId: input.buildingId, vehicle: !!input.vehicle } }, tx);
       return v.id;
     });
     await this.notifyHost(id);
@@ -191,7 +196,7 @@ export class VisitsService {
   }
 
   async checkIn(auth: AuthContext, id: string, input: z.infer<typeof CheckInSchema>, meta: RequestMeta) {
-    const v = await this.prisma.visit.findFirst({ where: { id, schoolId: auth.schoolId }, select: { id: true, status: true, buildingId: true, plannedStart: true } });
+    const v = await this.prisma.visit.findFirst({ where: { id, schoolId: auth.schoolId }, select: { id: true, status: true, buildingId: true, plannedStart: true, purpose: true } });
     if (!v) throw new NotFoundException('Kunjungan tidak ditemukan.');
     const duty = await this.duty.myDuty(auth);
     const post = await this.duty.assertOnPost(auth, input.postId, duty);
@@ -200,23 +205,29 @@ export class VisitsService {
     const tz = await schoolTz(this.prisma, auth.schoolId);
     if (localParts(v.plannedStart, tz).date !== todayIn(tz)) throw conflict('Kunjungan ini dijadwalkan untuk hari lain. Daftarkan sebagai tamu datang langsung bila tamu sudah tiba.');
     const now = new Date();
-    const n = await this.prisma.visit.updateMany({
-      where: { id, status: 'SCHEDULED' },
-      data: { status: 'INSIDE', idChecked: true, badgeNo: input.badgeNo ?? null, checkInAt: now, checkInById: auth.userId, checkInPostId: post.id },
+    await this.prisma.$transaction(async (tx) => {
+      const n = await tx.visit.updateMany({
+        where: { id, status: 'SCHEDULED' },
+        data: { status: 'INSIDE', idChecked: true, badgeNo: input.badgeNo ?? null, checkInAt: now, checkInById: auth.userId, checkInPostId: post.id },
+      });
+      if (!n.count) throw conflict('Kunjungan ini sudah diproses petugas lain.');
+      if (input.vehicle) await this.vehicles.enterInTx(tx, { schoolId: auth.schoolId, userId: auth.userId, postId: post.id, buildingId: v.buildingId, visitId: id, category: 'GUEST', purpose: v.purpose }, input.vehicle);
+      await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'visit.check_in', entityType: 'visit', entityId: id, requestId: meta.requestId, metadata: { postId: post.id, badgeNo: input.badgeNo ?? null, vehicle: !!input.vehicle } }, tx);
     });
-    if (!n.count) throw conflict('Kunjungan ini sudah diproses petugas lain.');
-    await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'visit.check_in', entityType: 'visit', entityId: id, requestId: meta.requestId, metadata: { postId: post.id, badgeNo: input.badgeNo ?? null } });
     await this.notifyHost(id);
   }
 
   /** Check-out boleh di pos mana pun yang sedang dijaga petugas (ADR 0009). */
-  async checkOut(auth: AuthContext, id: string, postId: string, meta: RequestMeta) {
+  async checkOut(auth: AuthContext, id: string, postId: string, meta: RequestMeta, vehicleExit = false) {
     const v = await this.prisma.visit.findFirst({ where: { id, schoolId: auth.schoolId }, select: { id: true, status: true } });
     if (!v) throw new NotFoundException('Kunjungan tidak ditemukan.');
     const post = await this.duty.assertOnPost(auth, postId);
-    const n = await this.prisma.visit.updateMany({ where: { id, status: 'INSIDE' }, data: { status: 'COMPLETED', checkOutAt: new Date(), checkOutById: auth.userId, checkOutPostId: post.id } });
-    if (!n.count) throw conflict('Tamu ini tidak tercatat di dalam.');
-    await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'visit.check_out', entityType: 'visit', entityId: id, requestId: meta.requestId, metadata: { postId: post.id } });
+    await this.prisma.$transaction(async (tx) => {
+      const n = await tx.visit.updateMany({ where: { id, status: 'INSIDE' }, data: { status: 'COMPLETED', checkOutAt: new Date(), checkOutById: auth.userId, checkOutPostId: post.id } });
+      if (!n.count) throw conflict('Tamu ini tidak tercatat di dalam.');
+      const vehicles = vehicleExit ? await this.vehicles.exitForVisit(tx, id, auth.userId, post.id) : 0;
+      await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'visit.check_out', entityType: 'visit', entityId: id, requestId: meta.requestId, metadata: { postId: post.id, vehicles } }, tx);
+    });
   }
 
   /** Daftar untuk petugas: dibatasi ke gedung tempat ia bertugas hari ini. "Di dalam" tidak dibatasi tanggal. */

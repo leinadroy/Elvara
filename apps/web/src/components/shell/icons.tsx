@@ -26,6 +26,8 @@ import {
   LogOut,
   ShieldCheck,
   UserCheck,
+  Siren,
+  Car,
   Package,
   type LucideIcon,
 } from "lucide-react";
@@ -60,6 +62,8 @@ export const MENU_ICONS: Record<MenuIcon, LucideIcon> = {
   shield: ShieldCheck,
   visitor: UserCheck,
   exit: LogOut,
+  alert: Siren,
+  car: Car,
 };
 
 /**

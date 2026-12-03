@@ -19,7 +19,7 @@ Rincian kebutuhan tahap **R4a** untuk Elvara School Ecosystem: tamu, izin keluar
 | Tahap | Isi | Syarat |
 | --- | --- | --- |
 | **R4a Keamanan dasar** | Peran Keamanan, pos jaga dan penugasan, tamu, izin keluar siswa, notifikasi sesuai penugasan, beranda keamanan | Default D15 (dapat diubah sekolah) |
-| R4b Insiden dan kendaraan | Catatan insiden keamanan, kendaraan/parkir, laporan | SOP insiden (D6 sebagian) |
+| [R4b Insiden dan kendaraan](prd-r4b.md) | Catatan insiden keamanan, kendaraan/parkir, laporan | SOP insiden dan kendaraan (D16, bagian dari D6) |
 | R4c Perangkat | Titik akses, kredensial, event gerbang, alarm, referensi CCTV | D6, D7 |
 | R4d Keselamatan siswa | Kanal laporan rahasia, kasus, SOS, UKS/konseling | D6, kajian privasi |
 
@@ -163,4 +163,4 @@ Pertanyaan untuk sekolah di D15: berapa pos yang dijaga dan jam operasionalnya; 
 - Migrasi `20261203120000_r4a_keamanan`; tes `apps/api/test/r4a-keamanan.e2e-spec.ts` (kriteria 1–7). Kriteria 8 diperiksa di browser pada lebar 768 px dan 390 px.
 - Akun contoh: `keamanan@smartschool.test` (Pos Gerbang Utama, Gedung A, 06:00–22:00) dan `keamanan2@smartschool.test` (Pos Gerbang Belakang, Gedung B, 06:00–14:00).
 - Batasan: tugas jaga tidak melewati tengah malam (jadwal tugas staf per tanggal); jaga malam dibuat dua tugas. Gedung izin keluar diambil dari pos keluar, atau ruang utama rombel siswa; tanpa keduanya izin tampil di semua pos.
-- Panduan pengguna peran Keamanan belum dibuat.
+- Panduan pengguna peran Keamanan dibuat 3 Desember 2026 (di luar repo); panduan peran lain diperbarui untuk R4a.

@@ -101,7 +101,7 @@ Target angka ditetapkan bersama sekolah sebelum pilot. Metrik dihitung dari data
 
 Kanal bantuan dan SOP keselamatan **tetap disiapkan sekolah sejak awal**. R4 hanya menentukan kapan versi digital penuhnya diluncurkan, setelah alur respons nyata teruji. Kanal pelaporan keselamatan boleh dimajukan bila SOP petugas penerima dan eskalasi sudah siap.
 
-Bagian 7 merinci R0 dan R1. Rilis berikutnya dirinci di PRD lanjutan dengan dasar dokumen modul masing-masing: [R2 Akademik](prd-r2.md), [R3 Keuangan & Layanan](prd-r3.md), [R4a Keamanan Kampus](prd-r4a.md).
+Bagian 7 merinci R0 dan R1. Rilis berikutnya dirinci di PRD lanjutan dengan dasar dokumen modul masing-masing: [R2 Akademik](prd-r2.md), [R3 Keuangan & Layanan](prd-r3.md), [R4a Keamanan Kampus](prd-r4a.md), [R4b Insiden, Kendaraan, dan Laporan](prd-r4b.md).
 
 ## 7. Kebutuhan fungsional (R0 + R1)
 
@@ -309,6 +309,7 @@ Rincian: [catatan induk, bagian A](smart_school_master_note.md).
 | D10 | Kebutuhan aplikasi native/offline setelah uji web responsif | Pasca-pilot | [__] |
 | D11 | Format rapor dan aturan publikasi nilai | R2 | Diputuskan (Kurikulum Merdeka): [ADR 0005](adr/0005-d11-penilaian-rapor.md) |
 | D15 | SOP tamu dan izin keluar siswa: penyetuju, masa berlaku, data tamu dan retensi, hak jemput, pos jaga | R4a | Default sementara: [ADR 0009](adr/0009-r4a-keamanan-dasar.md) (R4a sudah dibangun) |
+| D16 | SOP insiden keamanan dan kendaraan: kategori, penangan, target respons, rujukan keselamatan siswa, data kendaraan, retensi, ekspor | R4b | Default sementara: [ADR 0010](adr/0010-r4b-insiden-kendaraan.md) (R4b sudah dibangun) |
 
 Setiap keputusan dicatat sebagai ADR singkat di [`docs/adr/`](adr/README.md) lalu diturunkan menjadi skema Prisma, kontrak API, dan acceptance criteria.
 

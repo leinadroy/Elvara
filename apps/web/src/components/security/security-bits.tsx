@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, CircleDashed, Clock, LogIn, XCircle } from "lucide-react";
-import { EXIT_PERMIT_STATUS_LABELS, EXIT_REASON_LABELS, VISIT_STATUS_LABELS, type ExitPermitStatus, type ExitPermitView, type VisitStatus, type VisitView } from "@smart-school/contracts";
+import { EXIT_PERMIT_STATUS_LABELS, EXIT_REASON_LABELS, VEHICLE_TYPE_LABELS, VISIT_STATUS_LABELS, type ExitPermitStatus, type ExitPermitView, type VisitStatus, type VisitView } from "@smart-school/contracts";
 import { formatDate, formatDateTime } from "@/lib/format";
 
 /** Status tidak hanya dengan warna: ikon dan teks selalu ada (PRD R4a kriteria 8). */
@@ -65,6 +65,7 @@ export function VisitCard({ v, actions, showDate }: { v: VisitView; actions?: Re
         {v.checkIn && <div><dt className="inline text-muted-foreground">Masuk: </dt><dd className="inline">{time(v.checkIn.at)}{v.checkIn.post ? ` · ${v.checkIn.post}` : ""}</dd></div>}
         {v.checkOut && <div><dt className="inline text-muted-foreground">Keluar: </dt><dd className="inline">{time(v.checkOut.at)}{v.checkOut.post ? ` · ${v.checkOut.post}` : ""}</dd></div>}
         {v.cancelReason && <div className="sm:col-span-2"><dt className="inline text-muted-foreground">Dibatalkan: </dt><dd className="inline">{v.cancelReason}</dd></div>}
+        {v.vehicle && <div><dt className="inline text-muted-foreground">Kendaraan: </dt><dd className="inline"><span className="font-mono">{v.vehicle.plate}</span> · {VEHICLE_TYPE_LABELS[v.vehicle.type]}{v.vehicle.status === "INSIDE" ? " (di dalam)" : " (sudah keluar)"}</dd></div>}
       </dl>
       {actions}
     </li>

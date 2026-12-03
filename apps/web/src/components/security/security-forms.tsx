@@ -17,6 +17,7 @@ import { SelectField, TextField, toOptions } from "@/components/form";
 import { InlineForm } from "@/components/inline-form";
 import { Button } from "@/components/ui/button";
 import { apiGetClient, apiSend } from "@/lib/api-client";
+import { vehiclePayload, VisitVehicleFields, type AreaOpt, type VehicleDraft } from "./vehicle-forms";
 
 type Opt = { value: string; label: string };
 type Post = { id: string; name: string };
@@ -62,21 +63,23 @@ function PostChoice({ posts, value, onChange }: { posts: Post[]; value: string; 
 
 // ───────────── Petugas: tamu ─────────────
 
-export function CheckInAction({ visitId, posts }: { visitId: string; posts: Post[] }) {
+export function CheckInAction({ visitId, posts, areas = [], buildingId = null }: { visitId: string; posts: Post[]; areas?: AreaOpt[]; buildingId?: string | null }) {
   const { pending, error, send } = useSend();
   const [postId, setPostId] = useState(posts[0]?.id ?? "");
   const [badge, setBadge] = useState("");
   const [checked, setChecked] = useState(false);
+  const [vehicle, setVehicle] = useState<VehicleDraft>(null);
   const id = useId();
   if (!posts.length) return null;
   return (
-    <form className="flex flex-col gap-3 border-t pt-3" onSubmit={(e) => { e.preventDefault(); send("POST", `/security/visits/${visitId}/check-in`, { postId, badgeNo: badge.trim() || null, idChecked: checked || undefined }); }}>
+    <form className="flex flex-col gap-3 border-t pt-3" onSubmit={(e) => { e.preventDefault(); send("POST", `/security/visits/${visitId}/check-in`, { postId, badgeNo: badge.trim() || null, idChecked: checked || undefined, vehicle: vehiclePayload(vehicle) }, () => setVehicle(null)); }}>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="flex flex-col gap-1 text-sm">
           Nomor badge (opsional)
           <input value={badge} onChange={(e) => setBadge(e.target.value)} maxLength={20} className={inputCls} />
         </label>
         <PostChoice posts={posts} value={postId} onChange={setPostId} />
+        <VisitVehicleFields areas={areas} buildingId={buildingId} value={vehicle} onChange={setVehicle} />
       </div>
       <label htmlFor={id} className="flex items-center gap-3 text-base">
         <input id={id} type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} className="size-6 accent-primary" />
@@ -88,14 +91,23 @@ export function CheckInAction({ visitId, posts }: { visitId: string; posts: Post
   );
 }
 
-export function CheckOutAction({ visitId, visitor, posts }: { visitId: string; visitor: string; posts: Post[] }) {
+export function CheckOutAction({ visitId, visitor, posts, vehicle }: { visitId: string; visitor: string; posts: Post[]; vehicle?: { plate: string; status: string } | null }) {
   const { pending, error, send } = useSend();
   const [postId, setPostId] = useState(posts[0]?.id ?? "");
+  const inside = vehicle?.status === "INSIDE";
+  const [withVehicle, setWithVehicle] = useState(true);
+  const id = useId();
   if (!posts.length) return null;
   return (
     <div className="flex flex-col gap-2 border-t pt-3">
       <PostChoice posts={posts} value={postId} onChange={setPostId} />
-      <ConfirmButton label="Check-out tamu" variant="default" size="lg" disabled={pending} confirm={`Catat ${visitor} sudah keluar dan badge dikembalikan?`} confirmLabel="Ya, check-out" onConfirm={() => send("POST", `/security/visits/${visitId}/check-out`, { postId })} />
+      {inside && (
+        <label htmlFor={id} className="flex items-center gap-3 text-base">
+          <input id={id} type="checkbox" checked={withVehicle} onChange={(e) => setWithVehicle(e.target.checked)} className="size-6 accent-primary" />
+          Catat juga kendaraan <span className="font-mono font-semibold">{vehicle!.plate}</span> keluar
+        </label>
+      )}
+      <ConfirmButton label="Check-out tamu" variant="default" size="lg" disabled={pending} confirm={`Catat ${visitor} sudah keluar dan badge dikembalikan${inside && withVehicle ? `, kendaraan ${vehicle!.plate} juga keluar` : ""}?`} confirmLabel="Ya, check-out" onConfirm={() => send("POST", `/security/visits/${visitId}/check-out`, { postId, vehicleExit: inside && withVehicle })} />
       <ErrorText error={error} />
     </div>
   );
@@ -151,7 +163,9 @@ function VisitorFields({ errors }: { errors: Record<string, string[]> }) {
 }
 
 /** Tamu datang langsung: daftar dan check-in sekaligus di pos (FR-27.2). */
-export function WalkInForm({ posts, buildings, hosts }: { posts: Post[]; buildings: Opt[]; hosts: Opt[] }) {
+export function WalkInForm({ posts, buildings, hosts, areas = [] }: { posts: Post[]; buildings: Opt[]; hosts: Opt[]; areas?: AreaOpt[] }) {
+  const [vehicle, setVehicle] = useState<VehicleDraft>(null);
+  const [building, setBuilding] = useState(buildings[0]?.value ?? "");
   if (!posts.length) return <p className="text-sm text-muted-foreground">Pendaftaran tamu di pos hanya saat Anda sedang bertugas.</p>;
   return (
     <InlineForm
@@ -160,12 +174,19 @@ export function WalkInForm({ posts, buildings, hosts }: { posts: Post[]; buildin
       submitLabel="Daftarkan dan check-in"
       booleans={["idChecked"]}
       className="grid gap-3 sm:grid-cols-2"
-      transform={(v) => ({ ...v, idChecked: v.idChecked || undefined, postId: v.postId ?? posts[0]!.id })}
+      onSuccess={() => setVehicle(null)}
+      transform={(v) => ({ ...v, idChecked: v.idChecked || undefined, postId: v.postId ?? posts[0]!.id, vehicle: vehiclePayload(vehicle) })}
       fields={(e) => (
         <>
           <VisitorFields errors={e} />
           <SelectField name="hostEmployeeId" label="Menemui (pegawai)" required placeholder="Pilih pegawai" options={hosts} errors={e} />
-          <SelectField name="buildingId" label="Gedung tujuan" required options={buildings} defaultValue={buildings[0]?.value} errors={e} />
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium">Gedung tujuan <span className="text-destructive">*</span></span>
+            <select name="buildingId" value={building} onChange={(ev) => setBuilding(ev.target.value)} className={inputCls}>
+              {buildings.map((b) => <option key={b.value} value={b.value}>{b.label}</option>)}
+            </select>
+            {e.buildingId && <span className="text-xs text-destructive">{e.buildingId[0]}</span>}
+          </label>
           <div className="sm:col-span-2"><TextField name="purpose" label="Keperluan" required errors={e} /></div>
           <TextField name="endTime" label="Perkiraan selesai (opsional)" type="time" errors={e} />
           <TextField name="badgeNo" label="Nomor badge (opsional)" errors={e} />
@@ -175,6 +196,7 @@ export function WalkInForm({ posts, buildings, hosts }: { posts: Post[]; buildin
             Identitas tamu sudah diperiksa
           </label>
           {e.idChecked && <p className="text-xs text-destructive sm:col-span-2">{e.idChecked[0]}</p>}
+          <VisitVehicleFields areas={areas} buildingId={building || null} value={vehicle} onChange={setVehicle} errors={e} />
         </>
       )}
     />
