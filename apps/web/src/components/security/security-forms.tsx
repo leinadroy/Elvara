@@ -17,6 +17,7 @@ import { SelectField, TextField, toOptions } from "@/components/form";
 import { InlineForm } from "@/components/inline-form";
 import { Button } from "@/components/ui/button";
 import { apiGetClient, apiSend } from "@/lib/api-client";
+import { selectClass } from "@/lib/ui";
 import { vehiclePayload, VisitVehicleFields, type AreaOpt, type VehicleDraft } from "./vehicle-forms";
 
 type Opt = { value: string; label: string };
@@ -182,7 +183,7 @@ export function WalkInForm({ posts, buildings, hosts, areas = [] }: { posts: Pos
           <SelectField name="hostEmployeeId" label="Menemui (pegawai)" required placeholder="Pilih pegawai" options={hosts} errors={e} />
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-medium">Gedung tujuan <span className="text-destructive">*</span></span>
-            <select name="buildingId" value={building} onChange={(ev) => setBuilding(ev.target.value)} className={inputCls}>
+            <select name="buildingId" value={building} onChange={(ev) => setBuilding(ev.target.value)} className={selectClass}>
               {buildings.map((b) => <option key={b.value} value={b.value}>{b.label}</option>)}
             </select>
             {e.buildingId && <span className="text-xs text-destructive">{e.buildingId[0]}</span>}
