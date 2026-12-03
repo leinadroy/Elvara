@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import type { MenuGroup, MenuItem } from "@/lib/menu";
 import { MENU_ICONS } from "./icons";
 
-const ORDER: MenuGroup[] = ["Utama", "Kelas & absensi", "Akademik", "Layanan", "Data induk", "Sekolah", "Pesan", "Sistem", "Akun saya"];
+const ORDER: MenuGroup[] = ["Utama", "Kelas & absensi", "Akademik", "Keamanan", "Layanan", "Data induk", "Sekolah", "Pesan", "Sistem", "Akun saya"];
 
 /** Menu utama per peran, dikelompokkan. Halaman aktif ditandai untuk pembaca layar (aria-current). */
 export function NavMenu({ items }: { items: MenuItem[] }) {

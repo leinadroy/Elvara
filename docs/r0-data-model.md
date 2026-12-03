@@ -96,7 +96,7 @@ Profil orang (`person`) terpisah dari akun login (`user_account`). Satu orang bi
 | `student` | `personId`, `nis`, `nisn`, `status`, `enrolledAt`, `exitedAt` | **NIS unik per sekolah**, termasuk siswa yang sudah tidak aktif. NISN unik bila diisi. Status: aktif, lulus, pindah, keluar. |
 | `employee` | `personId`, `employeeNumber`, `nip`, `position`, `employmentType`, `isTeacher`, `status`, `joinedAt` | Nomor pegawai wajib dan unik. NIP opsional (tidak semua pegawai punya), tetapi unik bila diisi. |
 | `guardian` | `personId`, `occupation` | |
-| `student_guardian` | `studentId`, `guardianId`, `relationship`, `status`, `isPrimaryContact`, `canViewAcademic`, `canViewAttendance`, `canViewFinance`, `validFrom`, `validUntil`, `verifiedAt`, `revokedAt` | Unik per pasangan siswa–wali. Status `PENDING`, `VERIFIED`, atau `REVOKED`. **Wali hanya bisa melihat data anak saat `VERIFIED` dan masih dalam rentang berlaku.** |
+| `student_guardian` | `studentId`, `guardianId`, `relationship`, `status`, `isPrimaryContact`, `canViewAcademic`, `canViewAttendance`, `canViewFinance`, `canPickUp` (R4a), `validFrom`, `validUntil`, `verifiedAt`, `revokedAt` | Unik per pasangan siswa–wali. Status `PENDING`, `VERIFIED`, atau `REVOKED`. **Wali hanya bisa melihat data anak saat `VERIFIED` dan masih dalam rentang berlaku.** |
 
 ## 5. Impor
 
@@ -299,3 +299,15 @@ Ditambahkan untuk [PRD R3](prd-r3.md) tahap R3b dengan aturan default [ADR 0007]
 | `asset` (+`warrantyUntil`, `vendor`, `purchasePrice`) | tanggal garansi, pemasok, harga perolehan (≥ 0) | Pengingat sekali per aset per tanggal garansi (≤ 30 hari) |
 | `asset_document` | `assetId`, `title`, `fileName`, `mimeType`, `sizeBytes`, `sha256`, `storageKey`, `uploadedById` | File privat, maks. 20 per aset |
 
+## R4a Keamanan kampus (5 tabel baru + 1 kolom)
+
+Ditambahkan untuk [PRD R4a](prd-r4a.md) dengan aturan default [ADR 0009](adr/0009-r4a-keamanan-dasar.md). Peran baru `SECURITY` (Keamanan).
+
+| Tabel | Kolom utama | Aturan |
+| --- | --- | --- |
+| `security_post` | `roomId` (unik), `isActive` | Ruang yang ditandai sebagai pos; menjaga gedung ruang itu. Petugas bertugas lewat `work_shift` dengan `roomId` = ruang pos yang sedang berlangsung |
+| `visitor` | `fullName`, `organization`, `phone`, `anonymizedAt` | Data diri minimum; disamarkan 12 bulan setelah kunjungan terakhir |
+| `visit` | `visitorId`, `hostEmployeeId`, `purpose`, `buildingId`, `roomId`, `plannedStart`, `plannedEnd`, `status` (`SCHEDULED`/`INSIDE`/`COMPLETED`/`CANCELLED`/`NO_SHOW`), `badgeNo`, `idChecked`, check-in/out (waktu, petugas, pos), `arrivalNotifiedAt`, `overdueNotifiedAt` | Tidak dihapus. Perubahan status memakai kondisi status lama sehingga dua petugas tidak memproses kunjungan yang sama. Pengingat masing-masing sekali |
+| `student_exit_permit` | `studentId`, `permitDate`, `plannedTime`, `reasonCategory`, `reasonNote`, `requestedById`, penjemput (`pickupGuardianId` atau `pickupName` + `pickupRelation`), `exitPostId`, `status` (`SUBMITTED`/`APPROVED`/`REJECTED`/`CANCELLED`/`RELEASED`/`NEEDS_REVIEW`/`EXPIRED`), keputusan, `reviewNote`, `version` | Berlaku satu hari; satu izin berjalan per siswa per tanggal. Keputusan memakai `version` (optimistic lock). Penjemput wali harus tautan terverifikasi dengan `canPickUp` |
+| `student_release_event` | `permitId` (unik), `guardUserId`, `postId`, `pickupDescription`, `releasedAt` | Satu pelepasan per izin |
+| `student_guardian` (+`canPickUp`) | boleh menjemput | Terpisah dari hak portal. Default saat menautkan: ya untuk Ayah/Ibu; migrasi memberi hak jemput ke tautan Ayah/Ibu yang ada |

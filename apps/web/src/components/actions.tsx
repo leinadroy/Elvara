@@ -8,7 +8,7 @@ import { apiSend } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
 
 type Variant = "default" | "outline" | "secondary" | "ghost" | "destructive";
-type Size = "sm" | "default" | "xs";
+type Size = "sm" | "default" | "xs" | "lg";
 
 /**
  * Tombol dengan konfirmasi di dalam halaman (bukan dialog bawaan browser): klik pertama menampilkan pertanyaan

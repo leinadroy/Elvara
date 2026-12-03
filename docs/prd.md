@@ -97,11 +97,11 @@ Target angka ditetapkan bersama sekolah sebelum pilot. Metrik dihitung dari data
 | **R1 MVP Operasional** | Rombel dan penempatan, jadwal, absensi siswa, pengumuman dan notifikasi, 7 beranda peran, dashboard dasar | R0; keputusan D4, D8 |
 | R2 Akademik | Tugas, penilaian, rapor digital, kalender akademik, koreksi | R1 |
 | R3 Keuangan & Layanan | Tagihan, pembayaran, rekonsiliasi, perpustakaan, fasilitas, aset, ekstrakurikuler, transportasi, kantin, kehadiran pegawai, cuti | R0; keputusan D5 |
-| R4 Keselamatan & Perangkat | Kanal laporan rahasia, kasus, SOS, UKS/konseling, akses gerbang, QR/NFC, lokasi berbasis zona, CCTV, agen Windows | SOP, kajian privasi, uji perangkat (D6, D7) |
+| R4 Keselamatan & Perangkat | Tamu dan izin keluar siswa (tahap R4a tanpa perangkat), kanal laporan rahasia, kasus, SOS, UKS/konseling, akses gerbang, QR/NFC, lokasi berbasis zona, CCTV, agen Windows | R4a: default D15; selebihnya SOP, kajian privasi, uji perangkat (D6, D7) |
 
 Kanal bantuan dan SOP keselamatan **tetap disiapkan sekolah sejak awal**. R4 hanya menentukan kapan versi digital penuhnya diluncurkan, setelah alur respons nyata teruji. Kanal pelaporan keselamatan boleh dimajukan bila SOP petugas penerima dan eskalasi sudah siap.
 
-Bagian 7 merinci R0 dan R1. Rilis berikutnya dirinci di PRD lanjutan dengan dasar dokumen modul masing-masing: [R2 Akademik](prd-r2.md), [R3 Keuangan & Layanan](prd-r3.md).
+Bagian 7 merinci R0 dan R1. Rilis berikutnya dirinci di PRD lanjutan dengan dasar dokumen modul masing-masing: [R2 Akademik](prd-r2.md), [R3 Keuangan & Layanan](prd-r3.md), [R4a Keamanan Kampus](prd-r4a.md).
 
 ## 7. Kebutuhan fungsional (R0 + R1)
 
@@ -308,6 +308,7 @@ Rincian: [catatan induk, bagian A](smart_school_master_note.md).
 | D9 | Kapasitas pengguna, jam sibuk, target ketersediaan, RPO/RTO | Go-live | [__] |
 | D10 | Kebutuhan aplikasi native/offline setelah uji web responsif | Pasca-pilot | [__] |
 | D11 | Format rapor dan aturan publikasi nilai | R2 | Diputuskan (Kurikulum Merdeka): [ADR 0005](adr/0005-d11-penilaian-rapor.md) |
+| D15 | SOP tamu dan izin keluar siswa: penyetuju, masa berlaku, data tamu dan retensi, hak jemput, pos jaga | R4a | Default sementara: [ADR 0009](adr/0009-r4a-keamanan-dasar.md) (R4a sudah dibangun) |
 
 Setiap keputusan dicatat sebagai ADR singkat di [`docs/adr/`](adr/README.md) lalu diturunkan menjadi skema Prisma, kontrak API, dan acceptance criteria.
 

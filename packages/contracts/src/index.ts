@@ -19,3 +19,4 @@ export * from './staff.js';
 export * from './calendar.js';
 export * from './grading.js';
 export * from './services.js';
+export * from './security.js';

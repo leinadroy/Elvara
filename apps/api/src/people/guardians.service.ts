@@ -110,6 +110,7 @@ export class GuardiansService {
         canViewAcademic: input.canViewAcademic,
         canViewAttendance: input.canViewAttendance,
         canViewFinance: input.canViewFinance,
+        canPickUp: input.canPickUp ?? (input.relationship === 'FATHER' || input.relationship === 'MOTHER'),
       };
       const link = existing
         ? await tx.studentGuardian.update({
@@ -136,6 +137,20 @@ export class GuardiansService {
       this.invitations.create(tx, auth, meta, { personId: link.guardian.personId, role: 'GUARDIAN', studentGuardianId: link.id }),
     );
     return this.invitations.deliver(draft, meta);
+  }
+
+  /** R4a: hak jemput diatur terpisah dari hak portal (FR-28.9, ADR 0009). */
+  async setPickup(auth: AuthContext, linkId: string, canPickUp: boolean, meta: RequestMeta): Promise<void> {
+    const link = await this.findLink(auth, linkId);
+    if (link.status === 'REVOKED') throw conflict('Tautan wali sudah dicabut.');
+    if (link.canPickUp === canPickUp) return;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.studentGuardian.update({ where: { id: linkId }, data: { canPickUp } });
+      await this.audit.record(
+        { schoolId: auth.schoolId, actorUserId: auth.userId, action: 'guardian_link.pickup', entityType: 'student', entityId: link.studentId, requestId: meta.requestId, metadata: { linkId, guardianId: link.guardianId, canPickUp } },
+        tx,
+      );
+    });
   }
 
   /** Mencabut hak wali segera. Peran GUARDIAN dilepas bila tidak ada anak terverifikasi lain. */

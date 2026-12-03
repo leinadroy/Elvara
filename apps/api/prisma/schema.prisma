@@ -29,6 +29,8 @@ enum RoleKey {
   STAFF
   STUDENT
   GUARDIAN
+  /// R4a: petugas keamanan pos jaga (ADR 0009).
+  SECURITY
 }
 
 model User {
@@ -182,6 +184,7 @@ model Building {
 
   floors        Floor[]
   announcements Announcement[]
+  visits        Visit[]
 
   @@unique([schoolId, code])
   @@map("building")
@@ -244,6 +247,8 @@ model Room {
   assetMovesTo     AssetMovement[]     @relation("AssetMovementTo")
   tickets          MaintenanceTicket[]
   extracurriculars Extracurricular[]
+  securityPost     SecurityPost?
+  visits           Visit[]
 
   @@unique([buildingId, code])
   @@map("room")
@@ -435,6 +440,8 @@ model Student {
 
   achievements Achievement[]
 
+  exitPermits StudentExitPermit[]
+
   @@unique([schoolId, nis])
   @@unique([schoolId, nisn])
   @@index([schoolId, status])
@@ -487,6 +494,8 @@ model Employee {
 
   maintenancePlans MaintenancePlan[]
 
+  hostedVisits Visit[]
+
   @@unique([schoolId, employeeNumber])
   @@unique([schoolId, nip])
   @@index([schoolId, status])
@@ -505,6 +514,8 @@ model Guardian {
   students StudentGuardian[]
 
   extracurricularConsents GuardianConsent[]
+
+  pickupPermits StudentExitPermit[]
 
   @@map("guardian")
 }
@@ -535,6 +546,8 @@ model StudentGuardian {
   canViewAcademic   Boolean              @default(true)
   canViewAttendance Boolean              @default(true)
   canViewFinance    Boolean              @default(false)
+  /// R4a: boleh menjemput siswa (terpisah dari hak portal, ADR 0009).
+  canPickUp         Boolean              @default(false)
   validFrom         DateTime             @default(now())
   validUntil        DateTime?
   verifiedAt        DateTime?
@@ -2360,4 +2373,162 @@ model AssetDocument {
 
   @@index([assetId])
   @@map("asset_document")
+}
+
+// ---------------------------------------------------------------------------
+// R4a Keamanan kampus (ADR 0009)
+// ---------------------------------------------------------------------------
+
+/// Ruang yang dipakai sebagai pos jaga. Pos menjaga gedung tempat ruangnya berada.
+/// Petugas bertugas di pos lewat work_shift dengan roomId = ruang pos.
+model SecurityPost {
+  id        String   @id @default(uuid()) @db.Uuid
+  schoolId  String   @db.Uuid
+  roomId    String   @unique @db.Uuid
+  room      Room     @relation(fields: [roomId], references: [id])
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  checkIns    Visit[]               @relation("VisitCheckInPost")
+  checkOuts   Visit[]               @relation("VisitCheckOutPost")
+  exitPermits StudentExitPermit[]
+  releases    StudentReleaseEvent[]
+
+  @@index([schoolId])
+  @@map("security_post")
+}
+
+/// Data diri tamu, minimum (ADR 0009). Disamarkan 12 bulan setelah kunjungan terakhir.
+model Visitor {
+  id           String    @id @default(uuid()) @db.Uuid
+  schoolId     String    @db.Uuid
+  fullName     String
+  organization String?
+  phone        String?
+  anonymizedAt DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  visits Visit[]
+
+  @@index([schoolId, fullName])
+  @@map("visitor")
+}
+
+enum VisitStatus {
+  SCHEDULED
+  INSIDE
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+model Visit {
+  id                String        @id @default(uuid()) @db.Uuid
+  schoolId          String        @db.Uuid
+  visitorId         String        @db.Uuid
+  visitor           Visitor       @relation(fields: [visitorId], references: [id])
+  hostEmployeeId    String        @db.Uuid
+  host              Employee      @relation(fields: [hostEmployeeId], references: [id])
+  purpose           String
+  buildingId        String        @db.Uuid
+  building          Building      @relation(fields: [buildingId], references: [id])
+  roomId            String?       @db.Uuid
+  room              Room?         @relation(fields: [roomId], references: [id])
+  plannedStart      DateTime
+  plannedEnd        DateTime?
+  status            VisitStatus   @default(SCHEDULED)
+  badgeNo           String?
+  idChecked         Boolean       @default(false)
+  checkInAt         DateTime?
+  checkInById       String?       @db.Uuid
+  checkInPostId     String?       @db.Uuid
+  checkInPost       SecurityPost? @relation("VisitCheckInPost", fields: [checkInPostId], references: [id])
+  checkOutAt        DateTime?
+  checkOutById      String?       @db.Uuid
+  checkOutPostId    String?       @db.Uuid
+  checkOutPost      SecurityPost? @relation("VisitCheckOutPost", fields: [checkOutPostId], references: [id])
+  /// Pengingat belum check-out sudah dikirim.
+  overdueNotifiedAt DateTime?
+  /// Pemberitahuan kedatangan ke petugas sudah dikirim.
+  arrivalNotifiedAt DateTime?
+  cancelReason      String?
+  createdById       String        @db.Uuid
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  @@index([schoolId, status, plannedStart])
+  @@index([schoolId, buildingId, plannedStart])
+  @@index([hostEmployeeId, plannedStart])
+  @@index([visitorId])
+  @@map("visit")
+}
+
+enum ExitPermitStatus {
+  SUBMITTED
+  APPROVED
+  REJECTED
+  CANCELLED
+  RELEASED
+  NEEDS_REVIEW
+  EXPIRED
+}
+
+enum ExitReason {
+  SICK
+  FAMILY
+  APPOINTMENT
+  OTHER
+}
+
+/// Izin keluar siswa pada jam sekolah; berlaku satu hari (permitDate).
+model StudentExitPermit {
+  id               String           @id @default(uuid()) @db.Uuid
+  schoolId         String           @db.Uuid
+  studentId        String           @db.Uuid
+  student          Student          @relation(fields: [studentId], references: [id])
+  permitDate       DateTime         @db.Date
+  /// Jam rencana keluar, "HH:MM" waktu sekolah.
+  plannedTime      String
+  reasonCategory   ExitReason
+  reasonNote       String?
+  requestedById    String           @db.Uuid
+  /// Penjemput wali yang tertaut dengan hak jemput; atau nama dan hubungan penjemput lain.
+  pickupGuardianId String?          @db.Uuid
+  pickupGuardian   Guardian?        @relation(fields: [pickupGuardianId], references: [id])
+  pickupName       String?
+  pickupRelation   String?
+  exitPostId       String?          @db.Uuid
+  exitPost         SecurityPost?    @relation(fields: [exitPostId], references: [id])
+  status           ExitPermitStatus @default(SUBMITTED)
+  decidedById      String?          @db.Uuid
+  decidedAt        DateTime?
+  decisionNote     String?
+  reviewNote       String?
+  cancelReason     String?
+  version          Int              @default(1)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  release StudentReleaseEvent?
+
+  @@index([schoolId, permitDate, status])
+  @@index([studentId, permitDate])
+  @@map("student_exit_permit")
+}
+
+/// Pelepasan siswa di pos. Satu per izin.
+model StudentReleaseEvent {
+  id                String            @id @default(uuid()) @db.Uuid
+  permitId          String            @unique @db.Uuid
+  permit            StudentExitPermit @relation(fields: [permitId], references: [id])
+  guardUserId       String            @db.Uuid
+  postId            String            @db.Uuid
+  post              SecurityPost      @relation(fields: [postId], references: [id])
+  pickupDescription String
+  releasedAt        DateTime          @default(now())
+
+  @@index([postId, releasedAt])
+  @@map("student_release_event")
 }

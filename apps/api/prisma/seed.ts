@@ -9,7 +9,9 @@
  *   kurikulum@smartschool.test — Kurikulum (juga guru IPA)
  *   staf@smartschool.test    — Staf tata usaha
  *   siswa@smartschool.test   — Siswa (Andi Pratama, 7A)
- *   wali@smartschool.test    — Orang tua/wali dari Andi Pratama (terverifikasi)
+ *   wali@smartschool.test    — Orang tua/wali dari Andi Pratama (terverifikasi, boleh menjemput)
+ *   keamanan@smartschool.test  — Petugas keamanan, jaga Pos Gerbang Utama (Gedung A) setiap hari 06:00–22:00
+ *   keamanan2@smartschool.test — Petugas keamanan, jaga Pos Gerbang Belakang (Gedung B) 06:00–14:00
  *
  * Contoh R2 di 7A: nilai lengkap MTK/BIN/IPA, satu penilaian draf, tugas bernilai + latihan tanpa nilai,
  * rapor Andi menunggu persetujuan, rapor Bunga siap diajukan, rapor Citra masih kurang deskripsi IPA.
@@ -40,8 +42,8 @@ async function main() {
 
   // Dua gedung, lantai, dan beberapa ruang.
   const layout = [
-    { code: 'A', name: 'Gedung A', floors: [{ level: 1, rooms: [['A101', 'Kelas 7A'], ['A102', 'Kelas 7B'], ['A-TU', 'Ruang Tata Usaha', 'OFFICE']] }, { level: 2, rooms: [['A201', 'Kelas 8A'], ['A-LAB', 'Lab IPA', 'LAB']] }] },
-    { code: 'B', name: 'Gedung B', floors: [{ level: 1, rooms: [['B-PUS', 'Perpustakaan', 'LIBRARY'], ['B-AULA', 'Aula', 'HALL']] }, { level: 2, rooms: [['B201', 'Kelas 9A']] }, { level: 3, rooms: [['B-KOM', 'Lab Komputer', 'LAB']] }] },
+    { code: 'A', name: 'Gedung A', floors: [{ level: 1, rooms: [['A101', 'Kelas 7A'], ['A102', 'Kelas 7B'], ['A-TU', 'Ruang Tata Usaha', 'OFFICE'], ['A-POS', 'Pos Gerbang Utama', 'OTHER']] }, { level: 2, rooms: [['A201', 'Kelas 8A'], ['A-LAB', 'Lab IPA', 'LAB']] }] },
+    { code: 'B', name: 'Gedung B', floors: [{ level: 1, rooms: [['B-PUS', 'Perpustakaan', 'LIBRARY'], ['B-AULA', 'Aula', 'HALL'], ['B-POS', 'Pos Gerbang Belakang', 'OTHER']] }, { level: 2, rooms: [['B201', 'Kelas 9A']] }, { level: 3, rooms: [['B-KOM', 'Lab Komputer', 'LAB']] }] },
   ] as const;
   for (const b of layout) {
     const building = await prisma.building.upsert({
@@ -140,7 +142,7 @@ async function main() {
   }
   await prisma.studentGuardian.upsert({
     where: { studentId_guardianId: { studentId: studentIds[0]!, guardianId: guardian.id } },
-    create: { studentId: studentIds[0]!, guardianId: guardian.id, relationship: 'FATHER', status: 'VERIFIED', verifiedAt: new Date(), isPrimaryContact: true },
+    create: { studentId: studentIds[0]!, guardianId: guardian.id, relationship: 'FATHER', status: 'VERIFIED', verifiedAt: new Date(), isPrimaryContact: true, canPickUp: true },
     update: {},
   });
   await account(guardian.personId, 'wali@smartschool.test', ['GUARDIAN']);
@@ -655,6 +657,56 @@ async function main() {
         await prisma.roomBooking.create({ data: { schoolId: school.id, roomId: aula.id, requestedById: guruUser.id, title: 'Rapat guru mingguan', participants: 30, seriesId, startsAt: atTimeIn(day, '14:30', tz), endsAt: atTimeIn(day, '15:30', tz) } });
       }
       await prisma.roomBooking.create({ data: { schoolId: school.id, roomId: lab.id, requestedById: kurUser.id, title: 'Ujian praktik IPA kelas 7', participants: 32, category: 'ACADEMIC', startsAt: atTimeIn(addDays(mon, 2), '08:00', tz), endsAt: atTimeIn(addDays(mon, 2), '10:00', tz) } });
+    }
+  }
+
+  // R4a keamanan (ADR 0009): dua pos jaga, dua petugas dengan tugas jaga 7 hari, contoh tamu dan izin keluar.
+  {
+    const tz = school.timezone;
+    const t0 = todayIn(tz);
+    const posA = await roomByCode('A-POS');
+    const posB = await roomByCode('B-POS');
+    const postA = await prisma.securityPost.upsert({ where: { roomId: posA.id }, create: { schoolId: school.id, roomId: posA.id }, update: {} });
+    await prisma.securityPost.upsert({ where: { roomId: posB.id }, create: { schoolId: school.id, roomId: posB.id }, update: {} });
+    await employee('P-006', 'Petugas Keamanan Contoh', 'Petugas Keamanan', false, 'keamanan@smartschool.test', ['SECURITY']);
+    await employee('P-007', 'Petugas Keamanan Dua', 'Petugas Keamanan', false, 'keamanan2@smartschool.test', ['SECURITY']);
+    const satpam1 = await emp('P-006');
+    const satpam2 = await emp('P-007');
+    if (!(await prisma.workShift.findFirst({ where: { employeeId: satpam1 } }))) {
+      for (let i = 0; i < 7; i++) {
+        const day = addDays(t0, i);
+        const rows: [string, string, string, string, string][] = [
+          [satpam1, 'Jaga pos pagi', '06:00', '14:00', posA.id],
+          [satpam1, 'Jaga pos siang', '14:00', '22:00', posA.id],
+          [satpam2, 'Jaga pos pagi', '06:00', '14:00', posB.id],
+        ];
+        for (const [employeeId, title, from, to, roomId] of rows) {
+          await prisma.workShift.create({ data: { schoolId: school.id, employeeId, title, startsAt: atTimeIn(day, from, tz), endsAt: atTimeIn(day, to, tz), roomId, createdById: admin.id } });
+        }
+      }
+    }
+    if (!(await prisma.visit.findFirst({ where: { schoolId: school.id } }))) {
+      const gedungA = (await prisma.building.findFirstOrThrow({ where: { schoolId: school.id, code: 'A' } })).id;
+      const guruEmp = await emp('P-003');
+      const kepsekEmp = await emp('P-002');
+      const guard = await prisma.user.findUniqueOrThrow({ where: { email: 'keamanan@smartschool.test' } });
+      const guruUser = await prisma.user.findUniqueOrThrow({ where: { email: 'guru@smartschool.test' } });
+      const v1 = await prisma.visitor.create({ data: { schoolId: school.id, fullName: 'Budi Santoso', organization: 'CV Kertas Jaya', phone: '081300000001' } });
+      const v2 = await prisma.visitor.create({ data: { schoolId: school.id, fullName: 'Rina Wulandari', organization: 'Dinas Pendidikan Kota', phone: '081300000002' } });
+      const v3 = await prisma.visitor.create({ data: { schoolId: school.id, fullName: 'Dedi Kurniawan', organization: 'Teknisi AC', phone: null } });
+      const base = { schoolId: school.id, buildingId: gedungA };
+      await prisma.visit.create({ data: { ...base, visitorId: v1.id, hostEmployeeId: guruEmp, purpose: 'Pengantaran buku latihan kelas 7', plannedStart: atTimeIn(t0, '10:00', tz), plannedEnd: atTimeIn(t0, '11:00', tz), createdById: guruUser.id } });
+      await prisma.visit.create({ data: { ...base, visitorId: v2.id, hostEmployeeId: kepsekEmp, purpose: 'Monitoring program sekolah', plannedStart: atTimeIn(t0, '08:00', tz), plannedEnd: atTimeIn(t0, '09:00', tz), status: 'INSIDE', idChecked: true, badgeNo: 'T-01', checkInAt: atTimeIn(t0, '08:05', tz), checkInById: guard.id, checkInPostId: postA.id, arrivalNotifiedAt: atTimeIn(t0, '06:00', tz), createdById: guard.id } });
+      const y = addDays(t0, -1);
+      await prisma.visit.create({ data: { ...base, visitorId: v3.id, hostEmployeeId: guruEmp, purpose: 'Servis AC ruang guru', plannedStart: atTimeIn(y, '09:00', tz), plannedEnd: atTimeIn(y, '10:00', tz), status: 'COMPLETED', idChecked: true, badgeNo: 'T-02', checkInAt: atTimeIn(y, '09:02', tz), checkInById: guard.id, checkInPostId: postA.id, checkOutAt: atTimeIn(y, '10:10', tz), checkOutById: guard.id, checkOutPostId: postA.id, createdById: guard.id } });
+    }
+    if (!(await prisma.studentExitPermit.findFirst({ where: { schoolId: school.id } }))) {
+      const waliUser = await prisma.user.findUniqueOrThrow({ where: { email: 'wali@smartschool.test' } });
+      const guruUser = await prisma.user.findUniqueOrThrow({ where: { email: 'guru@smartschool.test' } });
+      const wali = await prisma.guardian.findFirstOrThrow({ where: { schoolId: school.id, person: { user: { email: 'wali@smartschool.test' } } } });
+      const [andiId, bungaId] = sevenA;
+      await prisma.studentExitPermit.create({ data: { schoolId: school.id, studentId: andiId!, permitDate: d(t0), plannedTime: '13:00', reasonCategory: 'APPOINTMENT', reasonNote: 'Kontrol gigi', requestedById: waliUser.id, pickupGuardianId: wali.id } });
+      await prisma.studentExitPermit.create({ data: { schoolId: school.id, studentId: bungaId!, permitDate: d(t0), plannedTime: '11:00', reasonCategory: 'FAMILY', reasonNote: 'Acara keluarga', requestedById: guruUser.id, pickupName: 'Joko Lestari', pickupRelation: 'Paman', exitPostId: postA.id, status: 'APPROVED', decidedById: admin.id, decidedAt: new Date(), version: 2 } });
     }
   }
 

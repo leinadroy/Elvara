@@ -70,6 +70,7 @@ async function Content({ params, searchParams }: PageProps<"/admin/students/[stu
                       </div>
                       <p className="text-xs text-muted-foreground">
                         Hak lihat: {[g.canViewAcademic && "akademik", g.canViewAttendance && "kehadiran", g.canViewFinance && "keuangan"].filter(Boolean).join(", ") || "tidak ada"}
+                        {" · "}{g.canPickUp ? "boleh menjemput" : "tidak boleh menjemput"}
                         {g.guardianEmail && ` · ${g.guardianEmail}`}
                       </p>
                     </div>

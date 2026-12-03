@@ -294,5 +294,6 @@ html[data-theme="infografis"] #konten:has([data-module="fasilitas"]) { --module:
 html[data-theme="infografis"] #konten:has([data-module="aset"]) { --module: #9b4d4b; --module-tint: #f6e4e3; }
 html[data-theme="infografis"] #konten:has([data-module="ekskul"]) { --module: #425e78; --module-tint: #e1ecf2; }
 html[data-theme="infografis"] #konten:has([data-module="wali"]) { --module: #32558c; --module-tint: #e1e9f5; }
+html[data-theme="infografis"] #konten:has([data-module="keamanan"]) { --module: #425e78; --module-tint: #e1ecf2; }
 html[data-theme="infografis"] #konten:has([data-module="command"]) { --module: #425e78; --module-tint: #e1ecf2; }
 html[data-theme="gelap"] #konten:has([data-module]) { --module: var(--primary); --module-tint: var(--secondary); }

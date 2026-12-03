@@ -26,6 +26,7 @@ import { AttendanceModule } from './attendance/attendance.module.js';
 import { ServicesModule } from './services/services.module.js';
 import { StaffModule } from './staff/staff.module.js';
 import { GradingModule } from './grading/grading.module.js';
+import { SecurityModule } from './security/security.module.js';
 
 /**
  * Modular monolith: setiap domain menjadi module sendiri dan hanya berbagi data lewat service.
@@ -54,6 +55,7 @@ import { GradingModule } from './grading/grading.module.js';
     StaffModule,
     ServicesModule,
     GradingModule,
+    SecurityModule,
   ],
   controllers: [HealthController],
   providers: [

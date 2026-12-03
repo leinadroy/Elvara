@@ -1,11 +1,12 @@
 /** Modul tampilan per halaman, mengikuti penomoran dan warna infografis di docs/infographics. */
-export type ModuleKey = "admin" | "akademik" | "siswa" | "pegawai" | "perpustakaan" | "fasilitas" | "aset" | "ekskul" | "wali" | "command";
+export type ModuleKey = "admin" | "akademik" | "siswa" | "pegawai" | "perpustakaan" | "fasilitas" | "aset" | "ekskul" | "wali" | "keamanan" | "command";
 
 export const MODULES: Record<ModuleKey, { label: string; infographic: string }> = {
   admin: { label: "Administrasi sekolah", infographic: "01" },
   akademik: { label: "Manajemen akademik", infographic: "02" },
   siswa: { label: "Portal saya", infographic: "03" },
   pegawai: { label: "Guru & staf", infographic: "04" },
+  keamanan: { label: "Keamanan kampus", infographic: "07" },
   wali: { label: "Portal wali", infographic: "09" },
   perpustakaan: { label: "Perpustakaan", infographic: "11" },
   fasilitas: { label: "Fasilitas kampus", infographic: "12" },
@@ -15,6 +16,7 @@ export const MODULES: Record<ModuleKey, { label: string; infographic: string }> 
 };
 
 const ROUTES: [RegExp, ModuleKey][] = [
+  [/^\/(security|visits|exit-permits|guardian\/exit-permits|student\/exit-permits)/, "keamanan"],
   [/^\/library/, "perpustakaan"],
   [/^\/facilities/, "fasilitas"],
   [/^\/maintenance/, "aset"],

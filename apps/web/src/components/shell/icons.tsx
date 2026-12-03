@@ -23,6 +23,9 @@ import {
   Wrench,
   Trophy,
   DoorOpen,
+  LogOut,
+  ShieldCheck,
+  UserCheck,
   Package,
   type LucideIcon,
 } from "lucide-react";
@@ -54,6 +57,9 @@ export const MENU_ICONS: Record<MenuIcon, LucideIcon> = {
   trophy: Trophy,
   door: DoorOpen,
   package: Package,
+  shield: ShieldCheck,
+  visitor: UserCheck,
+  exit: LogOut,
 };
 
 /**

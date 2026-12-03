@@ -12,5 +12,6 @@ Keputusan produk dan arsitektur yang mengubah skema, API, atau aturan data dicat
 | [0006](0006-r3a-kehadiran-cuti-pegawai.md) | D12 | Default kehadiran pegawai, cuti, dan pola kerja (R3a) | Diterima (default sementara) |
 | [0007](0007-r3b-layanan-sekolah.md) | D13 | Default perpustakaan, peminjaman ruang, aset dan tiket, ekstrakurikuler (R3b) | Diterima (default sementara) |
 | [0008](0008-email-undangan-akun.md) | (D8) | Email hanya untuk undangan akun; SMTP atau outbox lokal | Diterima |
+| [0009](0009-r4a-keamanan-dasar.md) | D15 | Default tamu, izin keluar, hak jemput, dan penugasan pos (R4a) | Diterima (default sementara) |
 
 **Format:** konteks, keputusan, alasan, konsekuensi (termasuk tempatnya di kode), dan hal yang masih terbuka.

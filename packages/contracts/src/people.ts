@@ -206,7 +206,12 @@ export const LinkGuardianSchema = z.object({
   canViewAcademic: z.boolean().default(true),
   canViewAttendance: z.boolean().default(true),
   canViewFinance: z.boolean().default(false),
+  /** R4a: boleh menjemput siswa. Kosong = default ADR 0009 (ya untuk Ayah/Ibu). */
+  canPickUp: z.boolean().optional(),
 });
+
+/** R4a: ubah hak jemput pada tautan wali (FR-28.9). */
+export const GuardianPickupSchema = z.object({ canPickUp: z.boolean() });
 
 export interface GuardianLinkView {
   id: string;
@@ -219,6 +224,7 @@ export interface GuardianLinkView {
   canViewAcademic: boolean;
   canViewAttendance: boolean;
   canViewFinance: boolean;
+  canPickUp: boolean;
   verifiedAt: string | null;
   pendingInvitationExpiresAt: string | null;
 }

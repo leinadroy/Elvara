@@ -46,8 +46,13 @@ export const ROLE_PERMISSIONS: Record<RoleKey, readonly Permission[]> = {
     'maintenance:manage',
     'maintenance:report',
     'extracurricular:manage',
+    'security:operate',
+    'security:coordinate',
+    'visits:register',
+    'exit-permits:request',
+    'exit-permits:approve',
   ],
-  MANAGEMENT: ['school:read', 'academic-years:read', 'people:read', 'audit:read', 'classes:read', 'timetable:read', 'attendance:read', 'announcements:publish', 'work-shifts:read', 'grading:read', 'report-cards:approve', 'staff-attendance:read', 'leave:approve', 'room-bookings:request', 'maintenance:report'],
+  MANAGEMENT: ['school:read', 'academic-years:read', 'people:read', 'audit:read', 'classes:read', 'timetable:read', 'attendance:read', 'announcements:publish', 'work-shifts:read', 'grading:read', 'report-cards:approve', 'staff-attendance:read', 'leave:approve', 'room-bookings:request', 'maintenance:report', 'visits:register'],
   CURRICULUM: [
     'school:read',
     'academic-years:read',
@@ -65,17 +70,21 @@ export const ROLE_PERMISSIONS: Record<RoleKey, readonly Permission[]> = {
     'room-bookings:request',
     'maintenance:report',
     'extracurricular:manage',
+    'visits:register',
   ],
   /** Guru: mengisi absensi kelas yang diajar. Wali kelas mendapat scope tambahan dari data (rombel yang diampu). */
-  TEACHER: ['school:read', 'academic-years:read', 'timetable:read', 'attendance:take', 'room-bookings:request', 'maintenance:report'],
+  /** R4a: izin keluar hanya untuk siswa rombel binaan (wali kelas), diperiksa di service. */
+  TEACHER: ['school:read', 'academic-years:read', 'timetable:read', 'attendance:take', 'room-bookings:request', 'maintenance:report', 'visits:register', 'exit-permits:request', 'exit-permits:approve'],
   /** Staf tata usaha: juga pustakawan dan pengelola aset/tiket (default ADR 0007). */
-  STAFF: ['school:read', 'academic-years:read', 'timetable:read', 'room-bookings:request', 'maintenance:report', 'library:manage', 'assets:manage', 'maintenance:manage'],
+  STAFF: ['school:read', 'academic-years:read', 'timetable:read', 'room-bookings:request', 'maintenance:report', 'library:manage', 'assets:manage', 'maintenance:manage', 'visits:register'],
   STUDENT: [],
   GUARDIAN: [],
+  /** Petugas pos jaga (ADR 0009): data dibatasi ke gedung tempat ia bertugas, diperiksa di service. */
+  SECURITY: ['security:operate', 'maintenance:report'],
 };
 
 /** Urutan peran default saat pengguna masuk (peran pertama yang dimiliki menjadi konteks aktif). */
-export const ROLE_PRIORITY: readonly RoleKey[] = ['ADMIN', 'MANAGEMENT', 'CURRICULUM', 'TEACHER', 'STAFF', 'GUARDIAN', 'STUDENT'];
+export const ROLE_PRIORITY: readonly RoleKey[] = ['ADMIN', 'MANAGEMENT', 'CURRICULUM', 'TEACHER', 'STAFF', 'SECURITY', 'GUARDIAN', 'STUDENT'];
 
 export function permissionsFor(role: RoleKey): Permission[] {
   return [...ROLE_PERMISSIONS[role]];

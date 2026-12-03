@@ -22,6 +22,13 @@ export function GuardianLinkActions({ link, studentName }: { link: GuardianLinkV
   return (
     <div className="flex flex-col items-start gap-2 sm:items-end">
       <div className="flex flex-wrap gap-2">
+        <ActionButton
+          method="PUT"
+          path={`/student-guardians/${link.id}/pickup`}
+          body={{ canPickUp: !link.canPickUp }}
+          label={link.canPickUp ? "Cabut hak jemput" : "Izinkan menjemput"}
+          confirm={link.canPickUp ? `${link.guardianName} tidak lagi dapat dicantumkan sebagai penjemput ${studentName}. Lanjutkan?` : undefined}
+        />
         {link.status === "PENDING" && (
           <ActionButton path={`/student-guardians/${link.id}/invitations`} label="Buat tautan baru" onSuccess={(d) => setInvitation(d as InvitationCreated)} />
         )}
@@ -41,18 +48,23 @@ export function LinkGuardianForm({ studentId, guardians }: { studentId: string; 
   const router = useRouter();
   const form = useApiForm();
   const [invitation, setInvitation] = useState<InvitationCreated | null>(null);
+  /** Default ADR 0009: Ayah/Ibu boleh menjemput; dapat diubah sebelum disimpan. */
+  const [pickup, setPickup] = useState(false);
+  const [pickupTouched, setPickupTouched] = useState(false);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const formEl = e.currentTarget;
     const result = await form.run<InvitationCreated>({
       schema: LinkGuardianSchema,
-      values: formToObject(formEl, ["isPrimaryContact", "canViewAcademic", "canViewAttendance", "canViewFinance"]),
+      values: { ...formToObject(formEl, ["isPrimaryContact", "canViewAcademic", "canViewAttendance", "canViewFinance"]), canPickUp: pickup },
       send: (v) => apiSend("POST", `/students/${studentId}/guardians`, v),
     });
     if (result) {
       setInvitation(result);
       formEl.reset();
+      setPickup(false);
+      setPickupTouched(false);
       router.refresh();
     }
   }
@@ -69,7 +81,16 @@ export function LinkGuardianForm({ studentId, guardians }: { studentId: string; 
           </Link>
         </p>
       ) : (
-        <form method="post" onSubmit={onSubmit} noValidate className="flex flex-col gap-3">
+        <form
+          method="post"
+          onSubmit={onSubmit}
+          noValidate
+          className="flex flex-col gap-3"
+          onChange={(e) => {
+            const t = e.target as unknown as HTMLSelectElement;
+            if (t.name === "relationship" && !pickupTouched) setPickup(t.value === "FATHER" || t.value === "MOTHER");
+          }}
+        >
           <FormErrorSummary error={form.error} fieldErrors={form.fieldErrors} />
           <div className="grid gap-3 sm:grid-cols-2">
             <SelectField
@@ -88,6 +109,13 @@ export function LinkGuardianForm({ studentId, guardians }: { studentId: string; 
             <CheckboxField name="canViewAcademic" label="Boleh melihat data akademik" defaultChecked />
             <CheckboxField name="canViewAttendance" label="Boleh melihat kehadiran" defaultChecked />
             <CheckboxField name="canViewFinance" label="Boleh melihat tagihan" />
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" checked={pickup} onChange={(e) => { setPickup(e.target.checked); setPickupTouched(true); }} className="mt-0.5 size-4 accent-primary" />
+              <span className="flex flex-col">
+                Boleh menjemput siswa
+                <span className="text-xs text-muted-foreground">Untuk izin keluar dan penjemputan di pos. Terpisah dari hak melihat portal.</span>
+              </span>
+            </label>
           </fieldset>
           <p className="text-xs text-muted-foreground">
             Wali baru bisa melihat data anak setelah membuka tautan undangan dan memverifikasinya.{" "}

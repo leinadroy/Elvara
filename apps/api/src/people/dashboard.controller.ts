@@ -17,6 +17,8 @@ import { MaintenanceService } from '../services/maintenance.service.js';
 import { RoomsService } from '../services/rooms.service.js';
 
 /** Ringkasan beranda per peran. Angka dihitung langsung dari data (tanpa cache) dan disaring sesuai izin. */
+import { ExitPermitsService } from '../security/exit-permits.service.js';
+import { VisitsService } from '../security/visits.service.js';
 @ApiTags('Beranda')
 @Controller('dashboard')
 export class DashboardController {
@@ -33,6 +35,8 @@ export class DashboardController {
     private readonly rooms: RoomsService,
     private readonly maintenance: MaintenanceService,
     private readonly ex: ExtracurricularService,
+    private readonly visits: VisitsService,
+    private readonly exitPermits: ExitPermitsService,
   ) {}
 
   @Get('summary')
@@ -142,7 +146,34 @@ export class DashboardController {
       this.logger.error('Angka beranda R3b gagal dihitung', err as Error);
       out.metricsUnavailable = true;
     }
+    // Angka R4a (PRD R4a E30): izin keluar dan tamu.
+    try {
+      metrics.push(...(await this.r4aMetrics(auth)));
+    } catch (err) {
+      this.logger.error('Angka beranda R4a gagal dihitung', err as Error);
+      out.metricsUnavailable = true;
+    }
     out.metrics = metrics;
+    return out;
+  }
+
+  private async r4aMetrics(auth: AuthContext): Promise<DashboardMetric[]> {
+    const out: DashboardMetric[] = [];
+    const role = auth.activeRole;
+    const p = auth.permissions;
+    // FR-30.3 wali kelas dan admin.
+    if (p.has('exit-permits:approve') && (role === 'TEACHER' || role === 'ADMIN')) {
+      out.push({ key: 'exit_permits_pending', label: 'Izin keluar menunggu keputusan', value: await this.exitPermits.pendingCount(auth), warn: true, href: '/exit-permits', definition: 'Izin keluar siswa (rombel binaan Anda, atau semua siswa untuk admin) yang diajukan atau perlu tinjauan, untuk hari ini dan sesudahnya, selain pengajuan Anda sendiri.', source: 'student_exit_permit' });
+    }
+    // FR-30.2 koordinator.
+    if (p.has('security:coordinate') && role === 'ADMIN') {
+      out.push({ key: 'visitors_inside', label: 'Tamu di dalam', value: await this.visits.insideCount(auth.schoolId), href: '/security/visits', definition: 'Kunjungan yang sudah check-in dan belum check-out, semua gedung.', source: 'visit' });
+    }
+    // FR-30.4 pegawai host.
+    if (p.has('visits:register') && auth.personId && role !== 'ADMIN') {
+      const n = await this.visits.todayCountForHost(auth);
+      if (n > 0) out.push({ key: 'my_visitors_today', label: 'Tamu saya hari ini', value: n, href: '/visits', definition: 'Kunjungan hari ini dengan Anda sebagai pegawai yang dituju, yang masih dijadwalkan atau sedang di dalam.', source: 'visit' });
+    }
     return out;
   }
 

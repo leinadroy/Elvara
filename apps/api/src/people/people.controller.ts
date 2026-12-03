@@ -1,5 +1,5 @@
 import { ApiTags } from '@nestjs/swagger';
-import { Body, Controller, Get, HttpCode, NotFoundException, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, NotFoundException, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import {
   CreateEmployeeSchema,
@@ -7,6 +7,7 @@ import {
   CreateStudentSchema,
   EmployeeListQuerySchema,
   GuardianListQuerySchema,
+  GuardianPickupSchema,
   LinkGuardianSchema,
   StudentListQuerySchema,
   UpdateEmployeeSchema,
@@ -86,6 +87,13 @@ export class StudentGuardiansController {
   @RequirePermissions('guardian-links:manage')
   reissue(@CurrentAuth() auth: AuthContext, @Param('id', Id) id: string, @Req() req: Request) {
     return this.guardians.reissueInvitation(auth, id, requestMeta(req));
+  }
+
+  @Put(':id/pickup')
+  @HttpCode(204)
+  @RequirePermissions('guardian-links:manage')
+  pickup(@CurrentAuth() auth: AuthContext, @Param('id', Id) id: string, @Body({ schema: GuardianPickupSchema }) body: z.infer<typeof GuardianPickupSchema>, @Req() req: Request) {
+    return this.guardians.setPickup(auth, id, body.canPickUp, requestMeta(req));
   }
 
   @Post(':id/revoke')

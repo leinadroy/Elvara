@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const ROLE_KEYS = ['ADMIN', 'MANAGEMENT', 'CURRICULUM', 'TEACHER', 'STAFF', 'STUDENT', 'GUARDIAN'] as const;
+export const ROLE_KEYS = ['ADMIN', 'MANAGEMENT', 'CURRICULUM', 'TEACHER', 'STAFF', 'STUDENT', 'GUARDIAN', 'SECURITY'] as const;
 export type RoleKey = (typeof ROLE_KEYS)[number];
 
 export const ROLE_LABELS: Record<RoleKey, string> = {
@@ -11,6 +11,7 @@ export const ROLE_LABELS: Record<RoleKey, string> = {
   STAFF: 'Staf',
   STUDENT: 'Siswa',
   GUARDIAN: 'Orang tua / wali',
+  SECURITY: 'Keamanan',
 };
 
 /** Izin R0. Peta peran → izin ada di API (src/auth/permissions.ts); web hanya memakai daftar ini untuk menampilkan menu. */
@@ -58,6 +59,12 @@ export const PERMISSIONS = [
   'maintenance:manage',
   'maintenance:report',
   'extracurricular:manage',
+  // R4a (ADR 0009)
+  'security:operate',
+  'security:coordinate',
+  'visits:register',
+  'exit-permits:request',
+  'exit-permits:approve',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -103,7 +110,7 @@ export interface InvitationPreview {
 }
 
 /** Peran yang boleh diberikan lewat undangan akun pegawai/siswa. GUARDIAN hanya lewat tautan wali. */
-export const EMPLOYEE_ROLES = ['ADMIN', 'MANAGEMENT', 'CURRICULUM', 'TEACHER', 'STAFF'] as const;
+export const EMPLOYEE_ROLES = ['ADMIN', 'MANAGEMENT', 'CURRICULUM', 'TEACHER', 'STAFF', 'SECURITY'] as const;
 
 export const CreateAccountInvitationSchema = z.object({
   role: z.enum([...EMPLOYEE_ROLES, 'STUDENT']),

@@ -129,6 +129,7 @@ export class StudentsService {
       canViewAcademic: g.canViewAcademic,
       canViewAttendance: g.canViewAttendance,
       canViewFinance: g.canViewFinance,
+      canPickUp: g.canPickUp,
       verifiedAt: g.verifiedAt?.toISOString() ?? null,
       pendingInvitationExpiresAt: g.status === 'PENDING' ? (g.invitations[0]?.expiresAt.toISOString() ?? null) : null,
     }));

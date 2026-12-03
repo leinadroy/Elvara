@@ -1,7 +1,7 @@
 import type { Me, Permission, RoleKey } from "@smart-school/contracts";
 import { homeFor } from "./areas";
 
-export type MenuGroup = "Utama" | "Kelas & absensi" | "Akademik" | "Layanan" | "Data induk" | "Sekolah" | "Pesan" | "Sistem" | "Akun saya";
+export type MenuGroup = "Utama" | "Kelas & absensi" | "Akademik" | "Keamanan" | "Layanan" | "Data induk" | "Sekolah" | "Pesan" | "Sistem" | "Akun saya";
 
 type MenuDef = {
   href: string;
@@ -17,7 +17,7 @@ type MenuDef = {
   needsPerson?: boolean;
 };
 
-export type MenuIcon = "home" | "child" | "students" | "staff" | "family" | "users" | "building" | "calendar" | "upload" | "log" | "inbox" | "profile" | "lock" | "classes" | "timetable" | "attendance" | "settings" | "megaphone" | "bell" | "chart" | "book" | "wrench" | "trophy" | "door" | "package";
+export type MenuIcon = "home" | "child" | "students" | "staff" | "family" | "users" | "building" | "calendar" | "upload" | "log" | "inbox" | "profile" | "lock" | "classes" | "timetable" | "attendance" | "settings" | "megaphone" | "bell" | "chart" | "book" | "wrench" | "trophy" | "door" | "package" | "shield" | "visitor" | "exit";
 
 export type MenuItem = Pick<MenuDef, "href" | "label" | "group" | "icon" | "keywords">;
 
@@ -35,9 +35,9 @@ const MENU: MenuDef[] = [
   { href: "/student/grades", label: "Nilai saya", group: "Utama", icon: "chart", roles: ["STUDENT"], keywords: "nilai penilaian akademik" },
   { href: "/student/activities", label: "Tugas saya", group: "Utama", icon: "classes", roles: ["STUDENT"] },
   { href: "/student/reports", label: "Rapor saya", group: "Utama", icon: "chart", roles: ["STUDENT"] },
-  { href: "/staff/schedule", label: "Jadwal tugas saya", group: "Utama", icon: "calendar", roles: ["STAFF", "TEACHER"], needsPerson: true, keywords: "shift piket tugas staf" },
-  { href: "/staff/attendance", label: "Kehadiran saya", group: "Utama", icon: "attendance", roles: ["STAFF", "TEACHER", "CURRICULUM"], needsPerson: true, keywords: "absen masuk pulang presensi pegawai koreksi" },
-  { href: "/staff/leave", label: "Cuti dan izin", group: "Utama", icon: "calendar", roles: ["STAFF", "TEACHER", "CURRICULUM"], needsPerson: true, keywords: "cuti izin sakit dinas saldo" },
+  { href: "/staff/schedule", label: "Jadwal tugas saya", group: "Utama", icon: "calendar", roles: ["STAFF", "TEACHER", "SECURITY"], needsPerson: true, keywords: "shift piket tugas staf jaga pos" },
+  { href: "/staff/attendance", label: "Kehadiran saya", group: "Utama", icon: "attendance", roles: ["STAFF", "TEACHER", "CURRICULUM", "SECURITY"], needsPerson: true, keywords: "absen masuk pulang presensi pegawai koreksi" },
+  { href: "/staff/leave", label: "Cuti dan izin", group: "Utama", icon: "calendar", roles: ["STAFF", "TEACHER", "CURRICULUM", "SECURITY"], needsPerson: true, keywords: "cuti izin sakit dinas saldo" },
   { href: "/teacher/attendance", label: "Absensi hari ini", group: "Kelas & absensi", icon: "attendance", permission: "attendance:take", keywords: "absen presensi kelas jadwal mengajar" },
   { href: "/teacher/assessments", label: "Penilaian", group: "Akademik", icon: "chart", roles: ["TEACHER"], keywords: "nilai penilaian draf kelas mapel" },
   { href: "/teacher/reports", label: "Rapor rombel", group: "Akademik", icon: "chart", roles: ["TEACHER"] },
@@ -55,6 +55,13 @@ const MENU: MenuDef[] = [
   { href: "/academics/setup", label: "Pengaturan akademik", group: "Akademik", icon: "settings", permission: "classes:read", keywords: "tingkat program jurusan mapel mata pelajaran jam pelajaran penugasan guru" },
   { href: "/student/extracurriculars", label: "Ekskul saya", group: "Utama", icon: "trophy", roles: ["STUDENT"], keywords: "ekstrakurikuler klub daftar" },
   { href: "/guardian/extracurriculars", label: "Ekskul anak", group: "Utama", icon: "trophy", roles: ["GUARDIAN"], keywords: "ekstrakurikuler klub" },
+  { href: "/security/visits", label: "Tamu di pos", group: "Keamanan", icon: "visitor", permission: "security:operate", keywords: "tamu check-in check-out badge pengunjung satpam" },
+  { href: "/security/exit-permits", label: "Pelepasan siswa", group: "Keamanan", icon: "exit", permission: "security:operate", keywords: "izin keluar jemput penjemput pulang awal satpam" },
+  { href: "/security/posts", label: "Pos jaga", group: "Keamanan", icon: "shield", permission: "security:operate", keywords: "pos petugas keamanan satpam bertugas jaga" },
+  { href: "/exit-permits", label: "Izin keluar siswa", group: "Keamanan", icon: "exit", permission: "exit-permits:approve", keywords: "izin keluar pulang awal jemput persetujuan wali kelas" },
+  { href: "/visits", label: "Tamu saya", group: "Keamanan", icon: "visitor", permission: "visits:register", keywords: "tamu praregistrasi kunjungan pengunjung" },
+  { href: "/guardian/exit-permits", label: "Izin keluar anak", group: "Utama", icon: "exit", roles: ["GUARDIAN"], keywords: "izin pulang awal jemput sakit" },
+  { href: "/student/exit-permits", label: "Izin keluar saya", group: "Utama", icon: "exit", roles: ["STUDENT"], keywords: "izin pulang awal jemput" },
   { href: "/library", label: "Katalog perpustakaan", group: "Layanan", icon: "book", keywords: "buku pustaka cari judul pengarang isbn" },
   { href: "/library/my", label: "Pinjaman buku saya", group: "Layanan", icon: "book", roles: ["STUDENT", "TEACHER", "STAFF", "CURRICULUM"], needsPerson: true, keywords: "pinjam buku jatuh tempo denda" },
   { href: "/library/digital", label: "Materi digital", group: "Layanan", icon: "book", keywords: "ebook modul unduh pdf bacaan digital" },
