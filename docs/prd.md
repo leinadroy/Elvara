@@ -308,8 +308,10 @@ Rincian: [catatan induk, bagian A](smart_school_master_note.md).
 | D9 | Kapasitas pengguna, jam sibuk, target ketersediaan, RPO/RTO | Go-live | [__] |
 | D10 | Kebutuhan aplikasi native/offline setelah uji web responsif | Pasca-pilot | [__] |
 | D11 | Format rapor dan aturan publikasi nilai | R2 | Diputuskan (Kurikulum Merdeka): [ADR 0005](adr/0005-d11-penilaian-rapor.md) |
+| D14 | Apakah kantin dan transportasi dipakai sekolah pilot | R3d | Diputuskan 3 Desember 2026: keduanya dipakai ([PRD R3d](prd-r3d.md)) |
 | D15 | SOP tamu dan izin keluar siswa: penyetuju, masa berlaku, data tamu dan retensi, hak jemput, pos jaga | R4a | Default sementara: [ADR 0009](adr/0009-r4a-keamanan-dasar.md) (R4a sudah dibangun) |
 | D16 | SOP insiden keamanan dan kendaraan: kategori, penangan, target respons, rujukan keselamatan siswa, data kendaraan, retensi, ekspor | R4b | Default sementara: [ADR 0010](adr/0010-r4b-insiden-kendaraan.md) (R4b sudah dibangun) |
+| D17 | SOP kantin dan antar-jemput: pengelola, akun tenant, cara bayar tanpa R3c, rute dan halte, pendamping, serah terima siswa, retensi | R3d-1 | Default sementara: [PRD R3d](prd-r3d.md) bagian 3 |
 
 Setiap keputusan dicatat sebagai ADR singkat di [`docs/adr/`](adr/README.md) lalu diturunkan menjadi skema Prisma, kontrak API, dan acceptance criteria.
 
