@@ -299,6 +299,32 @@ Ditambahkan untuk [PRD R3](prd-r3.md) tahap R3b dengan aturan default [ADR 0007]
 | `asset` (+`warrantyUntil`, `vendor`, `purchasePrice`) | tanggal garansi, pemasok, harga perolehan (≥ 0) | Pengingat sekali per aset per tanggal garansi (≤ 30 hari) |
 | `asset_document` | `assetId`, `title`, `fileName`, `mimeType`, `sizeBytes`, `sha256`, `storageKey`, `uploadedById` | File privat, maks. 20 per aset |
 
+## R3d-1 Kantin dan antar-jemput (19 tabel baru)
+
+Ditambahkan untuk [PRD R3d](prd-r3d.md) dengan aturan default [ADR 0011](adr/0011-r3d-kantin-transportasi.md). Peran baru `CANTEEN` (Kantin). Izin baru `canteen:manage|operate`, `transport:manage|read`. Belum ada data pembayaran (R3d-2).
+
+| Tabel | Kolom utama | Aturan |
+| --- | --- | --- |
+| `canteen_tenant` | `name`, `code` (unik per sekolah, awalan nomor pesanan), `location`, kontak, `contractFrom`, `contractUntil`, `isActive` | Tidak dihapus. Akun kantinnya hanya berlaku dalam masa kerja sama |
+| `canteen_tenant_member` | `tenantId`, `personId` (unik), `isActive`, `createdById` | Pengelola kios di luar data pegawai; akunnya berperan `CANTEEN` |
+| `menu_item` | `tenantId`, `name` (unik per tenant), `category` (`FOOD`/`DRINK`/`SNACK`), `description`, `allergens` (kode teks), `price`, `status` (`PENDING`/`APPROVED`/`REJECTED`/`HIDDEN`), keputusan, `version` | Item baru dari kantin menunggu persetujuan koordinator |
+| `menu_price_version` | `menuItemId`, `price`, `validFrom`, `createdById` | Riwayat harga; hanya ditambah |
+| `menu_sold_out` | `menuItemId`, `date` (unik bersama) | Tanpa baris = tersedia pada tanggal itu |
+| `canteen_pickup_window` | `name` (unik per sekolah), `orderCutoff`, `pickupStart`, `pickupEnd` ("HH:MM"), `isActive` | Hanya hari sekolah |
+| `canteen_order` | `tenantId`, `studentId`, `orderedById`, `date`, `windowId`, `seq` (unik per tenant per tanggal), `status` (`PLACED`/`READY`/`PICKED_UP`/`CANCELLED`/`NOT_PICKED_UP`), `total`, `idempotencyKey` (unik per pemesan), pembatalan, waktu siap/diambil | Satu pesanan aktif per siswa per jendela per tenant. Lewat jendela → tidak diambil. Dihapus setelah 365 hari |
+| `canteen_order_line` | `orderId`, `menuItemId`, `name`, `unitPrice`, `quantity` | Nama dan harga saat dipesan; maks. 5 item per pesanan |
+| `school_vehicle` | `vehicleId` (unik, ke `vehicle` R4b), `label`, `seatCapacity`, `assetId` (opsional, unik), `outOfService`, `serviceNote`, `isActive` | Tidak layak bila ditandai manual atau ada tiket perbaikan terbuka pada asetnya |
+| `transport_stop` | `name` (unik per sekolah), `landmark`, `isActive` | Titik bersama, bukan alamat rumah |
+| `transport_route` | `code` (unik per sekolah), `name`, `defaultVehicleId`, `driverName`, `driverPhone`, `isActive` | Kapasitas pendaftaran dari kursi kendaraan bawaan |
+| `transport_route_version` | `routeId`, `versionNo`, `effectiveFrom` (unik per rute) | Tidak diubah setelah dipakai perjalanan; versi baru berlaku mulai tanggal tertentu |
+| `transport_route_stop` | `versionId`, `stopId`, `stopOrder`, `morningTime`, `afternoonTime` | Urutan dan perkiraan waktu per versi |
+| `transport_route_staff` | `routeId`, `employeeId`, `validFrom`, `validUntil` | Pendamping; satu pegawai tidak boleh punya penugasan yang tanggalnya tumpang tindih |
+| `transport_enrollment` | `studentId`, `routeId`, `pickupStopId`, `dropoffStopId`, `direction` (`MORNING`/`AFTERNOON`/`BOTH`), `weekdays`, `startDate`, `endDate`, `status` (`APPLIED`/`ACCEPTED`/`WAITLISTED`/`REJECTED`/`ENDED`/`CANCELLED`), `handover`, `replacesId`, keputusan, `version` | Diajukan wali terverifikasi. Kursi dijaga dengan kunci baris rute; penuh → daftar tunggu |
+| `transport_skip` | `studentId`, `date`, `direction` (unik bersama) | Tidak ikut; batas 06:00 (pagi) dan 12:00 (pulang) |
+| `transport_trip` | `routeId`, `versionId`, `date`, `direction` (unik bersama), `vehicleId`, `driverName`, `escortEmployeeId`, `status` (`SCHEDULED`/`DEPARTED`/`COMPLETED`/`CANCELLED`), `delayMinutes`, waktu berangkat/selesai, `overdueNotifiedAt`, `version` | Dibuat job 18:00 untuk hari sekolah berikutnya. Selesai ditolak selama ada siswa naik/dijadwalkan. Disimpan sampai akhir tahun ajaran berikutnya |
+| `transport_trip_rider` | `tripId`, `studentId` (unik bersama), `enrollmentId`, `stopId`, `status` (`SCHEDULED`/`BOARDED`/`ALIGHTED`/`NOT_BOARDED`/`SKIPPED`/`REMOVED`), `notBoardedReason`, `handover`, `handoverTo`, waktu naik/turun, `changeReason`, `version` | Snapshot manifest; perubahan setelah dibuat wajib alasan |
+| `transport_boarding_event` | `riderId`, `kind` (`BOARDED`/`ALIGHTED`/`NOT_BOARDED`/`CORRECTED`), `stopId`, `occurredAt` (perangkat), `receivedAt`, `actorId`, `clientKey` (unik), status lama/baru, `note` | Hanya ditambah; `clientKey` membuat kiriman ulang dari antrean offline tidak tergandakan |
+
 ## R4a Keamanan kampus (5 tabel baru + 1 kolom)
 
 Ditambahkan untuk [PRD R4a](prd-r4a.md) dengan aturan default [ADR 0009](adr/0009-r4a-keamanan-dasar.md). Peran baru `SECURITY` (Keamanan).

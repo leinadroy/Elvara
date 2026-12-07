@@ -14,5 +14,6 @@ Keputusan produk dan arsitektur yang mengubah skema, API, atau aturan data dicat
 | [0008](0008-email-undangan-akun.md) | (D8) | Email hanya untuk undangan akun; SMTP atau outbox lokal | Diterima |
 | [0009](0009-r4a-keamanan-dasar.md) | D15 | Default tamu, izin keluar, hak jemput, dan penugasan pos (R4a) | Diterima (default sementara) |
 | [0010](0010-r4b-insiden-kendaraan.md) | D16 | Default insiden keamanan, kendaraan, dan laporan keamanan (R4b) | Diterima (default sementara) |
+| [0011](0011-r3d-kantin-transportasi.md) | D17 | Default kantin (akun kios, menu, pesan-ambil tunai) dan antar-jemput (rute berversi, manifest, naik/turun) (R3d-1) | Diterima (default sementara) |
 
 **Format:** konteks, keputusan, alasan, konsekuensi (termasuk tempatnya di kode), dan hal yang masih terbuka.

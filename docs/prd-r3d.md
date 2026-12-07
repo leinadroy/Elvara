@@ -2,7 +2,7 @@
 
 Rincian kebutuhan tahap **R3d** untuk Elvara School Ecosystem: menu dan pesan-ambil kantin, serta antar-jemput sekolah dengan pencatatan naik/turun siswa. Dokumen ini melanjutkan [PRD R3](prd-r3.md) bagian 2. Dasar rancangan: modul [kantin dan layanan](canteen_school_services.md), [transportasi](transportation_management.md), [keuangan](finance_payment_management.md) (hanya untuk R3d-2), `architecture_blueprint/04_dashboards_roles.md` (beranda 13 Transportasi dan 14 Kantin) dan `06_database_domain_tables.md` bagian B–C.
 
-- **Status:** Draf. Belum dibangun.
+- **Status:** R3d-1 sudah dibangun dengan default D17 ([ADR 0011](adr/0011-r3d-kantin-transportasi.md)); R3d-2 (pembayaran) menunggu R3c.
 - **Tanggal:** 3 Desember 2026
 - **Syarat mulai:** D14 diputuskan: sekolah pilot memakai kantin dan antar-jemput (3 Desember 2026). **R3d-1** dapat dimulai dengan default D17 di bagian 3. **R3d-2** (pembayaran) menunggu R3c, yang menunggu D5.
 
@@ -26,7 +26,7 @@ Pembagian ini membuat R3d-1 tidak menyimpan atau memindahkan uang: harga kantin 
 
 ## 3. Default sementara (D17)
 
-Dipakai sampai sekolah memutuskan lain; semua bisa diubah lewat data atau satu tempat di kode. Dicatat sebagai ADR 0011 saat pembangunan dimulai.
+Dipakai sampai sekolah memutuskan lain; semua bisa diubah lewat data atau satu tempat di kode. Dicatat di [ADR 0011](adr/0011-r3d-kantin-transportasi.md).
 
 ### 3.1 Kantin
 

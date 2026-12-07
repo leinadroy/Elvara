@@ -29,6 +29,10 @@ import {
   Siren,
   Car,
   Package,
+  UtensilsCrossed,
+  Bus,
+  Route,
+  MapPin,
   type LucideIcon,
 } from "lucide-react";
 import type { MenuIcon } from "@/lib/menu";
@@ -64,6 +68,10 @@ export const MENU_ICONS: Record<MenuIcon, LucideIcon> = {
   exit: LogOut,
   alert: Siren,
   car: Car,
+  utensils: UtensilsCrossed,
+  bus: Bus,
+  route: Route,
+  pin: MapPin,
 };
 
 /**

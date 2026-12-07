@@ -3,7 +3,8 @@ import { Controller, Get, Logger } from '@nestjs/common';
 import { MFA_RECOMMENDED_ROLES, type DashboardMetric, type DashboardSummary } from '@smart-school/contracts';
 import type { AuthContext } from '../auth/auth.types.js';
 import { CurrentAuth } from '../auth/decorators.js';
-import { fromDbDate, longDate, todayIso } from '../common/dates.js';
+import { fromDbDate, longDate, toDbDate, todayIso } from '../common/dates.js';
+import { todayIn } from '../common/school-time.js';
 import { MetricsService } from '../academics/metrics.service.js';
 import { WorkShiftsService } from '../staff/work-shifts.service.js';
 import { LeaveService } from '../staff/leave.service.js';
@@ -21,6 +22,9 @@ import { ExitPermitsService } from '../security/exit-permits.service.js';
 import { IncidentsService } from '../security/incidents.service.js';
 import { VehiclesService } from '../security/vehicles.service.js';
 import { VisitsService } from '../security/visits.service.js';
+import { CanteenService } from '../canteen/canteen.service.js';
+import { TransportService } from '../transport/transport.service.js';
+import { ScopeService } from '../academics/scope.service.js';
 @ApiTags('Beranda')
 @Controller('dashboard')
 export class DashboardController {
@@ -41,6 +45,9 @@ export class DashboardController {
     private readonly exitPermits: ExitPermitsService,
     private readonly incidents: IncidentsService,
     private readonly vehicles: VehiclesService,
+    private readonly canteen: CanteenService,
+    private readonly transport: TransportService,
+    private readonly scope: ScopeService,
   ) {}
 
   @Get('summary')
@@ -157,7 +164,75 @@ export class DashboardController {
       this.logger.error('Angka beranda R4a gagal dihitung', err as Error);
       out.metricsUnavailable = true;
     }
+    // Angka R3d (PRD R3d E41): kantin dan antar-jemput.
+    try {
+      metrics.push(...(await this.r3dMetrics(auth)));
+    } catch (err) {
+      this.logger.error('Angka beranda R3d gagal dihitung', err as Error);
+      out.metricsUnavailable = true;
+    }
     out.metrics = metrics;
+    return out;
+  }
+
+  private async r3dMetrics(auth: AuthContext): Promise<DashboardMetric[]> {
+    const out: DashboardMetric[] = [];
+    const role = auth.activeRole;
+    const p = auth.permissions;
+    const s = auth.schoolId;
+    // FR-41.12 akun kantin.
+    if (role === 'CANTEEN') {
+      const t = await this.canteen.tenantToday(auth);
+      if (t) {
+        out.push({ key: 'canteen_orders_waiting', label: 'Pesanan menunggu disiapkan', value: t.waiting, warn: t.waiting > 0, href: '/canteen/queue', definition: 'Pesanan hari ini untuk kios Anda yang belum ditandai siap.', source: 'canteen_order' });
+        out.push({ key: 'canteen_orders_ready', label: 'Pesanan siap diambil', value: t.ready, href: '/canteen/queue', note: `${t.pickedUp} sudah diambil`, definition: 'Pesanan hari ini yang sudah siap dan belum diambil siswa.', source: 'canteen_order' });
+        out.push({ key: 'canteen_sold_out', label: 'Menu habis hari ini', value: t.soldOut, href: '/canteen/menu', definition: 'Menu disetujui yang ditandai habis untuk hari ini.', source: 'menu_sold_out' });
+      }
+    }
+    // FR-41.7 koordinator layanan.
+    if (p.has('canteen:manage') && (role === 'ADMIN' || role === 'STAFF')) {
+      const n = await this.canteen.pendingMenuCount(s);
+      out.push({ key: 'canteen_menu_pending', label: 'Menu kantin menunggu persetujuan', value: n, warn: n > 0, href: '/canteen/menu?status=PENDING', definition: 'Menu baru atau yang diajukan ulang kantin yang belum disetujui atau ditolak.', source: 'menu_item' });
+    }
+    // FR-41.9 koordinator transportasi.
+    if (p.has('transport:manage') && (role === 'ADMIN' || role === 'STAFF')) {
+      const t = await this.transport.summary(s);
+      out.push({ key: 'transport_running', label: 'Perjalanan antar-jemput berjalan', value: t.running, note: `${t.tripsToday} perjalanan hari ini`, href: '/transport/trips', definition: 'Perjalanan hari ini yang sudah berangkat dan belum ditutup.', source: 'transport_trip' });
+      out.push({ key: 'transport_on_board', label: 'Siswa belum turun', value: t.notAlightedToday, warn: t.overdue > 0, note: t.overdue ? `${t.overdue} perjalanan lewat batas` : undefined, href: '/transport/trips', definition: 'Siswa yang tercatat naik dan belum dicatat turun pada perjalanan yang belum ditutup. Perjalanan lewat batas: belum ditutup 60 menit setelah perkiraan halte terakhir.', source: 'transport_trip_rider' });
+      out.push({ key: 'transport_enrollments_pending', label: 'Pendaftaran antar-jemput menunggu', value: t.applied, warn: t.applied > 0, href: '/transport/enrollments', definition: 'Pendaftaran atau pengajuan pindah dari wali yang belum diputuskan.', source: 'transport_enrollment' });
+      if (t.unfitVehicles) out.push({ key: 'transport_unfit_vehicles', label: 'Kendaraan tidak layak', value: t.unfitVehicles, warn: true, href: '/transport/vehicles', definition: 'Kendaraan sekolah aktif yang ditandai tidak beroperasi atau punya tiket pemeliharaan tidak aman yang masih terbuka.', source: 'school_vehicle, maintenance_ticket' });
+    } else if (p.has('transport:read') && role === 'MANAGEMENT') {
+      // FR-41.13 kepala sekolah.
+      const t = await this.transport.summary(s);
+      out.push({ key: 'transport_enrolled', label: 'Siswa terdaftar antar-jemput', value: t.enrolled, note: `${t.tripsToday} perjalanan hari ini`, href: '/transport/trips', definition: 'Pendaftaran antar-jemput yang disetujui dan masih berjalan hari ini.', source: 'transport_enrollment' });
+      out.push({ key: 'transport_overdue_30d', label: 'Perjalanan lewat batas (30 hari)', value: t.notAlighted30d, warn: t.notAlighted30d > 0, href: '/transport/trips', definition: 'Perjalanan 30 hari terakhir yang belum ditutup 60 menit setelah perkiraan halte terakhir, termasuk karena ada siswa yang belum dicatat turun.', source: 'transport_trip' });
+    }
+    // FR-41.8 pendamping.
+    if (auth.personId && role !== 'STUDENT' && role !== 'GUARDIAN' && role !== 'CANTEEN') {
+      const trips = await this.transport.escortTripsToday(auth);
+      if (trips) {
+        const riders = trips.reduce((n, t) => n + t.counts.total - t.counts.skipped, 0);
+        out.push({ key: 'transport_my_trips', label: 'Perjalanan antar-jemput saya hari ini', value: trips.length, note: trips.map((t) => `${t.route.code} ${t.direction === 'MORNING' ? 'pagi' : 'pulang'} ${t.firstTime ?? ''}`.trim()).join(' · ') + ` · ${riders} siswa`, href: '/transport/trips?mine=1', definition: 'Perjalanan hari ini dengan Anda sebagai pendamping. Buka manifest untuk mencatat naik dan turun.', source: 'transport_trip' });
+      }
+    }
+    // FR-41.10 wali, FR-41.11 siswa.
+    if (role === 'GUARDIAN' || role === 'STUDENT') {
+      const ids = role === 'GUARDIAN' ? await this.scope.guardianChildIds(auth, 'attendance') : [await this.scope.portalStudentId(auth, 'attendance').catch(() => null)].filter((x): x is string => !!x);
+      if (ids.length) {
+        const area = role === 'GUARDIAN' ? 'guardian' : 'student';
+        const tz = (await this.prisma.school.findUniqueOrThrow({ where: { id: s }, select: { timezone: true } })).timezone;
+        const date = toDbDate(todayIn(tz))!;
+        const [riders, orders] = await Promise.all([
+          this.prisma.transportTripRider.findMany({ where: { studentId: { in: ids }, status: { not: 'REMOVED' }, trip: { date: date, status: { not: 'CANCELLED' } } }, select: { status: true, trip: { select: { direction: true } } } }),
+          this.prisma.canteenOrder.count({ where: { studentId: { in: ids }, date: date, status: { in: ['PLACED', 'READY'] } } }),
+        ]);
+        if (riders.length) {
+          const c = (st: string) => riders.filter((r) => r.status === st).length;
+          out.push({ key: 'transport_today', label: 'Antar-jemput hari ini', value: riders.length, note: `Naik ${c('BOARDED')} · turun ${c('ALIGHTED')} · tidak ikut ${c('SKIPPED') + c('NOT_BOARDED')} · terjadwal ${c('SCHEDULED')}`, warn: c('NOT_BOARDED') > 0, href: `/${area}/transport`, definition: role === 'GUARDIAN' ? 'Perjalanan pagi dan pulang anak Anda hari ini beserta status terakhirnya.' : 'Perjalanan pagi dan pulang Anda hari ini beserta status terakhirnya.', source: 'transport_trip_rider' });
+        }
+        out.push({ key: 'canteen_my_orders', label: 'Pesanan kantin belum diambil', value: orders, href: `/${area}/canteen`, definition: 'Pesanan kantin hari ini yang belum diambil. Bayar tunai saat mengambil.', source: 'canteen_order' });
+      }
+    }
     return out;
   }
 

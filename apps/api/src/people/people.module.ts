@@ -17,8 +17,10 @@ import { ServicesModule } from '../services/services.module.js';
 import { StaffModule } from '../staff/staff.module.js';
 
 import { SecurityModule } from '../security/security.module.js';
+import { CanteenModule } from '../canteen/canteen.module.js';
+import { TransportModule } from '../transport/transport.module.js';
 @Module({
-  imports: [AcademicsModule, StaffModule, ServicesModule, SecurityModule],
+  imports: [AcademicsModule, StaffModule, ServicesModule, SecurityModule, CanteenModule, TransportModule],
   controllers: [StudentsController, StudentGuardiansController, EmployeesController, GuardiansController, GuardianPortalController, MeController, SearchController, DashboardController],
   providers: [StudentsService, EmployeesService, GuardiansService],
   exports: [StudentsService],

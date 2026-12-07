@@ -269,6 +269,8 @@ export interface PlateLookupResult {
   plate: string;
   /** Kendaraan pegawai terdaftar: hanya nama pemilik dan jenis (FR-32.6). */
   employee: { ownerName: string; type: VehicleType } | null;
+  /** R3d: kendaraan antar-jemput sekolah (ADR 0011). */
+  schoolVehicle: { label: string; type: VehicleType } | null;
   /** Kunjungan kendaraan tamu/vendor terakhir, untuk mengisi ulang form. */
   lastVisit: { plate: string; type: VehicleType; category: VehicleCategory; driverName: string | null; date: string } | null;
   inside: boolean;

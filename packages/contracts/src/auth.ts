@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const ROLE_KEYS = ['ADMIN', 'MANAGEMENT', 'CURRICULUM', 'TEACHER', 'STAFF', 'STUDENT', 'GUARDIAN', 'SECURITY'] as const;
+export const ROLE_KEYS = ['ADMIN', 'MANAGEMENT', 'CURRICULUM', 'TEACHER', 'STAFF', 'STUDENT', 'GUARDIAN', 'SECURITY', 'CANTEEN'] as const;
 export type RoleKey = (typeof ROLE_KEYS)[number];
 
 export const ROLE_LABELS: Record<RoleKey, string> = {
@@ -12,6 +12,7 @@ export const ROLE_LABELS: Record<RoleKey, string> = {
   STUDENT: 'Siswa',
   GUARDIAN: 'Orang tua / wali',
   SECURITY: 'Keamanan',
+  CANTEEN: 'Kantin',
 };
 
 /** Izin R0. Peta peran → izin ada di API (src/auth/permissions.ts); web hanya memakai daftar ini untuk menampilkan menu. */
@@ -73,6 +74,11 @@ export const PERMISSIONS = [
   'vehicles:register',
   'security-reports:read',
   'security-reports:export',
+  // R3d (ADR 0011)
+  'canteen:manage',
+  'canteen:operate',
+  'transport:manage',
+  'transport:read',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 

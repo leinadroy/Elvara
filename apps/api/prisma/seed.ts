@@ -12,6 +12,15 @@
  *   wali@smartschool.test    — Orang tua/wali dari Andi Pratama (terverifikasi, boleh menjemput)
  *   keamanan@smartschool.test  — Petugas keamanan, jaga Pos Gerbang Utama (Gedung A) setiap hari 06:00–22:00
  *   keamanan2@smartschool.test — Petugas keamanan, jaga Pos Gerbang Belakang (Gedung B) 06:00–14:00
+ *   siswa2@smartschool.test  — Siswa (Bunga Lestari, 7A)
+ *   kantin@smartschool.test  — Akun kantin Kios Bu Sari (kode A)
+ *   kantin2@smartschool.test — Akun kantin Kios Pak Darto (kode B)
+ *
+ * Contoh R3d-1: dua kios dengan menu beralergen (Mie ayam habis hari ini, Siomay ikan menunggu persetujuan), jendela
+ * Istirahat 1 (batas 08:00) dan Istirahat 2 (batas 10:30), pesanan hari ini dan kemarin di berbagai status. Antar-jemput:
+ * Rute Utara (Bus Sekolah 1, pendamping staf, versi baru minggu depan) dan Rute Selatan (Minibus 2 kursi penuh, Fajar di
+ * daftar tunggu, pendamping guru), pengajuan pindah halte dari wali Andi, dan pada hari sekolah perjalanan hari ini:
+ * pagi selesai, pulang Rute Utara sedang jalan dengan Andi belum turun (wajib serah terima).
  *
  * Contoh R4b: area parkir per gedung, kendaraan pegawai (guru, kepala sekolah), dua kendaraan tamu/vendor di dalam
  * Gedung A, empat insiden (selesai, ditangani, baru tingkat tinggi, dan satu bertanda rujukan keselamatan siswa).
@@ -26,7 +35,7 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient, type RoleKey } from '../src/generated/prisma/client.js';
 import { hashPassword } from '../src/auth/crypto.js';
-import { addDays, atTimeIn, todayIn } from '../src/common/school-time.js';
+import { addDays, atTimeIn, isoDayOfWeek, todayIn } from '../src/common/school-time.js';
 
 const DEV_PASSWORD = process.env.SEED_PASSWORD ?? 'SmartSchool#2026';
 
@@ -785,6 +794,211 @@ async function main() {
       ]);
       await prisma.securityIncidentParty.create({ data: { incidentId: r4.id, kind: 'STUDENT', role: 'VICTIM', studentId: sevenA[1]!, createdById: guard.id } });
       await prisma.securityIncidentParty.create({ data: { incidentId: r4.id, kind: 'OTHER', role: 'WITNESS', name: 'Penjaga kantin', createdById: guard.id } });
+    }
+  }
+
+  // R3d-1 (ADR 0011): kantin (dua kios, menu, jendela ambil, pesanan) dan antar-jemput (halte, rute berversi,
+  // kendaraan, pendamping, pendaftaran termasuk daftar tunggu, perjalanan hari ini dengan satu siswa belum turun).
+  {
+    const tz = school.timezone;
+    const t0 = todayIn(tz);
+    const y = addDays(t0, -1);
+    const at = (date: string, time: string) => atTimeIn(date, time, tz);
+    const user = (email: string) => prisma.user.findUniqueOrThrow({ where: { email } });
+    const [siswaU, waliU, stafU] = await Promise.all(['siswa@smartschool.test', 'wali@smartschool.test', 'staf@smartschool.test'].map(user));
+    const [andiId, bungaId, citraId, dimasId, ekaId, fajarId] = studentIds as [string, string, string, string, string, string];
+
+    // Akun siswa kedua (Bunga) agar antrean kantin berisi pesanan dari lebih dari satu akun.
+    const bunga = await prisma.student.findUniqueOrThrow({ where: { id: bungaId } });
+    await prisma.person.update({ where: { id: bunga.personId }, data: { email: 'siswa2@smartschool.test' } });
+    const bungaU = await account(bunga.personId, 'siswa2@smartschool.test', ['STUDENT']);
+
+    // Kantin.
+    const tenant = (code: string, name: string, location: string, contactName: string) =>
+      prisma.canteenTenant.upsert({
+        where: { schoolId_code: { schoolId: school.id, code } },
+        create: { schoolId: school.id, code, name, location, contactName, contactPhone: '081300000000', contractFrom: d('2026-07-13'), contractUntil: d('2027-06-30') },
+        update: {},
+      });
+    const kiosA = await tenant('A', 'Kios Bu Sari', 'Kantin Gedung A, kios 1', 'Sari Rahayu');
+    const kiosB = await tenant('B', 'Kios Pak Darto', 'Kantin Gedung A, kios 2', 'Darto Wibowo');
+    const member = async (tenantId: string, fullName: string, email: string) => {
+      let p = await prisma.person.findFirst({ where: { schoolId: school.id, email } });
+      if (!p) p = await prisma.person.create({ data: { schoolId: school.id, fullName, email } });
+      await prisma.canteenTenantMember.upsert({ where: { personId: p.id }, create: { tenantId, personId: p.id, createdById: admin.id }, update: {} });
+      return account(p.id, email, ['CANTEEN']);
+    };
+    const kantinU = await member(kiosA.id, 'Sari Rahayu', 'kantin@smartschool.test');
+    await member(kiosB.id, 'Darto Wibowo', 'kantin2@smartschool.test');
+    const pickupWindow = (name: string, orderCutoff: string, pickupStart: string, pickupEnd: string) =>
+      prisma.canteenPickupWindow.upsert({ where: { schoolId_name: { schoolId: school.id, name } }, create: { schoolId: school.id, name, orderCutoff, pickupStart, pickupEnd }, update: {} });
+    const ist1 = await pickupWindow('Istirahat 1', '08:00', '09:30', '10:00');
+    const ist2 = await pickupWindow('Istirahat 2', '10:30', '12:00', '12:30');
+    const item = async (tenantId: string, name: string, category: 'FOOD' | 'DRINK' | 'SNACK', price: number, allergens: string[], description: string | null, status: 'APPROVED' | 'PENDING', createdById: string) => {
+      const existing = await prisma.menuItem.findUnique({ where: { tenantId_name: { tenantId, name } } });
+      if (existing) return existing;
+      return prisma.menuItem.create({
+        data: {
+          tenantId, name, category, price, allergens, description, status, createdById,
+          ...(status === 'APPROVED' ? { decidedById: stafU.id, decidedAt: at(addDays(t0, -30), '09:00') } : {}),
+          prices: { create: { price, createdById } },
+        },
+      });
+    };
+    const nasgor = await item(kiosA.id, 'Nasi goreng ayam', 'FOOD', 12000, ['EGG', 'SOY'], 'Dengan telur dadar dan kerupuk', 'APPROVED', stafU.id);
+    const mie = await item(kiosA.id, 'Mie ayam', 'FOOD', 11000, ['GLUTEN', 'SOY'], null, 'APPROVED', stafU.id);
+    const esteh = await item(kiosA.id, 'Es teh manis', 'DRINK', 3000, [], null, 'APPROVED', stafU.id);
+    await item(kiosA.id, 'Susu cokelat', 'DRINK', 5000, ['MILK'], 'Kemasan 200 ml', 'APPROVED', stafU.id);
+    const uduk = await item(kiosB.id, 'Nasi uduk', 'FOOD', 10000, ['EGG', 'PEANUT'], 'Dengan telur balado dan sambal kacang', 'APPROVED', stafU.id);
+    const roti = await item(kiosB.id, 'Roti bakar', 'SNACK', 7000, ['GLUTEN', 'MILK'], 'Cokelat keju', 'APPROVED', stafU.id);
+    const pisang = await item(kiosB.id, 'Pisang goreng', 'SNACK', 2000, ['GLUTEN'], null, 'APPROVED', stafU.id);
+    const jus = await item(kiosB.id, 'Jus jeruk', 'DRINK', 6000, [], null, 'APPROVED', stafU.id);
+    await item(kiosA.id, 'Siomay ikan', 'FOOD', 8000, ['SEAFOOD', 'PEANUT', 'GLUTEN'], 'Menu baru, menunggu persetujuan', 'PENDING', kantinU.id);
+    await prisma.menuSoldOut.upsert({ where: { menuItemId_date: { menuItemId: mie.id, date: d(t0) } }, create: { menuItemId: mie.id, date: d(t0), createdById: kantinU.id }, update: {} });
+
+    if (!(await prisma.canteenOrder.findFirst({ where: { schoolId: school.id } }))) {
+      const seq = new Map<string, number>();
+      const order = async (o: { tenantId: string; studentId: string; by: string; date: string; windowId: string; status: 'PLACED' | 'READY' | 'PICKED_UP' | 'CANCELLED' | 'NOT_PICKED_UP'; createdAt: Date; lines: { m: { id: string; name: string; price: number }; q: number }[]; cancelReason?: string }) => {
+        const k = `${o.tenantId}:${o.date}`;
+        const n = (seq.get(k) ?? 0) + 1;
+        seq.set(k, n);
+        await prisma.canteenOrder.create({
+          data: {
+            schoolId: school.id, tenantId: o.tenantId, studentId: o.studentId, orderedById: o.by, date: d(o.date), windowId: o.windowId, seq: n, status: o.status,
+            total: o.lines.reduce((s, l) => s + l.m.price * l.q, 0), createdAt: o.createdAt,
+            readyAt: ['READY', 'PICKED_UP'].includes(o.status) ? new Date(o.createdAt.getTime() + 90 * 60_000) : null,
+            pickedUpAt: o.status === 'PICKED_UP' ? new Date(o.createdAt.getTime() + 110 * 60_000) : null,
+            cancelledAt: o.status === 'CANCELLED' ? new Date(o.createdAt.getTime() + 20 * 60_000) : null,
+            cancelReason: o.cancelReason ?? null, cancelledById: o.status === 'CANCELLED' ? o.by : null,
+            lines: { create: o.lines.map((l) => ({ menuItemId: l.m.id, name: l.m.name, unitPrice: l.m.price, quantity: l.q })) },
+          },
+        });
+      };
+      // Kemarin: diambil, tidak diambil, dibatalkan.
+      await order({ tenantId: kiosA.id, studentId: andiId, by: siswaU.id, date: y, windowId: ist1.id, status: 'PICKED_UP', createdAt: at(y, '07:10'), lines: [{ m: nasgor, q: 1 }, { m: esteh, q: 1 }] });
+      await order({ tenantId: kiosB.id, studentId: andiId, by: waliU.id, date: y, windowId: ist2.id, status: 'NOT_PICKED_UP', createdAt: at(y, '06:30'), lines: [{ m: roti, q: 1 }] });
+      await order({ tenantId: kiosA.id, studentId: bungaId, by: bungaU.id, date: y, windowId: ist2.id, status: 'CANCELLED', createdAt: at(y, '08:40'), lines: [{ m: mie, q: 1 }], cancelReason: 'Membawa bekal dari rumah' });
+      // Hari ini: antrean Kios Bu Sari dan Kios Pak Darto.
+      await order({ tenantId: kiosA.id, studentId: andiId, by: siswaU.id, date: t0, windowId: ist1.id, status: 'READY', createdAt: at(t0, '06:45'), lines: [{ m: nasgor, q: 1 }, { m: esteh, q: 1 }] });
+      await order({ tenantId: kiosA.id, studentId: bungaId, by: bungaU.id, date: t0, windowId: ist1.id, status: 'PLACED', createdAt: at(t0, '07:20'), lines: [{ m: nasgor, q: 2 }] });
+      await order({ tenantId: kiosA.id, studentId: bungaId, by: bungaU.id, date: t0, windowId: ist2.id, status: 'PLACED', createdAt: at(t0, '07:25'), lines: [{ m: esteh, q: 1 }] });
+      await order({ tenantId: kiosB.id, studentId: andiId, by: waliU.id, date: t0, windowId: ist2.id, status: 'PLACED', createdAt: at(t0, '06:10'), lines: [{ m: uduk, q: 1 }, { m: jus, q: 1 }] });
+      await order({ tenantId: kiosB.id, studentId: bungaId, by: bungaU.id, date: t0, windowId: ist1.id, status: 'PICKED_UP', createdAt: at(t0, '06:55'), lines: [{ m: pisang, q: 3 }] });
+    }
+
+    // Antar-jemput: kendaraan sekolah (nomor polisi masuk tabel vehicle agar dikenali pos).
+    const schoolVehicle = async (plate: string, label: string, seatCapacity: number) => {
+      const plateNormalized = plate.replace(/[^A-Z0-9]/g, '');
+      const v = await prisma.vehicle.upsert({ where: { schoolId_plateNormalized: { schoolId: school.id, plateNormalized } }, create: { schoolId: school.id, plate, plateNormalized, type: 'OTHER' }, update: {} });
+      return prisma.schoolVehicle.upsert({ where: { vehicleId: v.id }, create: { schoolId: school.id, vehicleId: v.id, label, seatCapacity }, update: {} });
+    };
+    const bus1 = await schoolVehicle('B 7720 SKA', 'Bus Sekolah 1', 20);
+    const elf2 = await schoolVehicle('B 7721 SKA', 'Minibus Sekolah 2', 2);
+    const stop = (name: string, landmark: string) => prisma.transportStop.upsert({ where: { schoolId_name: { schoolId: school.id, name } }, create: { schoolId: school.id, name, landmark }, update: {} });
+    const sTaman = await stop('Halte Taman Kota', 'Depan gerbang taman, sisi timur');
+    const sPasar = await stop('Halte Pasar Baru', 'Seberang pintu utama pasar');
+    const sGriya = await stop('Halte Griya Asri', 'Pos satpam perumahan');
+    const sMasjid = await stop('Halte Masjid Al-Ikhlas', 'Halaman parkir masjid');
+    const sPuskes = await stop('Halte Puskesmas Sukamaju', 'Depan puskesmas');
+    const [stafEmp, guruEmp] = [await emp('P-005'), await emp('P-003')];
+    const route = async (code: string, name: string, defaultVehicleId: string, driverName: string, escortId: string, versions: { from: string; stops: [string, string, string][] }[]) => {
+      const r = await prisma.transportRoute.upsert({
+        where: { schoolId_code: { schoolId: school.id, code } },
+        create: { schoolId: school.id, code, name, defaultVehicleId, driverName, driverPhone: '081400000000' },
+        update: {},
+      });
+      for (const [i, v] of versions.entries()) {
+        if (await prisma.transportRouteVersion.findUnique({ where: { routeId_versionNo: { routeId: r.id, versionNo: i + 1 } } })) continue;
+        await prisma.transportRouteVersion.create({
+          data: { routeId: r.id, versionNo: i + 1, effectiveFrom: d(v.from), createdById: admin.id, stops: { create: v.stops.map(([stopId, morningTime, afternoonTime], n) => ({ stopId, stopOrder: n + 1, morningTime, afternoonTime })) } },
+        });
+      }
+      if (!(await prisma.transportRouteStaff.findFirst({ where: { routeId: r.id } }))) {
+        await prisma.transportRouteStaff.create({ data: { routeId: r.id, employeeId: escortId, validFrom: d('2026-07-13'), createdById: admin.id } });
+      }
+      return r;
+    };
+    // Rute Utara punya versi baru minggu depan (tambah Halte Griya Asri).
+    const rUtara = await route('U1', 'Rute Utara', bus1.id, 'Pak Slamet', stafEmp, [
+      { from: '2026-07-13', stops: [[sTaman.id, '06:20', '14:45'], [sPasar.id, '06:35', '14:30']] },
+      { from: addDays(t0, 7), stops: [[sGriya.id, '06:10', '14:55'], [sTaman.id, '06:20', '14:45'], [sPasar.id, '06:35', '14:30']] },
+    ]);
+    const rSelatan = await route('S1', 'Rute Selatan', elf2.id, 'Pak Herman', guruEmp, [
+      { from: '2026-07-13', stops: [[sMasjid.id, '06:15', '14:50'], [sPuskes.id, '06:30', '14:35']] },
+    ]);
+
+    if (!(await prisma.transportEnrollment.findFirst({ where: { schoolId: school.id } }))) {
+      const weekdays = [1, 2, 3, 4, 5];
+      const enroll = (data: { studentId: string; routeId: string; pickupStopId?: string; dropoffStopId?: string; direction: 'MORNING' | 'AFTERNOON' | 'BOTH'; status: 'APPLIED' | 'ACCEPTED' | 'WAITLISTED'; handover?: boolean; note?: string; replacesId?: string; startDate?: string; appliedAt: Date }) =>
+        prisma.transportEnrollment.create({
+          data: {
+            schoolId: school.id, studentId: data.studentId, routeId: data.routeId, pickupStopId: data.pickupStopId ?? null, dropoffStopId: data.dropoffStopId ?? null, direction: data.direction,
+            weekdays, startDate: d(data.startDate ?? '2026-07-20'), status: data.status, handover: data.handover ?? false, note: data.note ?? null, replacesId: data.replacesId ?? null,
+            appliedById: waliU.id, appliedAt: data.appliedAt,
+            ...(data.status === 'APPLIED' ? {} : { decidedById: stafU.id, decidedAt: new Date(data.appliedAt.getTime() + 86_400_000) }),
+          },
+        });
+      const applied = at('2026-07-15', '19:00');
+      const andiE = await enroll({ studentId: andiId, routeId: rUtara.id, pickupStopId: sTaman.id, dropoffStopId: sTaman.id, direction: 'BOTH', status: 'ACCEPTED', handover: true, note: 'Diserahkan ke ayah atau paman di halte', appliedAt: applied });
+      await enroll({ studentId: bungaId, routeId: rUtara.id, pickupStopId: sPasar.id, dropoffStopId: sPasar.id, direction: 'BOTH', status: 'ACCEPTED', appliedAt: applied });
+      await enroll({ studentId: citraId, routeId: rUtara.id, dropoffStopId: sTaman.id, direction: 'AFTERNOON', status: 'ACCEPTED', appliedAt: applied });
+      await enroll({ studentId: dimasId, routeId: rSelatan.id, pickupStopId: sMasjid.id, dropoffStopId: sMasjid.id, direction: 'BOTH', status: 'ACCEPTED', appliedAt: applied });
+      await enroll({ studentId: ekaId, routeId: rSelatan.id, pickupStopId: sPuskes.id, dropoffStopId: sPuskes.id, direction: 'BOTH', status: 'ACCEPTED', appliedAt: applied });
+      // Minibus 2 kursi sudah penuh → Fajar di daftar tunggu.
+      await enroll({ studentId: fajarId, routeId: rSelatan.id, pickupStopId: sMasjid.id, dropoffStopId: sMasjid.id, direction: 'BOTH', status: 'WAITLISTED', appliedAt: at('2026-07-16', '20:00') });
+      // Wali Andi mengajukan pindah halte turun ke Pasar Baru (menunggu keputusan koordinator).
+      await enroll({ studentId: andiId, routeId: rUtara.id, pickupStopId: sTaman.id, dropoffStopId: sPasar.id, direction: 'BOTH', status: 'APPLIED', handover: true, replacesId: andiE.id, startDate: addDays(t0, 7), note: 'Pulang ke rumah nenek mulai minggu depan', appliedAt: at(y, '20:15') });
+      // Wali memberitahukan Eka tidak ikut pulang besok.
+      await prisma.transportSkip.create({ data: { studentId: ekaId, date: d(addDays(t0, 1)), direction: 'AFTERNOON', createdById: waliU.id } });
+    }
+
+    // Perjalanan hari ini (hanya hari sekolah): pagi selesai; pulang Rute Utara sedang jalan dengan Andi belum turun.
+    if (isoDayOfWeek(t0) <= 5 && !(await prisma.transportTrip.findFirst({ where: { schoolId: school.id, date: d(t0) } }))) {
+      const stafUserId = stafU.id;
+      const guruU = await user('guru@smartschool.test');
+      type Rider = { studentId: string; stopId: string; status: 'SCHEDULED' | 'BOARDED' | 'ALIGHTED' | 'NOT_BOARDED'; boarded?: string; alighted?: string; reason?: 'OWN_PICKUP'; handover?: boolean; handoverTo?: string };
+      const trip = async (routeId: string, versionNo: number, direction: 'MORNING' | 'AFTERNOON', vehicleId: string, escortEmployeeId: string, actorId: string, status: 'SCHEDULED' | 'DEPARTED' | 'COMPLETED', departed: string | null, completed: string | null, riders: Rider[]) => {
+        const version = await prisma.transportRouteVersion.findUniqueOrThrow({ where: { routeId_versionNo: { routeId, versionNo } } });
+        const r = await prisma.transportRoute.findUniqueOrThrow({ where: { id: routeId } });
+        const t = await prisma.transportTrip.create({
+          data: {
+            schoolId: school.id, routeId, versionId: version.id, date: d(t0), direction, vehicleId, driverName: r.driverName, escortEmployeeId, status,
+            departedAt: departed ? at(t0, departed) : null, completedAt: completed ? at(t0, completed) : null, version: status === 'SCHEDULED' ? 1 : status === 'DEPARTED' ? 2 : 3,
+          },
+        });
+        for (const x of riders) {
+          const enrollment = await prisma.transportEnrollment.findFirst({ where: { studentId: x.studentId, routeId, status: 'ACCEPTED' } });
+          const rider = await prisma.transportTripRider.create({
+            data: {
+              tripId: t.id, studentId: x.studentId, enrollmentId: enrollment?.id ?? null, stopId: x.stopId, status: x.status, notBoardedReason: x.reason ?? null,
+              handover: x.handover ?? false, handoverTo: x.handoverTo ?? null, boardedAt: x.boarded ? at(t0, x.boarded) : null, alightedAt: x.alighted ? at(t0, x.alighted) : null,
+              version: 1 + (x.boarded ? 1 : 0) + (x.alighted ? 1 : 0) + (x.reason ? 1 : 0),
+            },
+          });
+          const ev = (kind: 'BOARDED' | 'ALIGHTED' | 'NOT_BOARDED', time: string, fromStatus: 'SCHEDULED' | 'BOARDED', toStatus: 'BOARDED' | 'ALIGHTED' | 'NOT_BOARDED', note?: string) =>
+            prisma.transportBoardingEvent.create({ data: { riderId: rider.id, kind, stopId: x.stopId, occurredAt: at(t0, time), receivedAt: at(t0, time), actorId, clientKey: `seed-${rider.id}-${kind}`, fromStatus, toStatus, note: note ?? null } });
+          if (x.boarded) await ev('BOARDED', x.boarded, 'SCHEDULED', 'BOARDED');
+          if (x.alighted) await ev('ALIGHTED', x.alighted, 'BOARDED', 'ALIGHTED', x.handoverTo ? `Diserahkan ke ${x.handoverTo}` : undefined);
+          if (x.reason) await ev('NOT_BOARDED', departed ?? '14:30', 'SCHEDULED', 'NOT_BOARDED', 'Dijemput orang tua sendiri');
+        }
+      };
+      await trip(rUtara.id, 1, 'MORNING', bus1.id, stafEmp, stafUserId, 'COMPLETED', '06:10', '06:58', [
+        { studentId: andiId, stopId: sTaman.id, status: 'ALIGHTED', boarded: '06:21', alighted: '06:57' },
+        { studentId: bungaId, stopId: sPasar.id, status: 'ALIGHTED', boarded: '06:36', alighted: '06:57' },
+      ]);
+      await trip(rSelatan.id, 1, 'MORNING', elf2.id, guruEmp, guruU.id, 'COMPLETED', '06:05', '06:50', [
+        { studentId: dimasId, stopId: sMasjid.id, status: 'ALIGHTED', boarded: '06:16', alighted: '06:49' },
+        { studentId: ekaId, stopId: sPuskes.id, status: 'ALIGHTED', boarded: '06:31', alighted: '06:49' },
+      ]);
+      await trip(rUtara.id, 1, 'AFTERNOON', bus1.id, stafEmp, stafUserId, 'DEPARTED', '14:15', null, [
+        { studentId: andiId, stopId: sTaman.id, status: 'BOARDED', boarded: '14:12', handover: true },
+        { studentId: bungaId, stopId: sPasar.id, status: 'ALIGHTED', boarded: '14:12', alighted: '14:31' },
+        { studentId: citraId, stopId: sTaman.id, status: 'NOT_BOARDED', reason: 'OWN_PICKUP' },
+      ]);
+      await trip(rSelatan.id, 1, 'AFTERNOON', elf2.id, guruEmp, guruU.id, 'SCHEDULED', null, null, [
+        { studentId: dimasId, stopId: sMasjid.id, status: 'SCHEDULED' },
+        { studentId: ekaId, stopId: sPuskes.id, status: 'SCHEDULED' },
+      ]);
     }
   }
 

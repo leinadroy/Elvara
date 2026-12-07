@@ -227,15 +227,17 @@ export class VehiclesService {
       where: { schoolId_plateNormalized: { schoolId: auth.schoolId, plateNormalized: norm } },
       select: {
         id: true, plate: true, type: true, owner: { select: { status: true, person: { select: { fullName: true } } } },
+        schoolVehicle: { select: { label: true, isActive: true } },
         visits: { orderBy: { entryAt: 'desc' }, take: 1, select: { category: true, driverName: true, entryAt: true, status: true } },
       },
     });
-    if (!v) return { plate: norm, employee: null, lastVisit: null, inside: false };
+    if (!v) return { plate: norm, employee: null, schoolVehicle: null, lastVisit: null, inside: false };
     const tz = await schoolTz(this.prisma, auth.schoolId);
     const last = v.visits[0];
     return {
       plate: v.plate,
       employee: v.owner && v.owner.status === 'ACTIVE' ? { ownerName: v.owner.person.fullName, type: v.type } : null,
+      schoolVehicle: v.schoolVehicle?.isActive ? { label: v.schoolVehicle.label, type: v.type } : null,
       lastVisit: last ? { plate: v.plate, type: v.type, category: last.category, driverName: last.driverName, date: localParts(last.entryAt, tz).date } : null,
       inside: last?.status === 'INSIDE',
     };
@@ -334,7 +336,8 @@ export class VehiclesService {
     const plates = await this.prisma.$executeRaw`
       UPDATE vehicle SET plate = '(disamarkan)', "plateNormalized" = 'ANON-' || id::text, "anonymizedAt" = ${now}, "updatedAt" = ${now}
       WHERE "schoolId" = ${schoolId}::uuid AND "ownerEmployeeId" IS NULL AND "anonymizedAt" IS NULL AND "createdAt" < ${cutoff}
-        AND NOT EXISTS (SELECT 1 FROM vehicle_visit vv WHERE vv."vehicleId" = vehicle.id AND (vv."entryAt" >= ${cutoff} OR vv.status = 'INSIDE'))`;
+        AND NOT EXISTS (SELECT 1 FROM vehicle_visit vv WHERE vv."vehicleId" = vehicle.id AND (vv."entryAt" >= ${cutoff} OR vv.status = 'INSIDE'))
+        AND NOT EXISTS (SELECT 1 FROM school_vehicle sv WHERE sv."vehicleId" = vehicle.id)`;
     // Kendaraan pegawai nonaktif dilepas dari pemiliknya (ADR 0010).
     const released = await this.prisma.vehicle.updateMany({ where: { schoolId, owner: { status: 'INACTIVE' } }, data: { ownerEmployeeId: null } });
     return { notExited, anonymizedDrivers: drivers.count, anonymizedPlates: plates, releasedVehicles: released.count };

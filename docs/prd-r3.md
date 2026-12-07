@@ -2,7 +2,7 @@
 
 Rincian kebutuhan rilis **R3 Keuangan & Layanan** untuk Elvara School Ecosystem. Dokumen ini melanjutkan [PRD utama](prd.md) bagian 6 dan [PRD R2](prd-r2.md). Dasar rancangan: modul [guru & staf](teacher_staff_management.md), [keuangan](finance_payment_management.md), [perpustakaan](library_learning_resource_management.md), [fasilitas](facility_campus_management.md), [aset](maintenance_asset_management.md), [ekstrakurikuler](extracurricular_school_activities.md), [kantin](canteen_school_services.md), [transportasi](transportation_management.md), serta `architecture_blueprint/05_database_core_tables.md` bagian D dan `06_database_domain_tables.md` bagian A–C.
 
-- **Status:** Draf. Tahap R3a (default ADR 0006) dan R3b (default ADR 0007) sudah dibangun; R3c menunggu D5. R3d dirinci di [PRD R3d](prd-r3d.md): R3d-1 (tanpa pembayaran) dapat dimulai dengan default D17, R3d-2 (pembayaran) menunggu R3c.
+- **Status:** Draf. Tahap R3a (default ADR 0006) dan R3b (default ADR 0007) sudah dibangun; R3c menunggu D5. R3d dirinci di [PRD R3d](prd-r3d.md): R3d-1 (tanpa pembayaran) sudah dibangun dengan default D17 ([ADR 0011](adr/0011-r3d-kantin-transportasi.md)), R3d-2 (pembayaran) menunggu R3c.
 - **Tanggal:** 30 November 2026
 - **Syarat mulai:** R0 selesai (sudah). Tahap R3c (keuangan) menunggu keputusan D5.
 
@@ -95,7 +95,7 @@ Pegawai (siapa pun yang terhubung ke data pegawai) mencatat kehadiran dan mengaj
 | D12 | Jam kerja, toleransi terlambat, jenis cuti dan kuota, alur persetujuan | R3a | Default sementara: [ADR 0006](adr/0006-r3a-kehadiran-cuti-pegawai.md) |
 | D13 | Pemilik proses perpustakaan, ruang, aset, ekstrakurikuler; denda perpustakaan | R3b | Default sementara: [ADR 0007](adr/0007-r3b-layanan-sekolah.md) |
 | D14 | Apakah kantin dan transportasi dipakai sekolah pilot | R3d | Diputuskan 3 Desember 2026: keduanya dipakai ([PRD R3d](prd-r3d.md)) |
-| D17 | SOP kantin dan antar-jemput | R3d-1 | Default sementara di [PRD R3d](prd-r3d.md) bagian 3 |
+| D17 | SOP kantin dan antar-jemput | R3d-1 | Default sementara: [ADR 0011](adr/0011-r3d-kantin-transportasi.md) (R3d-1 sudah dibangun) |
 
 ## 7. Urutan pembangunan R3a
 

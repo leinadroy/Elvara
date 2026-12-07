@@ -172,6 +172,11 @@ export function VehicleEntryForm({ posts, areas }: { posts: Post[]; areas: AreaO
           Kendaraan pegawai terdaftar: <span className="font-semibold">{look.employee.ownerName}</span> ({VEHICLE_TYPE_LABELS[look.employee.type]}). Tidak perlu dicatat.
         </p>
       )}
+      {look?.schoolVehicle && (
+        <p role="status" className="rounded-lg border bg-accent p-3 text-sm text-accent-foreground sm:col-span-2">
+          Kendaraan antar-jemput sekolah: <span className="font-semibold">{look.schoolVehicle.label}</span> ({VEHICLE_TYPE_LABELS[look.schoolVehicle.type]}). Tidak perlu dicatat.
+        </p>
+      )}
       {look?.inside && !look.employee && <p role="status" className="rounded-lg border border-primary/50 bg-accent p-3 text-sm sm:col-span-2">Kendaraan ini masih tercatat di dalam. Catat keluar lebih dahulu.</p>}
       {look?.lastVisit && !look.employee && !look.inside && (
         <p className="flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm sm:col-span-2">
