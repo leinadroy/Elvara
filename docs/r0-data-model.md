@@ -307,7 +307,7 @@ Ditambahkan untuk [PRD R3d](prd-r3d.md) dengan aturan default [ADR 0011](adr/001
 | --- | --- | --- |
 | `canteen_tenant` | `name`, `code` (unik per sekolah, awalan nomor pesanan), `location`, kontak, `contractFrom`, `contractUntil`, `isActive` | Tidak dihapus. Akun kantinnya hanya berlaku dalam masa kerja sama |
 | `canteen_tenant_member` | `tenantId`, `personId` (unik), `isActive`, `createdById` | Pengelola kios di luar data pegawai; akunnya berperan `CANTEEN` |
-| `menu_item` | `tenantId`, `name` (unik per tenant), `category` (`FOOD`/`DRINK`/`SNACK`), `description`, `allergens` (kode teks), `price`, `status` (`PENDING`/`APPROVED`/`REJECTED`/`HIDDEN`), keputusan, `version` | Item baru dari kantin menunggu persetujuan koordinator |
+| `menu_item` | `tenantId`, `name` (unik per tenant), `category` (`FOOD`/`DRINK`/`SNACK`), `description`, `allergens` (kode teks), `price`, `photoKey`/`photoMime` (foto opsional), `status` (`PENDING`/`APPROVED`/`REJECTED`/`HIDDEN`), keputusan, `version` | Item baru dari kantin menunggu persetujuan koordinator |
 | `menu_price_version` | `menuItemId`, `price`, `validFrom`, `createdById` | Riwayat harga; hanya ditambah |
 | `menu_sold_out` | `menuItemId`, `date` (unik bersama) | Tanpa baris = tersedia pada tanggal itu |
 | `canteen_pickup_window` | `name` (unik per sekolah), `orderCutoff`, `pickupStart`, `pickupEnd` ("HH:MM"), `isActive` | Hanya hari sekolah |
@@ -315,15 +315,28 @@ Ditambahkan untuk [PRD R3d](prd-r3d.md) dengan aturan default [ADR 0011](adr/001
 | `canteen_order_line` | `orderId`, `menuItemId`, `name`, `unitPrice`, `quantity` | Nama dan harga saat dipesan; maks. 5 item per pesanan |
 | `school_vehicle` | `vehicleId` (unik, ke `vehicle` R4b), `label`, `seatCapacity`, `assetId` (opsional, unik), `outOfService`, `serviceNote`, `isActive` | Tidak layak bila ditandai manual atau ada tiket perbaikan terbuka pada asetnya |
 | `transport_stop` | `name` (unik per sekolah), `landmark`, `isActive` | Titik bersama, bukan alamat rumah |
-| `transport_route` | `code` (unik per sekolah), `name`, `defaultVehicleId`, `driverName`, `driverPhone`, `isActive` | Kapasitas pendaftaran dari kursi kendaraan bawaan |
+| `transport_route` | `code` (unik per sekolah), `name`, `defaultVehicleId`, `driverName`, `driverPhone`, `driverEmployeeId` (pengemudi pegawai, opsional), `isActive` | Kapasitas pendaftaran dari kursi kendaraan bawaan |
 | `transport_route_version` | `routeId`, `versionNo`, `effectiveFrom` (unik per rute) | Tidak diubah setelah dipakai perjalanan; versi baru berlaku mulai tanggal tertentu |
 | `transport_route_stop` | `versionId`, `stopId`, `stopOrder`, `morningTime`, `afternoonTime` | Urutan dan perkiraan waktu per versi |
 | `transport_route_staff` | `routeId`, `employeeId`, `validFrom`, `validUntil` | Pendamping; satu pegawai tidak boleh punya penugasan yang tanggalnya tumpang tindih |
 | `transport_enrollment` | `studentId`, `routeId`, `pickupStopId`, `dropoffStopId`, `direction` (`MORNING`/`AFTERNOON`/`BOTH`), `weekdays`, `startDate`, `endDate`, `status` (`APPLIED`/`ACCEPTED`/`WAITLISTED`/`REJECTED`/`ENDED`/`CANCELLED`), `handover`, `replacesId`, keputusan, `version` | Diajukan wali terverifikasi. Kursi dijaga dengan kunci baris rute; penuh → daftar tunggu |
 | `transport_skip` | `studentId`, `date`, `direction` (unik bersama) | Tidak ikut; batas 06:00 (pagi) dan 12:00 (pulang) |
-| `transport_trip` | `routeId`, `versionId`, `date`, `direction` (unik bersama), `vehicleId`, `driverName`, `escortEmployeeId`, `status` (`SCHEDULED`/`DEPARTED`/`COMPLETED`/`CANCELLED`), `delayMinutes`, waktu berangkat/selesai, `overdueNotifiedAt`, `version` | Dibuat job 18:00 untuk hari sekolah berikutnya. Selesai ditolak selama ada siswa naik/dijadwalkan. Disimpan sampai akhir tahun ajaran berikutnya |
+| `transport_trip` | `routeId`, `versionId`, `date`, `direction` (unik bersama), `vehicleId`, `driverName`, `driverEmployeeId`, `escortEmployeeId`, `status` (`SCHEDULED`/`DEPARTED`/`COMPLETED`/`CANCELLED`), `delayMinutes`, waktu berangkat/selesai, `overdueNotifiedAt`, `version` | Dibuat job 18:00 untuk hari sekolah berikutnya. Selesai ditolak selama ada siswa naik/dijadwalkan. Disimpan sampai akhir tahun ajaran berikutnya |
 | `transport_trip_rider` | `tripId`, `studentId` (unik bersama), `enrollmentId`, `stopId`, `status` (`SCHEDULED`/`BOARDED`/`ALIGHTED`/`NOT_BOARDED`/`SKIPPED`/`REMOVED`), `notBoardedReason`, `handover`, `handoverTo`, waktu naik/turun, `changeReason`, `version` | Snapshot manifest; perubahan setelah dibuat wajib alasan |
 | `transport_boarding_event` | `riderId`, `kind` (`BOARDED`/`ALIGHTED`/`NOT_BOARDED`/`CORRECTED`), `stopId`, `occurredAt` (perangkat), `receivedAt`, `actorId`, `clientKey` (unik), status lama/baru, `note` | Hanya ditambah; `clientKey` membuat kiriman ulang dari antrean offline tidak tergandakan |
+
+### Lanjutan R3d-1 dan R4b (4 tabel baru + 6 kolom, 8 Desember 2026)
+
+| Tabel / kolom | Kolom utama | Aturan |
+| --- | --- | --- |
+| `canteen_daily_recap` | `tenantId`, `date` (unik bersama), `orders`, `pickedUp`, `notPickedUp`, `cancelled`, `valuePickedUp`, `items` (JSON nama + jumlah) | Ditulis saat pesanan > 365 hari dihapus, di transaksi yang sama; rekap kantin menjumlahkannya dengan pesanan tersimpan |
+| `transport_daily_recap` | `routeId`, `routeCode`, `date`, `direction` (unik bersama), `status`, `riders`, `boarded`, `alighted`, `notBoarded`, `skipped`, `overdue` | Ditulis saat perjalanan lama dihapus (retensi tahun ajaran) |
+| `transport_notice_mute` | `userId` + `studentId` (kunci) | Wali mematikan notifikasi naik/turun rutin untuk satu anak (FR-41.1) |
+| `transport_stop_proposal` | `studentId`, `proposedById`, `name`, `landmark`, `note`, `status` (`PENDING`/`APPROVED`/`REJECTED`), `decisionNote`, `stopId`, keputusan | Usulan halte dari wali (FR-39.5); maks. 3 menunggu per wali |
+| `transport_trip.driverEmployeeId`, `transport_route.driverEmployeeId` | pegawai | Pengemudi berakun hanya membaca manifest |
+| `menu_item.photoKey`, `photoMime` | file privat | Foto menu JPG/PNG ≤ 2 MB |
+| `security_incident_party.guardiansNotifiedAt`, `guardiansNotifiedById`, `guardiansNotice` | pemberitahuan wali | Sekali per pihak siswa |
+| `staff_attendance_event.workDate` | tanggal hari kerja | Diisi dari waktu kejadian; pulang jaga malam setelah tengah malam ikut hari mulai tugas (FR-35.1). `work_schedule` kini menerima jam selesai ≤ jam mulai (selesai keesokan hari) |
 
 ## R4a Keamanan kampus (5 tabel baru + 1 kolom)
 

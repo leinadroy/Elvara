@@ -3,6 +3,7 @@ import { Body, Controller, Delete, ForbiddenException, Get, HttpCode, Param, Pos
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Request, Response } from 'express';
 import {
+  NotifyIncidentGuardiansSchema,
   EmployeeVehicleSchema,
   IncidentNoteSchema,
   IncidentPartySchema,
@@ -137,6 +138,13 @@ export class SecurityR4bController {
   @HttpCode(204)
   removeParty(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Param('partyId', { schema: UuidParamSchema }) partyId: string, @Req() req: Request) {
     return this.incidents.removeParty(auth, id, partyId, requestMeta(req));
+  }
+
+  /** Koordinator memberi tahu wali siswa yang terlibat (sekali per pihak). */
+  @Post('security/incidents/:id/parties/:partyId/notify-guardians')
+  @RequirePermissions('security-incidents:manage')
+  notifyGuardians(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Param('partyId', { schema: UuidParamSchema }) partyId: string, @Body({ schema: NotifyIncidentGuardiansSchema }) body: z.infer<typeof NotifyIncidentGuardiansSchema>, @Req() req: Request) {
+    return this.incidents.notifyGuardians(auth, id, partyId, body.message, requestMeta(req));
   }
 
   @Post('security/incidents/:id/attachments')

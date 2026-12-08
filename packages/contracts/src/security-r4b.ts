@@ -150,7 +150,14 @@ export interface IncidentPartyView {
   /** Kelas siswa / jabatan pegawai / instansi tamu. */
   detail: string | null;
   note: string | null;
+  /** Pihak siswa: pemberitahuan ke wali (sekali per pihak). */
+  guardians: { notifiedAt: string | null; notifiedBy: string | null; message: string | null; canNotify: boolean; /** Jumlah akun wali penerima; null bila bukan koordinator atau sudah diberi tahu. */ recipients: number | null } | null;
 }
+
+/** Koordinator memberi tahu wali siswa yang terlibat; pesannya ditulis sendiri (tanpa uraian insiden). */
+export const NotifyIncidentGuardiansSchema = z.object({
+  message: z.string().trim().min(20, { error: 'Tulis pesan untuk wali (minimal 20 karakter).' }).max(600),
+});
 
 export interface IncidentAttachmentView {
   id: string;

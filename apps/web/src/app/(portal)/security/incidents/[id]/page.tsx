@@ -14,7 +14,7 @@ import {
 import { FileUploadButton } from "@/components/file-upload-button";
 import { ApiErrorState, LoadingBlock, PageHeader } from "@/components/page-states";
 import { IncidentLevelBadge, IncidentStatusBadge, ReferralBadge, incidentPlace } from "@/components/security/incident-bits";
-import { IncidentActions, PartyForm, RemovePartyButton } from "@/components/security/incident-forms";
+import { IncidentActions, NotifyGuardians, PartyForm, RemovePartyButton } from "@/components/security/incident-forms";
 import { apiGet } from "@/lib/api-server";
 import { formatDateTime } from "@/lib/format";
 
@@ -104,7 +104,12 @@ async function Content({ params, searchParams }: PageProps<"/security/incidents/
                   {d.parties.map((p) => (
                     <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                       <span><span className="font-medium">{p.name}</span>{p.detail ? <span className="text-muted-foreground"> · {p.detail}</span> : null}<span className="block text-xs text-muted-foreground">{INCIDENT_PARTY_KIND_LABELS[p.kind]} · {INCIDENT_PARTY_ROLE_LABELS[p.role]}{p.note ? ` · ${p.note}` : ""}</span></span>
-                      {d.can.parties && <RemovePartyButton incidentId={d.id} partyId={p.id} name={p.name} />}
+                      <span className="flex flex-wrap items-center gap-2">
+                        {p.guardians?.canNotify && <NotifyGuardians incidentId={d.id} partyId={p.id} name={p.name} recipients={p.guardians.recipients ?? 0} />}
+                        {d.can.parties && !p.guardians?.notifiedAt && <RemovePartyButton incidentId={d.id} partyId={p.id} name={p.name} />}
+                      </span>
+                      {p.guardians?.recipients === 0 && <span className="w-full text-xs text-muted-foreground">Belum ada akun wali aktif untuk siswa ini, jadi pemberitahuan tidak bisa dikirim lewat aplikasi.</span>}
+                      {p.guardians?.notifiedAt && <span className="w-full text-xs text-muted-foreground">Wali diberi tahu {formatDateTime(p.guardians.notifiedAt)} oleh {p.guardians.notifiedBy}{p.guardians.message ? `: “${p.guardians.message}”` : ""}</span>}
                     </li>
                   ))}
                 </ul>

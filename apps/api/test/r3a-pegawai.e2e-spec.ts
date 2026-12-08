@@ -48,7 +48,7 @@ describe('R3a pola kerja (E17)', () => {
     const admin = await loginAs(app, fx.emails.admin);
     const from = addDays(today(), -7);
     const to = addDays(today(), 6);
-    await admin.post(api('/work-schedules')).send({ employeeId: staffId, title: 'Layanan TU', weekdays: [1, 2, 3, 4, 5], startTime: '15:00', endTime: '07:00', validFrom: from }).expect(422);
+    await admin.post(api('/work-schedules')).send({ employeeId: staffId, title: 'Layanan TU', weekdays: [1, 2, 3, 4, 5], startTime: '15:00', endTime: '07:30', validFrom: from }).expect(422); // jaga malam > 16 jam
     const sched = await admin.post(api('/work-schedules')).send({ employeeId: staffId, title: 'Layanan TU', weekdays: [1, 2, 3, 4, 5], startTime: '07:00', endTime: '15:00', validFrom: from }).expect(201);
     const holiday = nextWeekdays(1)[0]!;
     await prisma.academicCalendarEvent.create({ data: { schoolId: fx.schoolId, title: 'Libur', category: 'HOLIDAY', startsOn: d(holiday), endsOn: d(holiday), audience: 'ALL', status: 'PUBLISHED', publishedAt: new Date(), createdById: (await prisma.user.findFirstOrThrow({ where: { email: fx.emails.admin } })).id } });

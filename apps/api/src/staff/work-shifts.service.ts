@@ -6,7 +6,7 @@ import { AuditService } from '../audit/audit.service.js';
 import type { AuthContext } from '../auth/auth.types.js';
 import { conflict, validationFailed } from '../common/api-exception.filter.js';
 import type { RequestMeta } from '../common/request-meta.js';
-import { addDays, atTimeIn, localParts, todayIn } from '../common/school-time.js';
+import { addDays, atTimeIn, localParts, todayIn, shiftEndAt } from '../common/school-time.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StaffAttendanceService } from './staff-attendance.service.js';
@@ -99,14 +99,14 @@ export class WorkShiftsService {
     if (input.roomId && !(await this.prisma.room.findFirst({ where: { id: input.roomId, floor: { building: { schoolId: auth.schoolId } } } }))) fe.roomId = ['Lokasi tidak ditemukan.'];
     if (Object.keys(fe).length) throw validationFailed('Periksa kembali isian yang ditandai.', fe);
     const startsAt = atTimeIn(input.date, input.startTime, tz);
-    const endsAt = atTimeIn(input.date, input.endTime, tz);
+    const endsAt = shiftEndAt(input.date, input.startTime, input.endTime, tz);
     const clash = await this.prisma.workShift.findFirst({
       where: { employeeId: input.employeeId, status: 'SCHEDULED', startsAt: { lt: endsAt }, endsAt: { gt: startsAt } },
       include: INCLUDE,
     });
     if (clash) {
       const c = this.view(clash, tz);
-      throw conflict(`Bentrok dengan tugas "${c.title}" ${c.startTime}–${c.endTime} pada tanggal yang sama.`, { startTime: ['Bentrok dengan tugas lain.'] });
+      throw conflict(`Bentrok dengan tugas "${c.title}" ${c.startTime}–${c.endTime} yang waktunya tumpang tindih.`, { startTime: ['Bentrok dengan tugas lain.'] });
     }
     const row = await this.prisma.workShift.create({
       data: { schoolId: auth.schoolId, employeeId: input.employeeId, title: input.title, startsAt, endsAt, roomId: input.roomId ?? null, note: input.note ?? null, createdById: auth.userId },
@@ -127,11 +127,11 @@ export class WorkShiftsService {
     if (oldDate < today || input.date < today) throw conflict('Tugas untuk tanggal yang sudah lewat tidak diubah; batalkan dengan alasan bila perlu.');
     if (input.roomId && !(await this.prisma.room.findFirst({ where: { id: input.roomId, floor: { building: { schoolId: auth.schoolId } } } }))) throw validationFailed('Lokasi tidak ditemukan.', { roomId: ['Pilih ruang.'] });
     const startsAt = atTimeIn(input.date, input.startTime, tz);
-    const endsAt = atTimeIn(input.date, input.endTime, tz);
+    const endsAt = shiftEndAt(input.date, input.startTime, input.endTime, tz);
     const clash = await this.prisma.workShift.findFirst({ where: { employeeId: row.employeeId, id: { not: id }, status: 'SCHEDULED', startsAt: { lt: endsAt }, endsAt: { gt: startsAt } }, include: INCLUDE });
     if (clash) {
       const c = this.view(clash, tz);
-      throw conflict(`Bentrok dengan tugas "${c.title}" ${c.startTime}–${c.endTime} pada tanggal yang sama.`, { startTime: ['Bentrok dengan tugas lain.'] });
+      throw conflict(`Bentrok dengan tugas "${c.title}" ${c.startTime}–${c.endTime} yang waktunya tumpang tindih.`, { startTime: ['Bentrok dengan tugas lain.'] });
     }
     await this.prisma.workShift.update({ where: { id }, data: { title: input.title, startsAt, endsAt, roomId: input.roomId ?? null, note: input.note ?? null } });
     await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'work_shift.update', entityType: 'work_shift', entityId: id, requestId: meta.requestId, metadata: { before: { startsAt: row.startsAt, endsAt: row.endsAt, title: row.title }, after: input } });

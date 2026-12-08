@@ -2,6 +2,7 @@ import Link from "next/link";
 import {
   DIRECTION_LABELS,
   RIDER_STATUS_LABELS,
+  STOP_PROPOSAL_STATUS_LABELS,
   TRANSPORT_ENROLLMENT_STATUS_LABELS,
   TRIP_DIRECTION_LABELS,
   TRIP_STATUS_LABELS,
@@ -16,7 +17,7 @@ import {
 import { ApiErrorState, EmptyState } from "@/components/page-states";
 import { Section, StatusPill, type Tone } from "@/components/services/bits";
 import { apiGet } from "@/lib/api-server";
-import { ApplyForm, ChangeRequest, EndEnrollment, SkipForm, UndoSkip } from "./transport-forms";
+import { ApplyForm, ChangeRequest, EndEnrollment, MuteToggle, SkipForm, StopProposalForm, UndoSkip } from "./transport-forms";
 
 const TRIP_TONE: Record<TripStatus, Tone> = { SCHEDULED: "module", DEPARTED: "warn", COMPLETED: "ok", CANCELLED: "muted" };
 const ENR_TONE: Record<TransportEnrollmentStatus, Tone> = { APPLIED: "warn", ACCEPTED: "ok", WAITLISTED: "module", REJECTED: "bad", ENDED: "muted", CANCELLED: "muted" };
@@ -115,6 +116,26 @@ export async function MyTransportPage({ studentId, guardian }: { studentId?: str
               {m.skips.map((s) => <li key={s.id} className="flex items-center justify-between gap-2 p-2 text-sm"><span>{s.date} · {TRIP_DIRECTION_LABELS[s.direction]}</span>{s.canUndo && <UndoSkip id={s.id} />}</li>)}
             </ul>
           ) : <p className="text-sm text-muted-foreground">Tidak ada tanda tidak ikut.</p>}
+        </Section>
+      )}
+      {guardian && m.routineMuted !== null && (
+        <Section title="Notifikasi naik/turun" description="Berlaku untuk akun Anda dan anak ini saja.">
+          <MuteToggle studentId={m.student.id} muted={m.routineMuted} />
+        </Section>
+      )}
+      {guardian && m.stopProposals && (
+        <Section title="Usulkan halte baru" description="Halte dekat rumah belum ada di daftar? Usulkan; koordinator membuat halte atau menjelaskan alasannya.">
+          <StopProposalForm studentId={m.student.id} pendingCount={m.stopProposals.filter((p) => p.status === "PENDING").length} />
+          {m.stopProposals.length > 0 && (
+            <ul className="flex flex-col divide-y rounded-lg border text-sm">
+              {m.stopProposals.map((p) => (
+                <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 p-2">
+                  <span>{p.name}{p.landmark ? <span className="text-muted-foreground"> · {p.landmark}</span> : null}{p.decisionNote ? <span className="block text-xs text-muted-foreground">Alasan: {p.decisionNote}</span> : null}</span>
+                  <StatusPill tone={p.status === "APPROVED" ? "ok" : p.status === "REJECTED" ? "bad" : "warn"}>{STOP_PROPOSAL_STATUS_LABELS[p.status]}</StatusPill>
+                </li>
+              ))}
+            </ul>
+          )}
         </Section>
       )}
       {m.history.length > 0 && (

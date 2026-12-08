@@ -2,7 +2,7 @@
 
 Rincian kebutuhan tahap **R4b** untuk Elvara School Ecosystem: catatan dan penanganan insiden keamanan, kendaraan tamu dan vendor di pos, serta laporan keamanan per periode. Semuanya masih dijalankan petugas lewat web/tablet, tanpa perangkat gerbang. Dokumen ini melanjutkan [PRD R4a](prd-r4a.md). Dasar rancangan: modul [keamanan kampus](campus_security_access_control.md) bagian 2, 7, 9.3, 10, 12–15, `architecture_blueprint/04_dashboards_roles.md` (beranda 9 Keamanan) dan `06_database_domain_tables.md` (tabel `security_incident`, `visitor`, `visit`).
 
-- **Status:** Dibangun 3 Desember 2026 dengan default D16 di [ADR 0010](adr/0010-r4b-insiden-kendaraan.md). Semua kebutuhan Must dan Should E31–E34 terpenuhi; FR-31.9 (Could: pelaporan oleh pegawai lain) dan E35 (FR-35.1 jaga lewat tengah malam, FR-35.2 keterangan izin keluar di absensi; menunggu persetujuan) belum dibangun.
+- **Status:** Dibangun 3 Desember 2026 dengan default D16 di [ADR 0010](adr/0010-r4b-insiden-kendaraan.md). Semua kebutuhan Must dan Should E31–E34 terpenuhi. Lanjutan 8 Desember 2026: FR-31.9 (pelaporan oleh pegawai lain), FR-35.1 (jaga lewat tengah malam), pemberitahuan wali siswa yang terlibat, dan ekspor oleh kepala sekolah, sebagai default sampai D16 diputuskan. FR-35.2 (keterangan izin keluar di absensi) belum dibangun.
 - **Tanggal:** 3 Desember 2026
 - **Syarat mulai:** R4a selesai (sudah). Aturan insiden dan kendaraan (D16) memakai default di bagian 3 sampai sekolah memutuskan.
 

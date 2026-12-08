@@ -142,8 +142,13 @@ export interface MenuItemView {
   status: MenuItemStatus;
   statusNote: string | null;
   soldOutToday: boolean;
+  /** URL foto menu (relatif ke web, mis. /api/v1/canteen/menu-photos/:id?v=3) atau null. */
+  photoUrl: string | null;
   version: number;
 }
+
+/** Foto menu: JPG/PNG, maksimal 2 MB. */
+export const MENU_PHOTO_MAX_MB = 2;
 
 export interface PickupWindowView {
   id: string;
@@ -277,6 +282,8 @@ export const TransportRouteSchema = z.object({
   defaultVehicleId: optUuid,
   driverName: optText(80),
   driverPhone: optText(30),
+  /** Pengemudi yang juga pegawai (punya akun): melihat manifest perjalanannya. */
+  driverEmployeeId: optUuid,
   isActive: z.boolean().default(true),
 });
 
@@ -320,7 +327,7 @@ export const EnrollmentQuerySchema = z.object({ status: z.enum(TRANSPORT_ENROLLM
 export const TransportSkipSchema = z.object({ studentId: z.uuid(), date: isoDate, direction: z.enum(TRIP_DIRECTIONS) });
 
 export const TripQuerySchema = z.object({ date: isoDate.optional(), routeId: z.uuid().optional(), mine: z.enum(['1']).optional() });
-export const TripUpdateSchema = z.object({ vehicleId: optUuid, driverName: optText(80), escortEmployeeId: optUuid, version });
+export const TripUpdateSchema = z.object({ vehicleId: optUuid, driverName: optText(80), driverEmployeeId: optUuid, escortEmployeeId: optUuid, version });
 export const TripCancelSchema = z.object({ reason: reason('alasan pembatalan'), version });
 export const TripProgressSchema = z
   .object({ action: z.enum(['DEPART', 'DELAY', 'COMPLETE']), delayMinutes: z.number().int().min(5).max(240).optional().nullable(), version })
@@ -394,6 +401,7 @@ export interface TransportRouteView {
   defaultVehicle: { id: string; label: string; plate: string; seatCapacity: number } | null;
   driverName: string | null;
   driverPhone: string | null;
+  driverEmployee: { id: string; fullName: string } | null;
   isActive: boolean;
   current: RouteVersionView | null;
   upcoming: RouteVersionView[];
@@ -437,6 +445,7 @@ export interface TripView {
   status: TripStatus;
   vehicle: { id: string; label: string; plate: string } | null;
   driverName: string | null;
+  driverEmployee: { id: string; fullName: string } | null;
   escort: { id: string; fullName: string } | null;
   delayMinutes: number | null;
   departedAt: string | null;
@@ -489,6 +498,62 @@ export interface MyTransport {
   history: TransportEnrollmentView[];
   today: { date: string; trips: { direction: TripDirection; status: TripStatus | null; riderStatus: RiderStatus | null; stopName: string | null; time: string | null; boardedAt: string | null; alightedAt: string | null; delayMinutes: number | null; skipped: boolean }[] };
   skips: { id: string; date: string; direction: TripDirection; canUndo: boolean }[];
+  /** Notifikasi rutin naik/turun dimatikan oleh wali ini (null bila dilihat siswa). */
+  routineMuted: boolean | null;
+  /** Usulan halte dari wali ini untuk anak ini (null bila dilihat siswa). */
+  stopProposals: StopProposalView[] | null;
+}
+
+// ───────────── Lanjutan R3d-1: notifikasi rutin, usulan halte, rekap ─────────────
+
+export const TransportMuteSchema = z.object({ studentId: z.uuid(), muted: z.boolean() });
+
+export const STOP_PROPOSAL_STATUSES = ['PENDING', 'APPROVED', 'REJECTED'] as const;
+export type StopProposalStatus = (typeof STOP_PROPOSAL_STATUSES)[number];
+export const STOP_PROPOSAL_STATUS_LABELS: Record<StopProposalStatus, string> = { PENDING: 'Menunggu', APPROVED: 'Dibuat', REJECTED: 'Ditolak' };
+/** Usulan menunggu per wali. */
+export const STOP_PROPOSAL_MAX_PENDING = 3;
+
+export const StopProposalSchema = z.object({
+  studentId: z.uuid({ error: 'Pilih anak.' }),
+  name: z.string().trim().min(3, { error: 'Isi nama halte (minimal 3 karakter).' }).max(80),
+  landmark: optText(160),
+  note: optText(300),
+});
+
+export const StopProposalDecisionSchema = z
+  .object({
+    approve: z.boolean(),
+    /** Nama dan penanda halte yang dibuat (boleh disunting koordinator). */
+    name: z.string().trim().min(2).max(80).optional(),
+    landmark: optText(160),
+    reason: optText(300),
+  })
+  .refine((v) => v.approve || (v.reason?.length ?? 0) >= 3, { path: ['reason'], message: 'Isi alasan penolakan (minimal 3 karakter).' });
+
+export interface StopProposalView {
+  id: string;
+  student: { id: string; fullName: string };
+  proposedBy: string;
+  name: string;
+  landmark: string | null;
+  note: string | null;
+  status: StopProposalStatus;
+  decisionNote: string | null;
+  stop: { id: string; name: string } | null;
+  createdAt: string;
+  decidedAt: string | null;
+}
+
+export const TransportRecapQuerySchema = z.object({ from: isoDate.optional(), to: isoDate.optional(), routeId: z.uuid().optional() });
+
+/** Rekap antar-jemput per periode (gabungan perjalanan tersimpan dan rekap yang tetap setelah retensi). */
+export interface TransportPeriodRecap {
+  from: string;
+  to: string;
+  generatedAt: string;
+  figures: { key: string; label: string; value: number; definition: string }[];
+  routes: { routeId: string; code: string; trips: number; cancelled: number; riders: number; boarded: number; notBoarded: number; skipped: number; overdue: number }[];
 }
 
 export interface TransportRecap {

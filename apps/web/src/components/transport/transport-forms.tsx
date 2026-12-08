@@ -6,6 +6,8 @@ import {
   ENROLLMENT_DIRECTIONS,
   RouteStaffSchema,
   SchoolVehicleSchema,
+  STOP_PROPOSAL_MAX_PENDING,
+  StopProposalSchema,
   TRIP_DIRECTION_LABELS,
   TRIP_DIRECTIONS,
   TransportRouteSchema,
@@ -14,6 +16,7 @@ import {
   WEEKDAY_LABELS,
   type EnrollmentDirection,
   type SchoolVehicleView,
+  type StopProposalView,
   type TransportEnrollmentView,
   type TransportOptions,
   type TransportRouteView,
@@ -79,11 +82,12 @@ export function TripManage({ detail }: { detail: TripDetail }) {
   const [vehicleId, setVehicleId] = useState(t.vehicle?.id ?? "");
   const [escortId, setEscortId] = useState(t.escort?.id ?? "");
   const [driver, setDriver] = useState(t.driverName ?? "");
+  const [driverId, setDriverId] = useState(t.driverEmployee?.id ?? "");
   const [cancel, setCancel] = useState("");
   if (!detail.canManage || !opts || t.status === "COMPLETED" || t.status === "CANCELLED") return null;
   return (
     <div className="flex flex-col gap-4">
-      <form className="grid gap-3 sm:grid-cols-4" onSubmit={(e) => { e.preventDefault(); send("PUT", `/transport/trips/${t.id}`, { vehicleId: vehicleId || null, escortEmployeeId: escortId || null, driverName: driver.trim() || null, version: t.version }); }}>
+      <form className="grid gap-3 sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); send("PUT", `/transport/trips/${t.id}`, { vehicleId: vehicleId || null, escortEmployeeId: escortId || null, driverEmployeeId: driverId || null, driverName: driver.trim() || null, version: t.version }); }}>
         <label className="flex flex-col gap-1 text-sm">Kendaraan
           <select value={vehicleId} onChange={(e) => setVehicleId(e.target.value)} className={inputCls}>
             <option value="">Belum ditentukan</option>
@@ -96,8 +100,14 @@ export function TripManage({ detail }: { detail: TripDetail }) {
             {opts.escorts.map((x) => <option key={x.id} value={x.id}>{x.fullName}</option>)}
           </select>
         </label>
-        <label className="flex flex-col gap-1 text-sm">Pengemudi
-          <input value={driver} onChange={(e) => setDriver(e.target.value)} maxLength={80} className={inputCls} />
+        <label className="flex flex-col gap-1 text-sm">Pengemudi (pegawai berakun)
+          <select value={driverId} onChange={(e) => setDriverId(e.target.value)} className={inputCls}>
+            <option value="">Bukan pegawai / tanpa akun</option>
+            {opts.escorts.map((x) => <option key={x.id} value={x.id}>{x.fullName}</option>)}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-sm">Nama pengemudi
+          <input value={driver} onChange={(e) => setDriver(e.target.value)} maxLength={80} placeholder={driverId ? "Kosongkan untuk memakai nama pegawai" : undefined} className={inputCls} />
         </label>
         <div className="flex items-end"><Button type="submit" className="h-11" disabled={pending}>Simpan perjalanan</Button></div>
       </form>
@@ -231,7 +241,7 @@ export function EditStop({ s }: { s: TransportStopView }) {
   return <Toggle label="Ubah">{(close) => <StopForm s={s} onDone={close} />}</Toggle>;
 }
 
-export function RouteForm({ r, vehicles, onDone }: { r?: TransportRouteView; vehicles: { id: string; label: string }[]; onDone?: () => void }) {
+export function RouteForm({ r, vehicles, employees = [], onDone }: { r?: TransportRouteView; vehicles: { id: string; label: string }[]; employees?: { id: string; fullName: string }[]; onDone?: () => void }) {
   return (
     <InlineForm
       method={r ? "PUT" : "POST"}
@@ -248,7 +258,8 @@ export function RouteForm({ r, vehicles, onDone }: { r?: TransportRouteView; veh
           <TextField name="code" label="Kode" required errors={errors} defaultValue={r?.code} placeholder="R1" />
           <TextField name="name" label="Nama rute" required errors={errors} defaultValue={r?.name} />
           <SelectField name="defaultVehicleId" label="Kendaraan bawaan" errors={errors} defaultValue={r?.defaultVehicle?.id} options={vehicles.map((v) => ({ value: v.id, label: v.label }))} placeholder="Belum ada" />
-          <TextField name="driverName" label="Pengemudi" errors={errors} defaultValue={r?.driverName} />
+          <SelectField name="driverEmployeeId" label="Pengemudi pegawai (berakun)" errors={errors} defaultValue={r?.driverEmployee?.id} options={employees.map((e) => ({ value: e.id, label: e.fullName }))} placeholder="Bukan pegawai / tanpa akun" />
+          <TextField name="driverName" label="Nama pengemudi" errors={errors} defaultValue={r?.driverName} />
           <TextField name="driverPhone" label="Telepon pengemudi" type="tel" errors={errors} defaultValue={r?.driverPhone} />
           <CheckboxField name="isActive" label="Aktif" defaultChecked={r?.isActive ?? true} />
         </>
@@ -257,8 +268,8 @@ export function RouteForm({ r, vehicles, onDone }: { r?: TransportRouteView; veh
   );
 }
 
-export function EditRoute({ r, vehicles }: { r: TransportRouteView; vehicles: { id: string; label: string }[] }) {
-  return <Toggle label="Ubah rute">{(close) => <RouteForm r={r} vehicles={vehicles} onDone={close} />}</Toggle>;
+export function EditRoute({ r, vehicles, employees }: { r: TransportRouteView; vehicles: { id: string; label: string }[]; employees?: { id: string; fullName: string }[] }) {
+  return <Toggle label="Ubah rute">{(close) => <RouteForm r={r} vehicles={vehicles} employees={employees} onDone={close} />}</Toggle>;
 }
 
 type Row = { stopId: string; morningTime: string; afternoonTime: string };
@@ -490,5 +501,66 @@ export function UndoSkip({ id }: { id: string }) {
       <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => send("DELETE", `/transport/skips/${id}`, undefined)}>Batalkan</Button>
       <ErrorText error={error} />
     </span>
+  );
+}
+
+// ───────────── Notifikasi rutin dan usulan halte (FR-41.1, FR-39.5) ─────────────
+
+/** Wali mematikan/menyalakan notifikasi naik/turun untuk anak ini. Tidak naik pulang dan pembatalan tetap dikirim. */
+export function MuteToggle({ studentId, muted }: { studentId: string; muted: boolean }) {
+  const { pending, error, send } = useSend();
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-sm">{muted ? "Notifikasi naik/turun rutin dimatikan untuk anak ini." : "Anda menerima notifikasi setiap anak naik dan turun."} Pemberitahuan tidak naik saat pulang, pembatalan, dan keterlambatan tetap dikirim.</p>
+      <Button type="button" variant="outline" className="h-11 self-start" aria-pressed={muted} disabled={pending} onClick={() => send("PUT", "/transport/mute", { studentId, muted: !muted })}>
+        {muted ? "Nyalakan notifikasi naik/turun" : "Matikan notifikasi naik/turun"}
+      </Button>
+      <ErrorText error={error} />
+    </div>
+  );
+}
+
+/** Wali mengusulkan halte baru; koordinator membuat atau menolak dengan alasan. */
+export function StopProposalForm({ studentId, pendingCount }: { studentId: string; pendingCount: number }) {
+  if (pendingCount >= STOP_PROPOSAL_MAX_PENDING) return <p className="text-sm text-muted-foreground">Masih ada {pendingCount} usulan yang menunggu keputusan koordinator.</p>;
+  return (
+    <InlineForm
+      method="POST"
+      path="/transport/stop-proposals"
+      schema={StopProposalSchema}
+      submitLabel="Kirim usulan halte"
+      resetOnSuccess
+      transform={(v) => ({ ...v, studentId })}
+      className="grid gap-3 sm:grid-cols-3"
+      fields={(errors) => (
+        <>
+          <TextField name="name" label="Nama halte" required errors={errors} placeholder="Jl. Kenanga depan masjid" />
+          <TextField name="landmark" label="Penanda" errors={errors} placeholder="Pagar hijau, seberang apotek" />
+          <TextField name="note" label="Catatan untuk koordinator" errors={errors} />
+        </>
+      )}
+    />
+  );
+}
+
+/** Koordinator: buat halte dari usulan (nama/penanda boleh disunting) atau tolak dengan alasan. */
+export function StopProposalDecision({ p }: { p: StopProposalView }) {
+  const { pending, error, send } = useSend();
+  const [name, setName] = useState(p.name);
+  const [landmark, setLandmark] = useState(p.landmark ?? "");
+  const [reason, setReason] = useState("");
+  return (
+    <div className="flex flex-col gap-2">
+      <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); send("POST", `/transport/stop-proposals/${p.id}/decision`, { approve: true, name: name.trim(), landmark: landmark.trim() || null }); }}>
+        <label className="flex flex-col gap-1 text-sm">Nama halte<input required minLength={2} maxLength={80} value={name} onChange={(e) => setName(e.target.value)} className={`${inputCls} w-64 max-w-full`} /></label>
+        <label className="flex flex-col gap-1 text-sm">Penanda<input maxLength={160} value={landmark} onChange={(e) => setLandmark(e.target.value)} className={`${inputCls} w-64 max-w-full`} /></label>
+        <Button type="submit" className="h-11" disabled={pending}>Buat halte</Button>
+      </form>
+      <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); send("POST", `/transport/stop-proposals/${p.id}/decision`, { approve: false, reason: reason.trim() }); }}>
+        <label className="flex flex-col gap-1 text-sm">Alasan penolakan<input required minLength={3} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} className={`${inputCls} w-80 max-w-full`} /></label>
+        <Button type="submit" variant="outline" className="h-11" disabled={pending}>Tolak</Button>
+      </form>
+      <ErrorText error={error} />
+    </div>
   );
 }

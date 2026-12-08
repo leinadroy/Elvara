@@ -10,6 +10,13 @@ export const WORK_SHIFT_STATUSES = ['SCHEDULED', 'CANCELLED'] as const;
 export type WorkShiftStatus = (typeof WORK_SHIFT_STATUSES)[number];
 export const WORK_SHIFT_STATUS_LABELS: Record<WorkShiftStatus, string> = { SCHEDULED: 'Terjadwal', CANCELLED: 'Dibatalkan' };
 
+/** Tugas paling lama sekian jam; jam selesai ≤ jam mulai berarti selesai keesokan harinya (FR-35.1). */
+export const MAX_SHIFT_HOURS = 16;
+export function shiftMinutes(start: string, end: string) {
+  const m = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  return (m(end) - m(start) + 1440) % 1440;
+}
+
 export const WorkShiftSchema = z
   .object({
     employeeId: z.uuid({ error: 'Pilih pegawai.' }),
@@ -20,7 +27,7 @@ export const WorkShiftSchema = z
     roomId: z.uuid().optional().nullable(),
     note: z.string().trim().max(200).optional().nullable(),
   })
-  .refine((v) => v.endTime > v.startTime, { path: ['endTime'], message: 'Jam selesai harus setelah jam mulai.' });
+  .refine((v) => v.endTime !== v.startTime && shiftMinutes(v.startTime, v.endTime) <= MAX_SHIFT_HOURS * 60, { path: ['endTime'], message: `Jam selesai harus berbeda dari jam mulai dan tugas paling lama ${MAX_SHIFT_HOURS} jam. Jam selesai lebih awal berarti tugas berakhir keesokan harinya (jaga malam).` });
 
 export const CancelWorkShiftSchema = z.object({ reason: z.string().trim().min(5, { error: 'Jelaskan alasan pembatalan.' }).max(200) });
 
@@ -63,7 +70,7 @@ export const WorkScheduleSchema = z
     roomId: z.uuid().optional().nullable(),
     validFrom: isoDate,
   })
-  .refine((v) => v.endTime > v.startTime, { path: ['endTime'], message: 'Jam selesai harus setelah jam mulai.' });
+  .refine((v) => v.endTime !== v.startTime && shiftMinutes(v.startTime, v.endTime) <= MAX_SHIFT_HOURS * 60, { path: ['endTime'], message: `Jam selesai harus berbeda dari jam mulai dan tugas paling lama ${MAX_SHIFT_HOURS} jam. Jam selesai lebih awal berarti tugas berakhir keesokan harinya (jaga malam).` });
 
 export const EndWorkScheduleSchema = z.object({ validTo: isoDate });
 
@@ -119,6 +126,8 @@ export interface MyStaffAttendance {
   today: StaffAttendanceDay | null;
   /** Ada tugas terjadwal hari ini. */
   shiftsToday: { title: string; startTime: string; endTime: string }[];
+  /** Jaga malam kemarin yang masih bisa dicatat pulang (FR-35.1). */
+  nightShift: { date: string; title: string; startTime: string; endTime: string; checkIn: string; checkOut: string | null } | null;
   month: string;
   days: StaffAttendanceDay[];
   counts: Record<StaffAttendanceStatus, number>;
@@ -134,7 +143,7 @@ export const StaffAttendanceCorrectionSchema = z
     reason: z.string().trim().min(10, { error: 'Jelaskan alasan koreksi (min. 10 karakter).' }).max(500),
   })
   .refine((v) => v.checkIn || v.checkOut, { path: ['checkIn'], message: 'Isi jam masuk dan/atau jam pulang yang benar.' })
-  .refine((v) => !v.checkIn || !v.checkOut || v.checkOut > v.checkIn, { path: ['checkOut'], message: 'Jam pulang harus setelah jam masuk.' });
+  .refine((v) => !v.checkIn || !v.checkOut || v.checkOut !== v.checkIn, { path: ['checkOut'], message: 'Jam pulang tidak boleh sama dengan jam masuk. Jam pulang lebih awal berarti pulang keesokan harinya (jaga malam).' });
 
 export const CorrectionDecisionSchema = z.object({
   approve: z.boolean(),
@@ -273,4 +282,4 @@ export const UpdateWorkShiftSchema = z
     roomId: z.uuid().optional().nullable().or(z.literal('').transform(() => null)),
     note: z.string().trim().max(200).optional().nullable(),
   })
-  .refine((v) => v.endTime > v.startTime, { path: ['endTime'], message: 'Jam selesai harus setelah jam mulai.' });
+  .refine((v) => v.endTime !== v.startTime && shiftMinutes(v.startTime, v.endTime) <= MAX_SHIFT_HOURS * 60, { path: ['endTime'], message: `Jam selesai harus berbeda dari jam mulai dan tugas paling lama ${MAX_SHIFT_HOURS} jam. Jam selesai lebih awal berarti tugas berakhir keesokan harinya (jaga malam).` });

@@ -23,13 +23,13 @@ async function Content({ params }: PageProps<"/transport/trips/[id]">) {
     <>
       <PageHeader
         title={`${t.route.code} · ${TRIP_DIRECTION_LABELS[t.direction]} · ${t.date}`}
-        description={`${t.route.name} · ${t.vehicle ? `${t.vehicle.label} (${t.vehicle.plate})` : "kendaraan belum ditentukan"} · pengemudi ${t.driverName ?? "—"} · pendamping ${t.escort?.fullName ?? "—"}`}
+        description={`${t.route.name} · ${t.vehicle ? `${t.vehicle.label} (${t.vehicle.plate})` : "kendaraan belum ditentukan"} · pengemudi ${t.driverName ?? t.driverEmployee?.fullName ?? "—"} · pendamping ${t.escort?.fullName ?? "—"}`}
         back={{ href: "/transport/trips", label: "Perjalanan" }}
       />
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2"><TripStatusPill t={t} />{t.cancelReason && <span className="text-sm text-muted-foreground">Alasan batal: {t.cancelReason}</span>}</div>
         <TripControls detail={d} />
-        {!d.canOperate && t.status !== "CANCELLED" && <p className="text-sm text-muted-foreground">Mode baca. Catatan naik/turun dibuat pendamping perjalanan ini pada hari perjalanan, atau koordinator.</p>}
+        {!d.canOperate && t.status !== "CANCELLED" && <p className="text-sm text-muted-foreground">Mode baca. Catatan naik/turun dibuat pendamping perjalanan ini pada hari perjalanan, atau koordinator. Pengemudi melihat manifest tanpa mencatat.</p>}
         <Manifest detail={d} />
         {d.canManage && (
           <Section title="Pengaturan perjalanan (koordinator)" description="Perubahan manifest wajib alasan dan tercatat di linimasa.">

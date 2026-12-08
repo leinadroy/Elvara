@@ -25,7 +25,7 @@ export function NewShiftForm({ employees, rooms, today }: { employees: Opt[]; ro
           <TextField name="date" label="Tanggal" type="date" required defaultValue={today} errors={e} />
           <SelectField name="roomId" label="Lokasi" placeholder="Belum ditentukan" options={rooms} errors={e} />
           <TextField name="startTime" label="Mulai" type="time" required errors={e} />
-          <TextField name="endTime" label="Selesai" type="time" required errors={e} />
+          <TextField name="endTime" label="Selesai" type="time" required errors={e} description="Lebih awal dari jam mulai = selesai keesokan harinya (jaga malam)." />
           <div className="sm:col-span-2">
             <TextField name="note" label="Catatan" errors={e} description="Opsional, mis. bawa kunci gerbang." />
           </div>

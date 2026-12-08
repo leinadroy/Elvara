@@ -31,6 +31,11 @@ export function atTimeIn(date: string, time: string, timezone: string): Date {
   return new Date(`${date}T${time}:00${offsetOn(date, timezone)}`);
 }
 
+/** Akhir tugas: jam selesai ≤ jam mulai berarti berakhir keesokan harinya (jaga malam, FR-35.1). */
+export function shiftEndAt(date: string, startTime: string, endTime: string, timezone: string): Date {
+  return atTimeIn(endTime <= startTime ? addDays(date, 1) : date, endTime, timezone);
+}
+
 /** Date (UTC) → { date: YYYY-MM-DD, time: HH:MM } di zona waktu sekolah. */
 export function localParts(at: Date, timezone: string): { date: string; time: string } {
   const date = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);

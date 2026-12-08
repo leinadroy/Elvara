@@ -63,8 +63,8 @@ export const ROLE_PERMISSIONS: Record<RoleKey, readonly Permission[]> = {
     'transport:manage',
     'transport:read',
   ],
-  /** R4b: kepala sekolah membaca semua insiden dan laporan keamanan (ADR 0010). */
-  MANAGEMENT: ['school:read', 'academic-years:read', 'people:read', 'audit:read', 'classes:read', 'timetable:read', 'attendance:read', 'announcements:publish', 'work-shifts:read', 'grading:read', 'report-cards:approve', 'staff-attendance:read', 'leave:approve', 'room-bookings:request', 'maintenance:report', 'visits:register', 'security-incidents:read', 'security-reports:read', 'vehicles:register', 'transport:read'],
+  /** R4b: kepala sekolah membaca semua insiden dan laporan keamanan, boleh melapor dan mengekspor (ADR 0010). */
+  MANAGEMENT: ['school:read', 'academic-years:read', 'people:read', 'audit:read', 'classes:read', 'timetable:read', 'attendance:read', 'announcements:publish', 'work-shifts:read', 'grading:read', 'report-cards:approve', 'staff-attendance:read', 'leave:approve', 'room-bookings:request', 'maintenance:report', 'visits:register', 'security-incidents:read', 'security-incidents:report', 'security-reports:read', 'security-reports:export', 'vehicles:register', 'transport:read'],
   CURRICULUM: [
     'school:read',
     'academic-years:read',
@@ -84,12 +84,13 @@ export const ROLE_PERMISSIONS: Record<RoleKey, readonly Permission[]> = {
     'extracurricular:manage',
     'visits:register',
     'vehicles:register',
+    'security-incidents:report',
   ],
-  /** Guru: mengisi absensi kelas yang diajar. Wali kelas mendapat scope tambahan dari data (rombel yang diampu). */
+  /** Guru (termasuk guru piket): mengisi absensi kelas yang diajar; boleh melapor insiden keamanan (FR-31.9). Wali kelas mendapat scope tambahan dari data (rombel yang diampu). */
   /** R4a: izin keluar hanya untuk siswa rombel binaan (wali kelas), diperiksa di service. */
-  TEACHER: ['school:read', 'academic-years:read', 'timetable:read', 'attendance:take', 'room-bookings:request', 'maintenance:report', 'visits:register', 'exit-permits:request', 'exit-permits:approve', 'vehicles:register'],
+  TEACHER: ['school:read', 'academic-years:read', 'timetable:read', 'attendance:take', 'room-bookings:request', 'maintenance:report', 'visits:register', 'exit-permits:request', 'exit-permits:approve', 'vehicles:register', 'security-incidents:report'],
   /** Staf tata usaha: juga pustakawan dan pengelola aset/tiket (ADR 0007), koordinator kantin dan antar-jemput (ADR 0011). */
-  STAFF: ['school:read', 'academic-years:read', 'timetable:read', 'room-bookings:request', 'maintenance:report', 'library:manage', 'assets:manage', 'maintenance:manage', 'visits:register', 'vehicles:register', 'canteen:manage', 'transport:manage'],
+  STAFF: ['school:read', 'academic-years:read', 'timetable:read', 'room-bookings:request', 'maintenance:report', 'library:manage', 'assets:manage', 'maintenance:manage', 'visits:register', 'vehicles:register', 'canteen:manage', 'transport:manage', 'security-incidents:report'],
   STUDENT: [],
   GUARDIAN: [],
   /** Petugas pos jaga (ADR 0009): data dibatasi ke gedung tempat ia bertugas, diperiksa di service. */

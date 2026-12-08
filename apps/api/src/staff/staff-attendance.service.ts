@@ -22,7 +22,7 @@ import { addDays, atTimeIn, localParts, todayIn } from '../common/school-time.js
 import { NotificationsService } from '../communications/notifications.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { FINALIZE_INTERVAL_MS, FINALIZE_LOOKBACK_DAYS, LATE_GRACE_MINUTES } from './staff-attendance.rules.js';
+import { FINALIZE_INTERVAL_MS, FINALIZE_LOOKBACK_DAYS, LATE_GRACE_MINUTES, NIGHT_CHECKOUT_GRACE_MS } from './staff-attendance.rules.js';
 import { datesBetween } from './staff-calendar.js';
 
 type Db = PrismaService | Prisma.TransactionClient;
@@ -88,7 +88,7 @@ export class StaffAttendanceService {
   async compute(db: Db, employeeId: string, date: string, tz: string, today: string): Promise<DayResult> {
     const range = this.dayRange(date, tz);
     const [events, shifts, leave, record] = await Promise.all([
-      db.staffAttendanceEvent.findMany({ where: { employeeId, eventAt: range }, orderBy: { eventAt: 'asc' }, select: { kind: true, eventAt: true } }),
+      db.staffAttendanceEvent.findMany({ where: { employeeId, workDate: toDbDate(date) }, orderBy: { eventAt: 'asc' }, select: { kind: true, eventAt: true } }),
       db.workShift.findMany({ where: { employeeId, status: 'SCHEDULED', startsAt: range }, orderBy: { startsAt: 'asc' }, select: { startsAt: true } }),
       db.leaveRequest.findFirst({ where: { employeeId, status: 'APPROVED', startDate: { lte: toDbDate(date) }, endDate: { gte: toDbDate(date) } }, select: { id: true, leaveType: { select: { name: true } } } }),
       db.staffAttendanceRecord.findUnique({ where: { employeeId_workDate: { employeeId, workDate: toDbDate(date) } } }),
@@ -159,14 +159,39 @@ export class StaffAttendanceService {
       await tx.$queryRaw`SELECT id FROM employee WHERE id = ${emp.id}::uuid FOR UPDATE`;
       const existing = await tx.staffAttendanceEvent.findUnique({ where: { employeeId_idempotencyKey: { employeeId: emp.id, idempotencyKey: input.idempotencyKey } } });
       if (existing) return;
-      const events = await tx.staffAttendanceEvent.findMany({ where: { employeeId: emp.id, eventAt: this.dayRange(today, tz) }, select: { kind: true } });
+      const events = await tx.staffAttendanceEvent.findMany({ where: { employeeId: emp.id, workDate: toDbDate(today) }, select: { kind: true } });
+      let workDate = today;
       if (input.kind === 'CHECK_IN' && events.some((e) => e.kind === 'CHECK_IN')) throw conflict('Anda sudah tercatat masuk hari ini.');
-      if (input.kind === 'CHECK_OUT' && !events.some((e) => e.kind === 'CHECK_IN')) throw conflict('Catat masuk terlebih dahulu.');
-      const event = await tx.staffAttendanceEvent.create({ data: { schoolId: auth.schoolId, employeeId: emp.id, kind: input.kind, eventAt: new Date(), source: 'WEB', idempotencyKey: input.idempotencyKey, createdById: auth.userId } });
-      await this.recompute(tx, auth.schoolId, emp.id, today, tz);
+      if (input.kind === 'CHECK_OUT' && !events.some((e) => e.kind === 'CHECK_IN')) {
+        // FR-35.1: pulang dari jaga malam setelah tengah malam dihitung pada hari mulai tugas.
+        const night = await this.openNightShift(tx, emp.id, today, tz);
+        if (!night) throw conflict('Catat masuk terlebih dahulu.');
+        workDate = night.date;
+      }
+      const event = await tx.staffAttendanceEvent.create({ data: { schoolId: auth.schoolId, employeeId: emp.id, kind: input.kind, eventAt: new Date(), workDate: toDbDate(workDate), source: 'WEB', idempotencyKey: input.idempotencyKey, createdById: auth.userId } });
+      await this.recompute(tx, auth.schoolId, emp.id, workDate, tz);
       await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: input.kind === 'CHECK_IN' ? 'staff_attendance.check_in' : 'staff_attendance.check_out', entityType: 'staff_attendance_event', entityId: event.id, requestId: meta.requestId }, tx);
     }, { timeout: 20000 });
     return this.mine(auth, {});
+  }
+
+  /**
+   * Tugas jaga malam kemarin yang masih bisa dicatat pulang (FR-35.1): tugas mulai kemarin dan berakhir hari ini,
+   * sudah tercatat masuk, dan sekarang belum lewat 6 jam dari akhir tugas.
+   */
+  private async openNightShift(db: Db, employeeId: string, today: string, tz: string, now = new Date()) {
+    const date = addDays(today, -1);
+    const shift = await db.workShift.findFirst({
+      where: { employeeId, status: 'SCHEDULED', startsAt: this.dayRange(date, tz), endsAt: { gt: atTimeIn(today, '00:00', tz), gte: new Date(now.getTime() - NIGHT_CHECKOUT_GRACE_MS) } },
+      orderBy: { endsAt: 'desc' },
+      select: { title: true, startsAt: true, endsAt: true },
+    });
+    if (!shift) return null;
+    const events = await db.staffAttendanceEvent.findMany({ where: { employeeId, workDate: toDbDate(date) }, orderBy: { eventAt: 'asc' }, select: { kind: true, eventAt: true } });
+    const checkIn = events.find((e) => e.kind === 'CHECK_IN');
+    if (!checkIn) return null;
+    const checkOut = events.filter((e) => e.kind === 'CHECK_OUT' && e.eventAt > checkIn.eventAt).at(-1) ?? null;
+    return { date, shift, checkIn: checkIn.eventAt, checkOut: checkOut?.eventAt ?? null };
   }
 
   /** Kehadiran pribadi per bulan (default bulan ini) dan status hari ini. */
@@ -175,8 +200,14 @@ export class StaffAttendanceService {
     const today = todayIn(tz);
     const month = q.month ?? today.slice(0, 7);
     const emp = await this.scope.employee(auth);
-    if (!emp) return { employee: false, today: null, shiftsToday: [], month, days: [], counts: emptyCounts() };
-    return { employee: true, ...(await this.monthOf(emp.id, month, tz, today)) };
+    if (!emp) return { employee: false, today: null, shiftsToday: [], nightShift: null, month, days: [], counts: emptyCounts() };
+    const night = await this.openNightShift(this.prisma, emp.id, today, tz);
+    const t = (d: Date | null) => (d ? localParts(d, tz).time : null);
+    return {
+      employee: true,
+      ...(await this.monthOf(emp.id, month, tz, today)),
+      nightShift: night ? { date: night.date, title: night.shift.title, startTime: t(night.shift.startsAt)!, endTime: t(night.shift.endsAt)!, checkIn: t(night.checkIn)!, checkOut: t(night.checkOut) } : null,
+    };
   }
 
   private async monthOf(employeeId: string, month: string, tz: string, today: string) {
@@ -199,6 +230,7 @@ export class StaffAttendanceService {
     return {
       today: todayView,
       shiftsToday: shifts.map((s) => ({ title: s.title, startTime: localParts(s.startsAt, tz).time, endTime: localParts(s.endsAt, tz).time })),
+      nightShift: null,
       month,
       days,
       counts,
@@ -296,13 +328,16 @@ export class StaffAttendanceService {
     const tz = await this.tz(auth.schoolId);
     if (input.date > todayIn(tz)) throw validationFailed('Tanggal belum terjadi.', { date: ['Pilih hari ini atau sebelumnya.'] });
     const current = await this.compute(this.prisma, emp.id, input.date, tz, todayIn(tz));
+    // Jaga malam (FR-35.1): jam pulang ≤ jam masuk berarti pulang keesokan harinya.
+    const inTime = input.checkIn ?? (current.checkInAt ? localParts(current.checkInAt, tz).time : null);
+    const outDate = input.checkOut && inTime && input.checkOut <= inTime ? addDays(input.date, 1) : input.date;
     try {
       const c = await this.prisma.$transaction(async (tx) => {
         const created = await tx.staffAttendanceCorrection.create({
           data: {
             schoolId: auth.schoolId, employeeId: emp.id, workDate: toDbDate(input.date), reason: input.reason, requestedById: auth.userId,
             proposedCheckIn: input.checkIn ? atTimeIn(input.date, input.checkIn, tz) : null,
-            proposedCheckOut: input.checkOut ? atTimeIn(input.date, input.checkOut, tz) : null,
+            proposedCheckOut: input.checkOut ? atTimeIn(outDate, input.checkOut, tz) : null,
             oldStatus: current.relevant ? current.status : null, oldCheckIn: current.checkInAt, oldCheckOut: current.checkOutAt,
           },
         });

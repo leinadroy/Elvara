@@ -1,6 +1,8 @@
+import type { Readable } from 'node:stream';
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   CANTEEN_ORDER_STATUSES,
+  MENU_PHOTO_MAX_MB,
   type Allergen,
   type CancelOrderSchema,
   type CanteenOrderStatus,
@@ -36,6 +38,9 @@ import { fromDbDate, toDbDate } from '../common/dates.js';
 import type { RequestMeta } from '../common/request-meta.js';
 import { addDays, isoDayOfWeek, localParts } from '../common/school-time.js';
 import { NotificationsService } from '../communications/notifications.service.js';
+import type { UploadedFile } from '../documents/documents.service.js';
+import { storePrivateUpload } from '../documents/private-upload.js';
+import { StorageService } from '../documents/storage.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { isUniqueViolation, schoolTz, usersWithRoles, type Db } from '../services/service-helpers.js';
@@ -54,6 +59,35 @@ const ORDER_INCLUDE = {
 type OrderRow = Prisma.CanteenOrderGetPayload<{ include: typeof ORDER_INCLUDE }>;
 
 const ITEM_INCLUDE = { tenant: { select: { id: true, name: true, code: true } } } satisfies Prisma.MenuItemInclude;
+
+interface DayRecap { date: string; orders: number; pickedUp: number; notPickedUp: number; cancelled: number; valuePickedUp: number; items: Map<string, number> }
+const emptyDay = (date: string): DayRecap => ({ date, orders: 0, pickedUp: 0, notPickedUp: 0, cancelled: 0, valuePickedUp: 0, items: new Map() });
+
+/** Rekap harian per tenant (kunci `tenantId|tanggal`) dari baris pesanan. */
+function dailyRecaps(orders: { tenantId: string; date: Date; status: CanteenOrderStatus; total: number; lines: { name: string; quantity: number }[] }[]) {
+  const out = new Map<string, DayRecap>();
+  for (const o of orders) {
+    const date = fromDbDate(o.date);
+    const key = `${o.tenantId}|${date}`;
+    const d = out.get(key) ?? emptyDay(date);
+    if (o.status !== 'CANCELLED') d.orders++;
+    if (o.status === 'CANCELLED') d.cancelled++;
+    if (o.status === 'NOT_PICKED_UP') d.notPickedUp++;
+    if (o.status === 'PICKED_UP') {
+      d.pickedUp++;
+      d.valuePickedUp += o.total;
+      for (const l of o.lines) d.items.set(l.name, (d.items.get(l.name) ?? 0) + l.quantity);
+    }
+    out.set(key, d);
+  }
+  return out;
+}
+
+function fromRecapRow(r: { date: Date; orders: number; pickedUp: number; notPickedUp: number; cancelled: number; valuePickedUp: number; items: unknown }): DayRecap {
+  const items = new Map<string, number>();
+  for (const i of (Array.isArray(r.items) ? r.items : []) as { name: string; quantity: number }[]) items.set(i.name, (items.get(i.name) ?? 0) + i.quantity);
+  return { date: fromDbDate(r.date), orders: r.orders, pickedUp: r.pickedUp, notPickedUp: r.notPickedUp, cancelled: r.cancelled, valuePickedUp: r.valuePickedUp, items };
+}
 type ItemRow = Prisma.MenuItemGetPayload<{ include: typeof ITEM_INCLUDE }>;
 
 /** Hari sekolah: Senin–Jumat dan bukan libur kalender untuk siswa. */
@@ -75,6 +109,7 @@ export class CanteenService {
     private readonly scope: ScopeService,
     private readonly notifications: NotificationsService,
     private readonly invitations: InvitationsService,
+    private readonly storage: StorageService,
   ) {}
 
   private isManager(auth: AuthContext) {
@@ -225,7 +260,9 @@ export class CanteenService {
   private itemView(r: ItemRow, soldOut: Set<string>): MenuItemView {
     return {
       id: r.id, tenant: r.tenant, name: r.name, category: r.category, description: r.description, allergens: r.allergens as Allergen[], price: r.price,
-      status: r.status, statusNote: r.statusNote, soldOutToday: soldOut.has(r.id), version: r.version,
+      status: r.status, statusNote: r.statusNote, soldOutToday: soldOut.has(r.id),
+      photoUrl: r.photoKey ? `/api/v1/canteen/menu-photos/${r.id}?v=${r.updatedAt.getTime()}` : null,
+      version: r.version,
     };
   }
 
@@ -301,6 +338,49 @@ export class CanteenService {
       if (isUniqueViolation(err)) throw conflict('Nama menu sudah ada di kios ini.', { name: ['Sudah ada.'] });
       throw err;
     }
+  }
+
+  // ───────────── Foto menu ─────────────
+
+  /** Foto menu (JPG/PNG ≤ 2 MB) oleh kantin pemilik atau koordinator. Foto lama dihapus dari penyimpanan. */
+  async setPhoto(auth: AuthContext, id: string, file: UploadedFile | undefined, meta: RequestMeta) {
+    const item = await this.ownItem(auth, id);
+    const stored = await storePrivateUpload(this.storage, file, MENU_PHOTO_MAX_MB * 1024 * 1024);
+    if (!stored.mimeType.startsWith('image/')) {
+      await this.storage.remove(stored.storageKey);
+      throw validationFailed('Foto menu harus JPG atau PNG.', { file: ['Hanya JPG atau PNG.'] });
+    }
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.menuItem.update({ where: { id }, data: { photoKey: stored.storageKey, photoMime: stored.mimeType } });
+        await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'canteen.item_photo', entityType: 'menu_item', entityId: id, requestId: meta.requestId, metadata: { sizeBytes: stored.sizeBytes, mimeType: stored.mimeType } }, tx);
+      });
+    } catch (err) {
+      await this.storage.remove(stored.storageKey);
+      throw err;
+    }
+    if (item.photoKey) await this.storage.remove(item.photoKey).catch(() => undefined);
+  }
+
+  async removePhoto(auth: AuthContext, id: string, meta: RequestMeta) {
+    const item = await this.ownItem(auth, id);
+    if (!item.photoKey) return;
+    await this.prisma.menuItem.update({ where: { id }, data: { photoKey: null, photoMime: null } });
+    await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'canteen.item_photo_remove', entityType: 'menu_item', entityId: id, requestId: meta.requestId });
+    await this.storage.remove(item.photoKey).catch(() => undefined);
+  }
+
+  /** Foto menu untuk semua pengguna sekolah; menu yang belum disetujui hanya untuk kantin pemilik dan koordinator. */
+  async openPhoto(auth: AuthContext, id: string): Promise<{ stream: Readable; size: number; mimeType: string }> {
+    const item = await this.prisma.menuItem.findFirst({ where: { id, tenant: { schoolId: auth.schoolId } }, select: { tenantId: true, status: true, photoKey: true, photoMime: true } });
+    if (!item?.photoKey) throw new NotFoundException('Foto tidak ditemukan.');
+    if (item.status !== 'APPROVED') await this.tenantFor(auth, item.tenantId).catch(() => {
+      throw new NotFoundException('Foto tidak ditemukan.');
+    });
+    const file = await this.storage.open(item.photoKey).catch(() => {
+      throw new NotFoundException('File foto tidak tersedia.');
+    });
+    return { ...file, mimeType: item.photoMime ?? 'image/jpeg' };
   }
 
   /** Koordinator menyetujui, menolak, menyembunyikan, atau menampilkan kembali menu. */
@@ -508,29 +588,34 @@ export class CanteenService {
     if (from > to) throw validationFailed('Tanggal awal setelah tanggal akhir.', { from: ['Periksa periode.'] });
     if (addDays(from, 366) < to) throw validationFailed('Periode maksimal 1 tahun.', { from: ['Persempit periode.'] });
     const where = { schoolId: auth.schoolId, date: { gte: toDbDate(from), lte: toDbDate(to) }, ...(tenantId ? { tenantId } : {}) };
-    const [orders, tenant] = await Promise.all([
-      this.prisma.canteenOrder.findMany({ where, select: { date: true, status: true, total: true, lines: { select: { name: true, quantity: true } } } }),
+    const [orders, kept, tenant] = await Promise.all([
+      this.prisma.canteenOrder.findMany({ where, select: { tenantId: true, date: true, status: true, total: true, lines: { select: { name: true, quantity: true } } } }),
+      // Hari yang pesanannya sudah dihapus (retensi) dibaca dari rekap tetap; keduanya tidak pernah tumpang tindih.
+      this.prisma.canteenDailyRecap.findMany({ where }),
       tenantId ? this.prisma.canteenTenant.findFirst({ where: { id: tenantId, schoolId: auth.schoolId }, select: { id: true, name: true } }) : null,
     ]);
-    const by = (s: CanteenOrderStatus) => orders.filter((o) => o.status === s);
-    const picked = by('PICKED_UP');
+    const days = new Map<string, DayRecap>();
+    for (const r of [...dailyRecaps(orders).values(), ...kept.map(fromRecapRow)]) {
+      const d = days.get(r.date) ?? emptyDay(r.date);
+      d.orders += r.orders; d.pickedUp += r.pickedUp; d.notPickedUp += r.notPickedUp; d.cancelled += r.cancelled; d.valuePickedUp += r.valuePickedUp;
+      for (const [name, q] of r.items) d.items.set(name, (d.items.get(name) ?? 0) + q);
+      days.set(r.date, d);
+    }
+    const all = [...days.values()].sort((a, b) => a.date.localeCompare(b.date));
+    const sum = (k: 'orders' | 'pickedUp' | 'notPickedUp' | 'cancelled' | 'valuePickedUp') => all.reduce((s, d) => s + d[k], 0);
     const qty = new Map<string, number>();
-    for (const o of picked) for (const l of o.lines) qty.set(l.name, (qty.get(l.name) ?? 0) + l.quantity);
-    const days = [...new Set(orders.map((o) => fromDbDate(o.date)))].sort();
+    for (const d of all) for (const [name, q] of d.items) qty.set(name, (qty.get(name) ?? 0) + q);
     return {
       from, to, tenant, generatedAt: new Date().toISOString(),
       figures: [
-        { key: 'orders', label: 'Pesanan', value: orders.filter((o) => o.status !== 'CANCELLED').length, definition: 'Pesanan pada periode ini yang tidak dibatalkan.' },
-        { key: 'picked_up', label: 'Diambil', value: picked.length, definition: 'Pesanan yang ditandai kios sudah diambil.' },
-        { key: 'not_picked_up', label: 'Tidak diambil', value: by('NOT_PICKED_UP').length, definition: 'Pesanan yang belum diambil saat jam ambilnya berakhir.' },
-        { key: 'cancelled', label: 'Dibatalkan', value: by('CANCELLED').length, definition: 'Pesanan yang dibatalkan pemesan atau kios.' },
-        { key: 'value_picked_up', label: 'Nilai pesanan diambil', value: picked.reduce((s, o) => s + o.total, 0), unit: 'Rp', definition: 'Jumlah total harga pesanan yang diambil (harga saat dipesan). Referensi, bukan catatan uang diterima; pembayaran tunai di kios.' },
+        { key: 'orders', label: 'Pesanan', value: sum('orders'), definition: 'Pesanan pada periode ini yang tidak dibatalkan.' },
+        { key: 'picked_up', label: 'Diambil', value: sum('pickedUp'), definition: 'Pesanan yang ditandai kios sudah diambil.' },
+        { key: 'not_picked_up', label: 'Tidak diambil', value: sum('notPickedUp'), definition: 'Pesanan yang belum diambil saat jam ambilnya berakhir.' },
+        { key: 'cancelled', label: 'Dibatalkan', value: sum('cancelled'), definition: 'Pesanan yang dibatalkan pemesan atau kios.' },
+        { key: 'value_picked_up', label: 'Nilai pesanan diambil', value: sum('valuePickedUp'), unit: 'Rp', definition: 'Jumlah total harga pesanan yang diambil (harga saat dipesan). Referensi, bukan catatan uang diterima; pembayaran tunai di kios. Hari yang pesanannya sudah dihapus (lebih dari 1 tahun) dihitung dari rekap harian yang disimpan.' },
       ],
       topItems: [...qty.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([name, quantity]) => ({ name, quantity })),
-      daily: days.map((d) => {
-        const day = orders.filter((o) => fromDbDate(o.date) === d);
-        return { date: d, orders: day.filter((o) => o.status !== 'CANCELLED').length, pickedUp: day.filter((o) => o.status === 'PICKED_UP').length, notPickedUp: day.filter((o) => o.status === 'NOT_PICKED_UP').length, cancelled: day.filter((o) => o.status === 'CANCELLED').length };
-      }),
+      daily: all.map((d) => ({ date: d.date, orders: d.orders, pickedUp: d.pickedUp, notPickedUp: d.notPickedUp, cancelled: d.cancelled })),
     };
   }
 
@@ -544,8 +629,29 @@ export class CanteenService {
     const todays = ended.length
       ? await this.prisma.canteenOrder.updateMany({ where: { schoolId, status: { in: ['PLACED', 'READY'] }, date: toDbDate(today), windowId: { in: ended.map((w) => w.id) } }, data: { status: 'NOT_PICKED_UP' } })
       : { count: 0 };
-    const purged = await this.prisma.canteenOrder.deleteMany({ where: { schoolId, date: { lt: toDbDate(addDays(today, -ORDER_RETENTION_DAYS)) } } });
-    return { ordersNotPickedUp: past.count + todays.count, ordersPurged: purged.count };
+    const purged = await this.purgeOld(schoolId, addDays(today, -ORDER_RETENTION_DAYS));
+    return { ordersNotPickedUp: past.count + todays.count, ordersPurged: purged };
+  }
+
+  /** Retensi: pesanan sebelum `before` dihapus; rekap jumlah per tenant per hari disimpan dulu di transaksi yang sama. */
+  async purgeOld(schoolId: string, before: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const where = { schoolId, date: { lt: toDbDate(before) } };
+      const orders = await tx.canteenOrder.findMany({ where, select: { tenantId: true, date: true, status: true, total: true, lines: { select: { name: true, quantity: true } } } });
+      if (!orders.length) return 0;
+      for (const [key, r] of dailyRecaps(orders)) {
+        const tenantId = key.split('|')[0];
+        const data = { orders: r.orders, pickedUp: r.pickedUp, notPickedUp: r.notPickedUp, cancelled: r.cancelled, valuePickedUp: r.valuePickedUp, items: [...r.items].map(([name, quantity]) => ({ name, quantity })) };
+        const prev = await tx.canteenDailyRecap.findUnique({ where: { tenantId_date: { tenantId, date: toDbDate(r.date) } } });
+        if (prev) {
+          // Pesanan terlambat dihapus untuk hari yang sudah direkap: jumlahkan.
+          const merged = fromRecapRow(prev);
+          for (const [name, q] of r.items) merged.items.set(name, (merged.items.get(name) ?? 0) + q);
+          await tx.canteenDailyRecap.update({ where: { id: prev.id }, data: { orders: prev.orders + r.orders, pickedUp: prev.pickedUp + r.pickedUp, notPickedUp: prev.notPickedUp + r.notPickedUp, cancelled: prev.cancelled + r.cancelled, valuePickedUp: prev.valuePickedUp + r.valuePickedUp, items: [...merged.items].map(([name, quantity]) => ({ name, quantity })) } });
+        } else await tx.canteenDailyRecap.create({ data: { schoolId, tenantId, date: toDbDate(r.date), ...data } });
+      }
+      return (await tx.canteenOrder.deleteMany({ where })).count;
+    }, { timeout: 60000 });
   }
 
   async pendingMenuCount(schoolId: string) {

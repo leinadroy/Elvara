@@ -30,7 +30,7 @@ async function Content() {
               </div>
               {p.shiftsToday.length ? (
                 <ul className="flex flex-col gap-0.5 text-sm">
-                  {p.shiftsToday.map((s, i) => <li key={i} className={s.current ? "font-medium" : "text-muted-foreground"}>{s.startTime}–{s.endTime} · {s.name}{s.current ? " (bertugas)" : ""}</li>)}
+                  {p.shiftsToday.map((s, i) => <li key={i} className={s.current ? "font-medium" : "text-muted-foreground"}>{s.startTime}–{s.endTime}{s.endTime <= s.startTime ? " (+1 hari)" : ""} · {s.name}{s.current ? " (bertugas)" : ""}</li>)}
                 </ul>
               ) : <p className="text-sm text-muted-foreground">Tidak ada tugas jaga hari ini.</p>}
               {coordinator && (

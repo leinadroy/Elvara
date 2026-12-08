@@ -12,12 +12,16 @@ export const metadata: Metadata = { title: "Rute antar-jemput" };
 async function Content() {
   const me = await getMe();
   const manager = me.permissions.includes("transport:manage");
-  const [res, vehicles] = await Promise.all([apiGet<TransportRouteView[]>("/transport/routes"), apiGet<SchoolVehicleView[]>("/transport/vehicles")]);
+  const [res, vehicles, employees] = await Promise.all([
+    apiGet<TransportRouteView[]>("/transport/routes"),
+    apiGet<SchoolVehicleView[]>("/transport/vehicles"),
+    manager ? apiGet<{ id: string; fullName: string }[]>("/transport/employees") : Promise.resolve(null),
+  ]);
   if (!res.ok) return <ApiErrorState status={res.status} error={res.error} />;
   const vOpts = vehicles.ok ? vehicles.data.filter((v) => v.isActive).map((v) => ({ id: v.id, label: `${v.label} · ${v.seatCapacity} kursi` })) : [];
   return (
     <div className="flex flex-col gap-4">
-      {manager && <Section title="Tambah rute" description="Setelah rute dibuat, buka rute untuk menyusun halte dan menugaskan pendamping."><RouteForm vehicles={vOpts} /></Section>}
+      {manager && <Section title="Tambah rute" description="Setelah rute dibuat, buka rute untuk menyusun halte dan menugaskan pendamping."><RouteForm vehicles={vOpts} employees={employees?.ok ? employees.data : []} /></Section>}
       {!res.data.length ? <EmptyState title="Belum ada rute" /> : (
         <ul className="flex flex-col gap-2">
           {res.data.map((r) => (

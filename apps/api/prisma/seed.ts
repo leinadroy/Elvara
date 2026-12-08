@@ -550,7 +550,7 @@ async function main() {
           const leave = await prisma.leaveRequest.findFirst({ where: { employeeId: sch.employeeId, status: 'APPROVED', startDate: { lte: d(day) }, endDate: { gte: d(day) } } });
           let first = await prisma.workShift.findFirst({ where: { employeeId: sch.employeeId, status: 'SCHEDULED', startsAt: { gte: dayStart, lt: dayEnd } }, orderBy: { startsAt: 'asc' } });
           if (!first && !leave) {
-            first = await prisma.workShift.create({ data: { schoolId: school.id, employeeId: sch.employeeId, scheduleId: sch.id, title: sch.title, startsAt: atTimeIn(day, sch.startTime, tz), endsAt: atTimeIn(day, sch.endTime, tz), roomId: sch.roomId, createdById: admin.id } });
+            first = await prisma.workShift.create({ data: { schoolId: school.id, employeeId: sch.employeeId, scheduleId: sch.id, title: sch.title, startsAt: atTimeIn(day, sch.startTime, tz), endsAt: atTimeIn(sch.endTime <= sch.startTime ? addDays(day, 1) : day, sch.endTime, tz), roomId: sch.roomId, createdById: admin.id } });
           }
           let status: 'PRESENT' | 'LATE' | 'ABSENT' | 'LEAVE' = 'ABSENT';
           let checkInAt: Date | null = null;
@@ -567,8 +567,8 @@ async function main() {
             status = lateMinutes ? 'LATE' : 'PRESENT';
             await prisma.staffAttendanceEvent.createMany({
               data: [
-                { schoolId: school.id, employeeId: sch.employeeId, kind: 'CHECK_IN', eventAt: checkInAt, idempotencyKey: randomUUID(), createdById: user.id },
-                { schoolId: school.id, employeeId: sch.employeeId, kind: 'CHECK_OUT', eventAt: checkOutAt, idempotencyKey: randomUUID(), createdById: user.id },
+                { schoolId: school.id, employeeId: sch.employeeId, kind: 'CHECK_IN', eventAt: checkInAt, workDate: d(day), idempotencyKey: randomUUID(), createdById: user.id },
+                { schoolId: school.id, employeeId: sch.employeeId, kind: 'CHECK_OUT', eventAt: checkOutAt, workDate: d(day), idempotencyKey: randomUUID(), createdById: user.id },
               ],
             });
           }

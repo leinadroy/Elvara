@@ -79,7 +79,8 @@ describe('R4b insiden keamanan (E31, E34)', () => {
   it('lapor, notifikasi sesuai tingkat, cakupan baca, alur status dengan version check', async () => {
     const { admin, g1, g2, g3, kepsek, teacher } = await setup();
     // FR-31.1/31.2 + FR-34.1: darurat → koordinator, kepala sekolah, petugas bertugas di gedung itu; pelapor tidak.
-    await teacher.post(api('/security/incidents')).send(incident()).expect(403);
+    // Wali tidak boleh melapor; pegawai (guru, staf) boleh (FR-31.9, diuji di r3d-r4b-lanjutan).
+    await (await loginAs(app, s.guardianEmail)).post(api('/security/incidents')).send(incident()).expect(403);
     await g1.post(api('/security/incidents')).send(incident({ buildingId: null })).expect(422);
     const r1 = (await g1.post(api('/security/incidents')).send(incident({ roomId: roomLabA })).expect(201)).body;
     expect(r1.incidentNo).toBe(`INS-${today().slice(0, 4)}-0001`);
@@ -288,9 +289,9 @@ describe('R4b laporan dan ekspor (E33)', () => {
     const bRep = (await kepsek.get(api(`/security/reports?${range}&buildingId=${bB}`)).expect(200)).body;
     expect(bRep.sections.find((x: { key: string }) => x.key === 'incidents').figures[0].value).toBe(1);
 
-    // Ekspor: kepala sekolah tidak; koordinator disamarkan default; identitas wajib alasan.
+    // Ekspor: guru tidak; kepala sekolah boleh (diuji di r3d-r4b-lanjutan); koordinator disamarkan default; identitas wajib alasan.
     const body = { kind: 'incidents', from: addDays(today(), -7), to: today() };
-    await kepsek.post(api('/security/reports/export')).send(body).expect(403);
+    await (await loginAs(app, fx.emails.teacher)).post(api('/security/reports/export')).send(body).expect(403);
     const masked = await admin.post(api('/security/reports/export')).send(body).expect(201);
     expect(masked.headers['content-type']).toContain('text/csv');
     expect(masked.text).toContain('Bertanda rujukan (dibatasi)');

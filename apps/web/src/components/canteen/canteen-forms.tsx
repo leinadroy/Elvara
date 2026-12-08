@@ -6,6 +6,7 @@ import {
   ALLERGEN_LABELS,
   ALLERGENS,
   CANTEEN_MAX_ITEMS,
+  MENU_PHOTO_MAX_MB,
   MENU_CATEGORY_LABELS,
   MenuItemSchema,
   PickupWindowSchema,
@@ -19,6 +20,8 @@ import {
   type TodayMenu,
 } from "@smart-school/contracts";
 import { InvitationLink } from "@/components/actions";
+import { FileUploadButton } from "@/components/file-upload-button";
+import { MenuPhoto } from "./menu-photo";
 import { CheckboxField, SelectField, TextField, toOptions } from "@/components/form";
 import { InlineForm } from "@/components/inline-form";
 import { Button } from "@/components/ui/button";
@@ -109,7 +112,8 @@ export function OrderForm({ menu, studentId }: { menu: TodayMenu; studentId?: st
       <ul className="flex flex-col divide-y rounded-lg border" aria-label={`Menu ${tenant.name}`}>
         {items.length ? items.map((i) => (
           <li key={i.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
-            <span className="flex min-w-0 flex-col">
+            <MenuPhoto item={i} />
+            <span className="flex min-w-0 flex-1 flex-col">
               <span className="font-medium">{i.name} <span className="text-sm font-normal text-muted-foreground">· {rupiah(i.price)}</span></span>
               <span className="text-xs text-muted-foreground">{MENU_CATEGORY_LABELS[i.category]}{i.allergens.length ? ` · Mengandung: ${i.allergens.map((a) => ALLERGEN_LABELS[a]).join(", ")}` : ""}</span>
             </span>
@@ -222,6 +226,18 @@ export function EditMenuItem({ item }: { item: MenuItemView }) {
   const [open, setOpen] = useState(false);
   if (!open) return <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(true)}>Ubah</Button>;
   return <div className="w-full rounded-lg border p-3"><MenuItemForm item={item} onDone={() => setOpen(false)} /></div>;
+}
+
+/** Foto menu (opsional): unggah, ganti, atau hapus. Foto tidak perlu persetujuan ulang. */
+export function MenuPhotoControls({ item }: { item: MenuItemView }) {
+  const { pending, error, send } = useSend();
+  return (
+    <span className="flex flex-col gap-1">
+      <FileUploadButton path={`/canteen/items/${item.id}/photo`} label={item.photoUrl ? "Ganti foto" : "Unggah foto"} accept=".jpg,.jpeg,.png,image/jpeg,image/png" maxMb={MENU_PHOTO_MAX_MB} hint={`Foto menu JPG atau PNG, maks. ${MENU_PHOTO_MAX_MB} MB.`} />
+      {item.photoUrl && <Button type="button" variant="ghost" size="xs" className="self-start" disabled={pending} onClick={() => send("DELETE", `/canteen/items/${item.id}/photo`, undefined)}>Hapus foto</Button>}
+      <ErrorText error={error} />
+    </span>
+  );
 }
 
 /** Tersedia/habis hari ini dengan satu ketukan (FR-36.5). */

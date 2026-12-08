@@ -229,7 +229,9 @@ export class IncidentsService {
       restricted ? null : this.prisma.securityIncidentAttachment.findMany({ where: { incidentId: id }, orderBy: { createdAt: 'asc' } }),
       r.maintenanceTicketId ? this.prisma.maintenanceTicket.findUnique({ where: { id: r.maintenanceTicketId }, select: { id: true, ticketNo: true, status: true } }) : null,
     ]);
-    const name = await this.names([...events.map((e) => e.actorId), ...(attachments ?? []).map((a) => a.uploadedById)]);
+    const name = await this.names([...events.map((e) => e.actorId), ...(attachments ?? []).map((a) => a.uploadedById), ...(parties ?? []).map((p) => p.guardiansNotifiedById)]);
+    const guardianCounts = new Map<string, number>();
+    if (c.manage) for (const p of parties ?? []) if (p.studentId && !p.guardiansNotifiedAt) guardianCounts.set(p.id, (await this.notifications.attendanceGuardianUserIds(this.prisma, p.studentId)).length);
     const reporter = r.reportedById === auth.userId;
     const handler = r.handlerUserId === auth.userId;
     const open = r.status !== 'RESOLVED';
@@ -250,6 +252,15 @@ export class IncidentsService {
             name: p.student?.person.fullName ?? p.employee?.person.fullName ?? p.visit?.visitor.fullName ?? p.name ?? '—',
             detail: p.student ? (p.student.enrollments[0]?.classGroup.code ?? null) : p.employee ? p.employee.position : p.visit ? p.visit.visitor.organization : null,
             note: p.note,
+            guardians: p.kind === 'STUDENT'
+              ? {
+                  notifiedAt: p.guardiansNotifiedAt?.toISOString() ?? null,
+                  notifiedBy: p.guardiansNotifiedById ? name(p.guardiansNotifiedById) : null,
+                  message: p.guardiansNotice,
+                  canNotify: c.manage && !p.guardiansNotifiedAt && (guardianCounts.get(p.id) ?? 0) > 0,
+                  recipients: c.manage && !p.guardiansNotifiedAt ? (guardianCounts.get(p.id) ?? 0) : null,
+                }
+              : null,
           }))
         : null,
       attachments: attachments ? attachments.map((a) => ({ id: a.id, fileName: a.fileName, mimeType: a.mimeType, sizeBytes: a.sizeBytes, uploadedAt: a.createdAt.toISOString(), uploadedBy: name(a.uploadedById) })) : null,
@@ -403,6 +414,8 @@ export class IncidentsService {
 
   async removeParty(auth: AuthContext, id: string, partyId: string, meta: RequestMeta) {
     await this.assertEditor(auth, id);
+    if (await this.prisma.securityIncidentParty.findFirst({ where: { id: partyId, incidentId: id, guardiansNotifiedAt: { not: null } }, select: { id: true } }))
+      throw conflict('Wali siswa ini sudah diberi tahu, sehingga pihak ini tidak dapat dihapus. Tambahkan catatan bila ada kekeliruan.');
     const n = await this.prisma.securityIncidentParty.deleteMany({ where: { id: partyId, incidentId: id } });
     if (!n.count) throw new NotFoundException('Pihak tidak ditemukan.');
     await this.prisma.securityIncidentEvent.create({ data: { incidentId: id, actorId: auth.userId, action: 'PARTY_REMOVED' } });
@@ -485,6 +498,34 @@ export class IncidentsService {
     });
     await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'security_incident.attachment_open', entityType: 'security_incident', entityId: a.incidentId, requestId: meta.requestId, metadata: { attachmentId } });
     return { ...file, mimeType: a.mimeType, fileName: a.fileName };
+  }
+
+  // ───────────── Pemberitahuan wali (D16) ─────────────
+
+  /**
+   * Koordinator memberi tahu wali (hak lihat kehadiran) siswa yang terlibat. Pesan ditulis koordinator sendiri dan
+   * tidak memuat uraian insiden; satu kali per pihak, tercatat di riwayat dan audit.
+   */
+  async notifyGuardians(auth: AuthContext, id: string, partyId: string, message: string, meta: RequestMeta) {
+    const { r, c } = await this.load(auth, id);
+    if (!c.manage) throw new ForbiddenException('Hanya koordinator yang dapat memberi tahu wali.');
+    const p = await this.prisma.securityIncidentParty.findFirst({ where: { id: partyId, incidentId: id }, include: { student: { select: { person: { select: { fullName: true } } } } } });
+    if (!p) throw new NotFoundException('Pihak tidak ditemukan.');
+    if (p.kind !== 'STUDENT' || !p.studentId || !p.student) throw conflict('Pemberitahuan wali hanya untuk pihak siswa.');
+    if (p.guardiansNotifiedAt) throw conflict('Wali siswa ini sudah diberi tahu.');
+    const recipients = await this.notifications.attendanceGuardianUserIds(this.prisma, p.studentId);
+    if (!recipients.length) throw conflict('Siswa ini belum punya wali terverifikasi yang memiliki akun. Hubungi wali lewat telepon.');
+    const student = p.student.person.fullName;
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      const n = await tx.securityIncidentParty.updateMany({ where: { id: partyId, guardiansNotifiedAt: null }, data: { guardiansNotifiedAt: now, guardiansNotifiedById: auth.userId, guardiansNotice: message } });
+      if (!n.count) throw conflict('Wali siswa ini sudah diberi tahu.');
+      await tx.securityIncidentEvent.create({ data: { incidentId: id, actorId: auth.userId, action: 'NOTE', note: `Wali ${student} diberi tahu (${recipients.length} akun).` } });
+      await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'security_incident.guardians_notified', entityType: 'security_incident', entityId: id, requestId: meta.requestId, metadata: { partyId, studentId: p.studentId, recipients: recipients.length } }, tx);
+      await this.notifications.emit(tx, { schoolId: auth.schoolId, sourceEventId: `security_incident.guardians:${partyId}`, eventType: 'security_incident.guardians' },
+        recipients.map((u) => ({ recipientId: u, title: `Pemberitahuan sekolah tentang ${student}`, body: message, link: null })));
+    });
+    return { recipients: recipients.length, incidentNo: r.incidentNo };
   }
 
   // ───────────── Tiket perbaikan (FR-31.7) ─────────────

@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { ALLERGEN_LABELS, MENU_CATEGORY_LABELS, MENU_ITEM_STATUS_LABELS, MENU_ITEM_STATUSES, type MenuItemStatus, type MenuItemView, type MyCanteenTenant, type TenantView } from "@smart-school/contracts";
-import { EditMenuItem, MenuDecision, MenuItemForm, SoldOutToggle } from "@/components/canteen/canteen-forms";
+import { EditMenuItem, MenuDecision, MenuItemForm, MenuPhotoControls, SoldOutToggle } from "@/components/canteen/canteen-forms";
+import { MenuPhoto } from "@/components/canteen/menu-photo";
 import { ApiErrorState, EmptyState, LoadingBlock, PageHeader } from "@/components/page-states";
 import { rupiah, Section, StatusPill } from "@/components/services/bits";
 import { apiGet, flatParams, getMe } from "@/lib/api-server";
@@ -43,7 +44,8 @@ async function Content({ searchParams }: PageProps<"/canteen/menu">) {
           {res.data.map((i) => (
             <li key={i.id} className="flex flex-col gap-2 rounded-2xl border bg-card p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="flex flex-col">
+                <MenuPhoto item={i} size="md" />
+                <div className="flex min-w-0 flex-1 flex-col">
                   <span className="font-semibold">{i.name} <span className="font-normal text-muted-foreground">· {rupiah(i.price)}</span></span>
                   <span className="text-sm text-muted-foreground">{manager ? `${i.tenant.name} · ` : ""}{MENU_CATEGORY_LABELS[i.category]}{i.description ? ` · ${i.description}` : ""}</span>
                   <span className="text-xs">{i.allergens.length ? `Alergen: ${i.allergens.map((a) => ALLERGEN_LABELS[a]).join(", ")}` : "Tanpa label alergen"}</span>
@@ -55,6 +57,7 @@ async function Content({ searchParams }: PageProps<"/canteen/menu">) {
                 {i.status === "APPROVED" && <SoldOutToggle item={i} />}
                 {manager && <MenuDecision item={i} />}
                 <EditMenuItem item={i} />
+                <MenuPhotoControls item={i} />
               </div>
             </li>
           ))}

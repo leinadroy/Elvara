@@ -25,7 +25,7 @@ async function Content({ searchParams }: PageProps<"/staff/attendance">) {
   if (!a.employee) return <EmptyState title="Akun ini tidak terhubung ke data pegawai" description="Kehadiran pegawai hanya untuk akun guru dan staf." />;
   return (
     <div className="flex flex-col gap-4">
-      <CheckInCard today={a.today} shifts={a.shiftsToday} />
+      <CheckInCard today={a.today} shifts={a.shiftsToday} nightShift={a.nightShift} />
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <h2 className="font-semibold">Rekap bulan</h2>

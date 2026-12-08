@@ -29,7 +29,7 @@ async function Content() {
               <span className="min-w-0 flex-1">
                 <span className="font-medium">{s.employee.fullName}</span> · {s.title}
                 <span className="block text-xs text-muted-foreground">
-                  {s.weekdays.map((d) => WEEKDAY_SHORT_LABELS[d]).join(", ")} · {s.startTime}–{s.endTime}{s.room ? ` · ${s.room.code}` : ""} · berlaku {formatDate(s.validFrom)}{s.validTo ? ` s.d. ${formatDate(s.validTo)}` : ""}
+                  {s.weekdays.map((d) => WEEKDAY_SHORT_LABELS[d]).join(", ")} · {s.startTime}–{s.endTime}{s.endTime <= s.startTime ? " (+1 hari)" : ""}{s.room ? ` · ${s.room.code}` : ""} · berlaku {formatDate(s.validFrom)}{s.validTo ? ` s.d. ${formatDate(s.validTo)}` : ""}
                 </span>
               </span>
               {s.active ? <EndSchedule id={s.id} today={today} /> : <span className="text-xs">Berakhir</span>}

@@ -3,6 +3,10 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, Req }
 import type { Request } from 'express';
 import {
   AddRiderSchema,
+  StopProposalDecisionSchema,
+  StopProposalSchema,
+  TransportMuteSchema,
+  TransportRecapQuerySchema,
   BoardingBatchSchema,
   EndRouteStaffSchema,
   EnrollmentApplySchema,
@@ -183,6 +187,36 @@ export class TransportController {
   @HttpCode(204)
   async undoSkip(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Req() req: Request) {
     await this.transport.undoSkip(auth, id, requestMeta(req));
+  }
+
+  /** Wali mematikan/menyalakan notifikasi rutin naik/turun untuk satu anak (FR-41.1). */
+  @Put('mute')
+  @HttpCode(204)
+  async mute(@CurrentAuth() auth: AuthContext, @Body({ schema: TransportMuteSchema }) body: z.infer<typeof TransportMuteSchema>, @Req() req: Request) {
+    await this.transport.setMute(auth, body.studentId, body.muted, requestMeta(req));
+  }
+
+  /** Usulan halte baru dari wali (FR-39.5). */
+  @Post('stop-proposals')
+  propose(@CurrentAuth() auth: AuthContext, @Body({ schema: StopProposalSchema }) body: z.infer<typeof StopProposalSchema>, @Req() req: Request) {
+    return this.transport.proposeStop(auth, body, requestMeta(req));
+  }
+
+  @Get('stop-proposals')
+  proposals(@CurrentAuth() auth: AuthContext) {
+    return this.transport.stopProposals(auth);
+  }
+
+  @Post('stop-proposals/:id/decision')
+  @RequirePermissions('transport:manage')
+  decideProposal(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Body({ schema: StopProposalDecisionSchema }) body: z.infer<typeof StopProposalDecisionSchema>, @Req() req: Request) {
+    return this.transport.decideStopProposal(auth, id, body, requestMeta(req));
+  }
+
+  /** Rekap per periode (perjalanan tersimpan + rekap yang tetap setelah retensi). */
+  @Get('recap')
+  recap(@CurrentAuth() auth: AuthContext, @Query({ schema: TransportRecapQuerySchema }) q: z.infer<typeof TransportRecapQuerySchema>) {
+    return this.transport.recap(auth, q);
   }
 
   // ───────────── Perjalanan ─────────────

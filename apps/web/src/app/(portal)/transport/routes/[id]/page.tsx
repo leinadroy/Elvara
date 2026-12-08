@@ -36,9 +36,9 @@ async function Content({ params }: PageProps<"/transport/routes/[id]">) {
   const base = r.upcoming.at(-1) ?? r.current;
   return (
     <>
-      <PageHeader title={`${r.code} · ${r.name}`} description={`${r.defaultVehicle ? `${r.defaultVehicle.label} (${r.defaultVehicle.plate}), ${r.defaultVehicle.seatCapacity} kursi` : "Kendaraan belum ditentukan"} · pengemudi ${r.driverName ?? "—"}${r.driverPhone ? ` (${r.driverPhone})` : ""}`} back={{ href: "/transport/routes", label: "Rute" }} />
+      <PageHeader title={`${r.code} · ${r.name}`} description={`${r.defaultVehicle ? `${r.defaultVehicle.label} (${r.defaultVehicle.plate}), ${r.defaultVehicle.seatCapacity} kursi` : "Kendaraan belum ditentukan"} · pengemudi ${r.driverName ?? "—"}${r.driverPhone ? ` (${r.driverPhone})` : ""}${r.driverEmployee ? " · berakun" : ""}`} back={{ href: "/transport/routes", label: "Rute" }} />
       <div className="flex flex-col gap-4">
-        {manager && vehicles.ok && <EditRoute r={r} vehicles={vehicles.data.filter((v) => v.isActive).map((v) => ({ id: v.id, label: `${v.label} · ${v.seatCapacity} kursi` }))} />}
+        {manager && vehicles.ok && <EditRoute r={r} vehicles={vehicles.data.filter((v) => v.isActive).map((v) => ({ id: v.id, label: `${v.label} · ${v.seatCapacity} kursi` }))} employees={employees?.ok ? employees.data : []} />}
         <p className="text-sm">Kursi terpakai {r.counts.accepted}/{r.counts.capacity ?? "—"} · menunggu persetujuan {r.counts.applied} · daftar tunggu {r.counts.waitlisted}</p>
         <Section title={r.current ? `Halte berlaku (versi ${r.current.versionNo}, sejak ${r.current.effectiveFrom})` : "Belum ada halte berlaku"}>
           {r.current ? <VersionTable v={r.current} /> : <p className="text-sm text-muted-foreground">Susun halte di bawah.</p>}

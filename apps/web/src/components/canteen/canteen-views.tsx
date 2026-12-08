@@ -15,6 +15,7 @@ import { ApiErrorState, EmptyState } from "@/components/page-states";
 import { rupiah, Section, StatusPill, type Tone } from "@/components/services/bits";
 import { apiGet } from "@/lib/api-server";
 import { CancelOwnOrder, OrderForm } from "./canteen-forms";
+import { MenuPhoto } from "./menu-photo";
 
 const TONE: Record<CanteenOrderStatus, Tone> = { PLACED: "module", READY: "warn", PICKED_UP: "ok", CANCELLED: "muted", NOT_PICKED_UP: "bad" };
 
@@ -67,7 +68,8 @@ export function MenuBoard({ menu, basePath, tenant, category, keep = {} }: { men
               <ul className="divide-y">
                 {items.map((i) => (
                   <li key={i.id} className="flex flex-wrap items-start justify-between gap-2 py-2">
-                    <span className="flex flex-col">
+                    <MenuPhoto item={i} />
+                    <span className="flex min-w-0 flex-1 flex-col">
                       <span className={i.soldOutToday ? "text-muted-foreground line-through" : "font-medium"}>{i.name}</span>
                       <span className="text-xs text-muted-foreground">{MENU_CATEGORY_LABELS[i.category]}{i.description ? ` · ${i.description}` : ""}</span>
                       <span className="text-xs">{i.allergens.length ? `Mengandung: ${i.allergens.map((a) => ALLERGEN_LABELS[a]).join(", ")}` : "Tanpa label alergen"}</span>

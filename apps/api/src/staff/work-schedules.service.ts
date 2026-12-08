@@ -6,7 +6,7 @@ import type { AuthContext } from '../auth/auth.types.js';
 import { conflict, validationFailed } from '../common/api-exception.filter.js';
 import { fromDbDate, toDbDate } from '../common/dates.js';
 import type { RequestMeta } from '../common/request-meta.js';
-import { addDays, atTimeIn, isoDayOfWeek, todayIn } from '../common/school-time.js';
+import { addDays, atTimeIn, isoDayOfWeek, todayIn, shiftEndAt } from '../common/school-time.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { datesBetween, holidayDates } from './staff-calendar.js';
@@ -115,7 +115,7 @@ export class WorkSchedulesService {
           if (holidays.has(date)) { result.skipped.push({ date, employee: name, reason: 'Hari libur sekolah.' }); continue; }
           if (onLeave(s.employeeId, date)) { result.skipped.push({ date, employee: name, reason: 'Cuti/izin disetujui.' }); continue; }
           const startsAt = atTimeIn(date, s.startTime, tz);
-          const endsAt = atTimeIn(date, s.endTime, tz);
+          const endsAt = shiftEndAt(date, s.startTime, s.endTime, tz);
           if (await tx.workShift.findUnique({ where: { scheduleId_startsAt: { scheduleId: s.id, startsAt } }, select: { id: true } })) continue;
           const clash = await tx.workShift.findFirst({ where: { employeeId: s.employeeId, status: 'SCHEDULED', startsAt: { lt: endsAt }, endsAt: { gt: startsAt } }, select: { title: true } });
           if (clash) { result.skipped.push({ date, employee: name, reason: `Bentrok dengan tugas "${clash.title}".` }); continue; }

@@ -413,7 +413,7 @@ export function PartyForm({ incidentId }: { incidentId: string }) {
         <Button type="submit" size="sm" disabled={form.pending}>Simpan pihak</Button>
         <Button type="button" size="sm" variant="ghost" onClick={() => { form.reset(); setOpen(false); }}>Batal</Button>
       </div>
-      <p className="text-xs text-muted-foreground">Wali siswa tidak diberi tahu otomatis. Koordinator atau wali kelas menghubungi wali dan mencatatnya sebagai catatan tindakan.</p>
+      <p className="text-xs text-muted-foreground">Wali siswa tidak diberi tahu otomatis. Koordinator dapat mengirim pemberitahuan ke wali dari daftar pihak terlibat, dengan pesan yang ia tulis sendiri.</p>
     </form>
   );
 }
@@ -425,5 +425,26 @@ export function RemovePartyButton({ incidentId, partyId, name }: { incidentId: s
       <ConfirmButton label="Hapus" disabled={pending} confirm={`Hapus ${name} dari pihak terlibat?`} confirmLabel="Ya, hapus" onConfirm={() => send("DELETE", `/security/incidents/${incidentId}/parties/${partyId}`, undefined)} />
       <ErrorText error={error} />
     </span>
+  );
+}
+
+/** Koordinator memberi tahu wali siswa yang terlibat (sekali per pihak). Pesan tidak memuat uraian insiden. */
+export function NotifyGuardians({ incidentId, partyId, name, recipients }: { incidentId: string; partyId: string; name: string; recipients: number }) {
+  const { pending, error, send } = useSend();
+  const [open, setOpen] = useState(false);
+  const [message, setMessage] = useState("");
+  const id = useId();
+  if (!open) return <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>Beri tahu wali</Button>;
+  return (
+    <form className="flex w-full flex-col gap-2 rounded-lg border p-3" onSubmit={(e) => { e.preventDefault(); send("POST", `/security/incidents/${incidentId}/parties/${partyId}/notify-guardians`, { message: message.trim() }, () => setOpen(false)); }}>
+      <label htmlFor={id} className="text-sm font-medium">Pesan untuk wali {name} ({recipients} akun)</label>
+      <textarea id={id} required minLength={20} maxLength={600} rows={3} value={message} onChange={(e) => setMessage(e.target.value)} className="w-full rounded-lg border bg-background p-2 text-sm" placeholder="Mohon Bapak/Ibu menghubungi wali kelas hari ini terkait kejadian di sekolah. Anak dalam keadaan baik." />
+      <p className="text-xs text-muted-foreground">Ditulis sendiri; jangan cantumkan nama siswa lain atau uraian yang dibatasi. Dikirim sekali dan tercatat di riwayat.</p>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" size="sm" disabled={pending}>{pending ? "Mengirim…" : "Kirim ke wali"}</Button>
+        <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(false)}>Batal</Button>
+      </div>
+      <ErrorText error={error} />
+    </form>
   );
 }

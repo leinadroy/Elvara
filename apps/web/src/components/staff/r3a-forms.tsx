@@ -10,6 +10,7 @@ import {
   WEEKDAY_SHORT_LABELS,
   WorkScheduleSchema,
   type GenerateShiftsResult,
+  type MyStaffAttendance,
   type StaffAttendanceDay,
 } from "@smart-school/contracts";
 import { ConfirmButton } from "@/components/actions";
@@ -22,7 +23,7 @@ import { AttendanceBadge } from "./r3a-bits";
 type Opt = { value: string; label: string };
 
 /** Kartu masuk/pulang hari ini (FR-18.1). Kunci idempoten baru per klik; kiriman ulang aman. */
-export function CheckInCard({ today, shifts }: { today: StaffAttendanceDay | null; shifts: { title: string; startTime: string; endTime: string }[] }) {
+export function CheckInCard({ today, shifts, nightShift = null }: { today: StaffAttendanceDay | null; shifts: { title: string; startTime: string; endTime: string }[]; nightShift?: MyStaffAttendance["nightShift"] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -34,14 +35,21 @@ export function CheckInCard({ today, shifts }: { today: StaffAttendanceDay | nul
       router.refresh();
     });
   const checkedIn = !!today?.checkIn;
+  const overnight = (s: { startTime: string; endTime: string }) => (s.endTime <= s.startTime ? " (selesai besok)" : "");
   return (
     <section aria-label="Kehadiran hari ini" className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
+      {nightShift && !checkedIn && (
+        <div className="flex flex-col gap-2 rounded-xl border border-primary/40 bg-accent p-3">
+          <p className="text-sm"><span className="font-semibold">Jaga malam {nightShift.date}</span> · {nightShift.title} {nightShift.startTime}–{nightShift.endTime} · masuk {nightShift.checkIn}{nightShift.checkOut ? ` · pulang ${nightShift.checkOut}` : ""}. Jam pulang dicatat pada tanggal mulai tugas.</p>
+          <Button type="button" className="self-start" variant={nightShift.checkOut ? "outline" : "default"} disabled={pending} onClick={() => send("CHECK_OUT")}>{pending ? "Mencatat…" : nightShift.checkOut ? "Perbarui jam pulang jaga malam" : "Catat pulang jaga malam"}</Button>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="font-semibold">Hari ini</h2>
         {today && <AttendanceBadge status={today.status} />}
       </div>
       <p className="text-sm text-muted-foreground">
-        {shifts.length ? `Tugas: ${shifts.map((s) => `${s.title} ${s.startTime}–${s.endTime}`).join(", ")}.` : "Tidak ada tugas terjadwal hari ini."}
+        {shifts.length ? `Tugas: ${shifts.map((s) => `${s.title} ${s.startTime}–${s.endTime}${overnight(s)}`).join(", ")}.` : "Tidak ada tugas terjadwal hari ini."}
         {today?.checkIn && ` Masuk ${today.checkIn}.`}
         {today?.checkOut && ` Pulang ${today.checkOut}.`}
       </p>
@@ -173,7 +181,7 @@ export function WorkScheduleForm({ employees, rooms, today }: { employees: Opt[]
           <SelectField name="employeeId" label="Pegawai" required placeholder="Pilih…" options={employees} errors={e} />
           <TextField name="title" label="Nama pola/tugas" required errors={e} placeholder="mis. Layanan tata usaha" />
           <TextField name="startTime" label="Mulai" type="time" required defaultValue="07:00" errors={e} />
-          <TextField name="endTime" label="Selesai" type="time" required defaultValue="15:00" errors={e} />
+          <TextField name="endTime" label="Selesai" type="time" required defaultValue="15:00" errors={e} description="Lebih awal dari jam mulai = selesai keesokan harinya (jaga malam)." />
           <SelectField name="roomId" label="Lokasi" placeholder="Belum ditentukan" options={rooms} errors={e} />
           <TextField name="validFrom" label="Berlaku mulai" type="date" required defaultValue={today} errors={e} />
           <fieldset className="flex flex-wrap items-center gap-3 sm:col-span-2">

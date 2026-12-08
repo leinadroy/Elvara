@@ -119,7 +119,7 @@ export function EditShiftForm({ shift, rooms }: { shift: WorkShiftView; rooms: O
           <TextField name="date" label="Tanggal" type="date" required defaultValue={shift.date} errors={e} />
           <SelectField name="roomId" label="Lokasi" placeholder="Belum ditentukan" defaultValue={shift.room?.id} options={rooms} errors={e} />
           <TextField name="startTime" label="Mulai" type="time" required defaultValue={shift.startTime} errors={e} />
-          <TextField name="endTime" label="Selesai" type="time" required defaultValue={shift.endTime} errors={e} />
+          <TextField name="endTime" label="Selesai" type="time" required defaultValue={shift.endTime} errors={e} description="Lebih awal dari jam mulai = selesai keesokan harinya (jaga malam)." />
           <TextField name="note" label="Catatan" defaultValue={shift.note} errors={e} />
         </>
       )}

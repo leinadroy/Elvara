@@ -5,6 +5,7 @@ import {
   NOT_BOARDED_REASON_LABELS,
   normalizePlate,
   SKIP_CUTOFF,
+  STOP_PROPOSAL_MAX_PENDING,
   TRIP_DIRECTION_LABELS,
   type AddRiderSchema,
   type BoardingEventSchema,
@@ -24,7 +25,12 @@ import {
   type SchoolVehicleView,
   type TransportEnrollmentView,
   type TransportOptions,
+  type StopProposalDecisionSchema,
+  type StopProposalSchema,
+  type StopProposalView,
+  type TransportPeriodRecap,
   type TransportRecap,
+  type TransportRecapQuerySchema,
   type TransportRouteSchema,
   type TransportRouteView,
   type TransportSkipSchema,
@@ -80,6 +86,7 @@ const TRIP_INCLUDE = {
   routeVersion: { select: { stops: { select: { stopId: true, stopOrder: true, morningTime: true, afternoonTime: true, stop: { select: { name: true, landmark: true } } }, orderBy: { stopOrder: 'asc' } } } },
   vehicle: { select: { id: true, label: true, vehicle: { select: { plate: true } } } },
   escort: { select: { id: true, person: { select: { fullName: true } } } },
+  driver: { select: { id: true, person: { select: { fullName: true } } } },
   riders: { select: { status: true } },
 } satisfies Prisma.TransportTripInclude;
 type TripRow = Prisma.TransportTripGetPayload<{ include: typeof TRIP_INCLUDE }>;
@@ -208,6 +215,7 @@ export class TransportService {
     defaultVehicle: { select: { id: true, label: true, seatCapacity: true, vehicle: { select: { plate: true } } } },
     versions: { include: { stops: { include: { stop: { select: { name: true, landmark: true } } }, orderBy: { stopOrder: 'asc' } } }, orderBy: { effectiveFrom: 'asc' } },
     staff: { include: { employee: { select: { id: true, person: { select: { fullName: true } } } } }, orderBy: { validFrom: 'asc' } },
+    driverEmployee: { select: { id: true, person: { select: { fullName: true } } } },
   } satisfies Prisma.TransportRouteInclude;
 
   /** Kursi terpakai: pendaftaran disetujui, termasuk yang berhenti tetapi masih ikut sampai tanggal akhirnya. */
@@ -229,6 +237,7 @@ export class TransportService {
         id: r.id, code: r.code, name: r.name,
         defaultVehicle: r.defaultVehicle ? { id: r.defaultVehicle.id, label: r.defaultVehicle.label, plate: r.defaultVehicle.vehicle.plate, seatCapacity: r.defaultVehicle.seatCapacity } : null,
         driverName: r.driverName, driverPhone: r.driverPhone, isActive: r.isActive,
+        driverEmployee: r.driverEmployee ? { id: r.driverEmployee.id, fullName: r.driverEmployee.person.fullName } : null,
         current: current ? this.versionView(current) : null,
         upcoming: r.versions.filter((v) => fromDbDate(v.effectiveFrom) > today).map((v) => this.versionView(v)),
         staff: r.staff.map((s) => ({ id: s.id, employee: { id: s.employee.id, fullName: s.employee.person.fullName }, validFrom: fromDbDate(s.validFrom), validUntil: fromDbDate(s.validUntil) })),
@@ -240,7 +249,9 @@ export class TransportService {
   async saveRoute(auth: AuthContext, id: string | null, input: z.infer<typeof TransportRouteSchema>, meta: RequestMeta) {
     this.requireManager(auth);
     if (input.defaultVehicleId && !(await this.prisma.schoolVehicle.findFirst({ where: { id: input.defaultVehicleId, schoolId: auth.schoolId } }))) throw validationFailed('Kendaraan tidak ditemukan.', { defaultVehicleId: ['Pilih kendaraan.'] });
-    const data = { ...input, defaultVehicleId: input.defaultVehicleId ?? null };
+    const driver = await this.activeEmployee(auth, input.driverEmployeeId, 'driverEmployeeId', 'Pengemudi');
+    // Pengemudi pegawai: namanya dipakai bila nama pengemudi tidak diisi.
+    const data = { ...input, defaultVehicleId: input.defaultVehicleId ?? null, driverEmployeeId: driver?.id ?? null, driverName: input.driverName ?? driver?.fullName ?? null };
     try {
       let rowId = id;
       if (id) {
@@ -253,6 +264,13 @@ export class TransportService {
       if (isUniqueViolation(err)) throw conflict('Kode rute sudah dipakai.', { code: ['Sudah ada.'] });
       throw err;
     }
+  }
+
+  private async activeEmployee(auth: AuthContext, id: string | null | undefined, field: string, label: string) {
+    if (!id) return null;
+    const e = await this.prisma.employee.findFirst({ where: { id, schoolId: auth.schoolId, status: 'ACTIVE' }, select: { id: true, person: { select: { fullName: true } } } });
+    if (!e) throw validationFailed(`${label} harus pegawai aktif.`, { [field]: ['Pilih pegawai.'] });
+    return { id: e.id, fullName: e.person.fullName };
   }
 
   private async ownRoute(auth: AuthContext, id: string) {
@@ -572,6 +590,7 @@ export class TransportService {
     return {
       id: t.id, route: t.route, date: fromDbDate(t.date), direction: t.direction as TripDirection, status: t.status,
       vehicle: t.vehicle ? { id: t.vehicle.id, label: t.vehicle.label, plate: t.vehicle.vehicle.plate } : null, driverName: t.driverName,
+      driverEmployee: t.driver ? { id: t.driver.id, fullName: t.driver.person.fullName } : null,
       escort: t.escort ? { id: t.escort.id, fullName: t.escort.person.fullName } : null, delayMinutes: t.delayMinutes,
       departedAt: t.departedAt?.toISOString() ?? null, completedAt: t.completedAt?.toISOString() ?? null, cancelReason: t.cancelReason,
       firstTime: first, lastTime: last, counts: this.counts(t.riders), version: t.version,
@@ -607,7 +626,7 @@ export class TransportService {
         try {
           await this.prisma.transportTrip.create({
             data: {
-              schoolId, routeId: r.id, versionId: version.id, date: toDbDate(date), direction, vehicleId: vehicle?.fit ? vehicle.id : null, driverName: r.driverName, escortEmployeeId: r.staff[0]?.employeeId ?? null,
+              schoolId, routeId: r.id, versionId: version.id, date: toDbDate(date), direction, vehicleId: vehicle?.fit ? vehicle.id : null, driverName: r.driverName, driverEmployeeId: r.driverEmployeeId, escortEmployeeId: r.staff[0]?.employeeId ?? null,
               riders: {
                 create: enrollments.map((e) => ({
                   studentId: e.studentId, enrollmentId: e.id, stopId: direction === 'MORNING' ? e.pickupStopId : e.dropoffStopId, note: e.note,
@@ -632,7 +651,7 @@ export class TransportService {
     const me = mine ? await this.myEmployeeId(auth) : null;
     if (mine && !me) return [];
     const rows = await this.prisma.transportTrip.findMany({
-      where: { schoolId: auth.schoolId, date: toDbDate(date), ...(q.routeId ? { routeId: q.routeId } : {}), ...(mine ? { escortEmployeeId: me! } : {}) },
+      where: { schoolId: auth.schoolId, date: toDbDate(date), ...(q.routeId ? { routeId: q.routeId } : {}), ...(mine ? { OR: [{ escortEmployeeId: me! }, { driverEmployeeId: me! }] } : {}) },
       include: TRIP_INCLUDE,
       orderBy: [{ direction: 'asc' }, { route: { code: 'asc' } }],
     });
@@ -644,7 +663,9 @@ export class TransportService {
     if (!t) throw new NotFoundException('Perjalanan tidak ditemukan.');
     const me = await this.myEmployeeId(auth);
     const isEscort = !!me && t.escortEmployeeId === me;
-    if (!this.canRead(auth) && !isEscort) throw new NotFoundException('Perjalanan tidak ditemukan.');
+    // Pengemudi berakun hanya membaca manifest (kecuali juga ditugaskan sebagai pendamping).
+    const isDriver = !!me && t.driverEmployeeId === me;
+    if (!this.canRead(auth) && !isEscort && !isDriver) throw new NotFoundException('Perjalanan tidak ditemukan.');
     const { today } = await this.clock(auth.schoolId);
     // Pendamping mencatat pada hari perjalanan; koordinator juga boleh mengoreksi sesudahnya.
     const canOperate = (this.isManager(auth) || (isEscort && fromDbDate(t.date) === today)) && t.status !== 'CANCELLED';
@@ -745,8 +766,9 @@ export class TransportService {
       if (!v || !v.isActive) throw validationFailed('Kendaraan tidak ditemukan.', { vehicleId: ['Pilih kendaraan.'] });
       if (!v.fit) throw validationFailed(`${v.label} tidak layak dipakai${v.unsafeTicket ? ` (tiket ${v.unsafeTicket.ticketNo})` : ''}.`, { vehicleId: ['Kendaraan tidak layak.'] });
     }
-    if (input.escortEmployeeId && !(await this.prisma.employee.findFirst({ where: { id: input.escortEmployeeId, schoolId: auth.schoolId, status: 'ACTIVE' } }))) throw validationFailed('Pendamping harus pegawai aktif.', { escortEmployeeId: ['Pilih pegawai.'] });
-    const n = await this.prisma.transportTrip.updateMany({ where: { id, version: t.version }, data: { vehicleId: input.vehicleId ?? null, driverName: input.driverName, escortEmployeeId: input.escortEmployeeId ?? null, version: { increment: 1 } } });
+    await this.activeEmployee(auth, input.escortEmployeeId, 'escortEmployeeId', 'Pendamping');
+    const driver = await this.activeEmployee(auth, input.driverEmployeeId, 'driverEmployeeId', 'Pengemudi');
+    const n = await this.prisma.transportTrip.updateMany({ where: { id, version: t.version }, data: { vehicleId: input.vehicleId ?? null, driverName: input.driverName ?? driver?.fullName ?? null, driverEmployeeId: driver?.id ?? null, escortEmployeeId: input.escortEmployeeId ?? null, version: { increment: 1 } } });
     if (!n.count) throw conflict('Perjalanan ini baru saja berubah. Muat ulang halaman.');
     await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'transport.trip_update', entityType: 'transport_trip', entityId: id, requestId: meta.requestId, metadata: { ...input } });
   }
@@ -886,10 +908,11 @@ export class TransportService {
       const guardians = await this.notifications.attendanceGuardianUserIds(tx, r.studentId);
       const dir = TRIP_DIRECTION_LABELS[r.trip.direction as TripDirection].toLowerCase();
       if (ev.kind !== 'NOT_BOARDED') {
-        // FR-41.1: naik/turun ke wali.
+        // FR-41.1: naik/turun ke wali, kecuali wali yang mematikan notifikasi rutin untuk anak ini.
+        const muted = new Set((await tx.transportNoticeMute.findMany({ where: { studentId: r.studentId, userId: { in: guardians } }, select: { userId: true } })).map((m) => m.userId));
         const verb = ev.kind === 'BOARDED' ? 'naik' : r.trip.direction === 'MORNING' ? 'tiba di sekolah' : 'turun';
         await this.notifications.emit(tx, { schoolId: auth.schoolId, sourceEventId: `transport.${ev.kind.toLowerCase()}:${r.id}`, eventType: `transport.${ev.kind.toLowerCase()}` },
-          guardians.map((u) => ({ recipientId: u, title: `${name} ${verb} (antar-jemput ${dir})`, body: `${r.stop?.name ? `${r.stop.name} · ` : ''}rute ${r.trip.route.code}${ev.handoverTo ? ` · diserahkan ke ${ev.handoverTo}` : ''}`, link: '/guardian/transport' })));
+          guardians.filter((u) => !muted.has(u)).map((u) => ({ recipientId: u, title: `${name} ${verb} (antar-jemput ${dir})`, body: `${r.stop?.name ? `${r.stop.name} · ` : ''}rute ${r.trip.route.code}${ev.handoverTo ? ` · diserahkan ke ${ev.handoverTo}` : ''}`, link: '/guardian/transport' })));
       } else if (r.trip.direction === 'AFTERNOON' && ev.reason !== 'EXIT_PERMIT') {
         // FR-41.2: tidak naik pulang tanpa tanda tidak ikut atau izin keluar — wali dan koordinator, tidak dapat dimatikan.
         const coordinators = await this.coordinatorIds(tx, auth.schoolId);
@@ -984,7 +1007,98 @@ export class TransportService {
         }),
       },
       skips: skips.map((s) => ({ id: s.id, date: fromDbDate(s.date), direction: s.direction as TripDirection, canUndo: auth.activeRole === 'GUARDIAN' && this.skipOpen(fromDbDate(s.date), s.direction as TripDirection, today, time) })),
+      ...(await this.guardianExtras(auth, sid)),
     };
+  }
+
+  private async guardianExtras(auth: AuthContext, studentId: string): Promise<Pick<MyTransport, 'routineMuted' | 'stopProposals'>> {
+    if (auth.activeRole !== 'GUARDIAN') return { routineMuted: null, stopProposals: null };
+    const [mute, proposals] = await Promise.all([
+      this.prisma.transportNoticeMute.findUnique({ where: { userId_studentId: { userId: auth.userId, studentId } } }),
+      this.prisma.transportStopProposal.findMany({ where: { proposedById: auth.userId, studentId }, orderBy: { createdAt: 'desc' }, take: 10 }),
+    ]);
+    return { routineMuted: !!mute, stopProposals: await this.proposalViews(proposals) };
+  }
+
+  // ───────────── Notifikasi rutin dan usulan halte (FR-41.1, FR-39.5) ─────────────
+
+  /** Wali terverifikasi mematikan/menyalakan notifikasi naik/turun untuk satu anak. Tidak naik pulang tetap dikirim. */
+  async setMute(auth: AuthContext, studentId: string, muted: boolean, meta: RequestMeta) {
+    await this.guardianChild(auth, studentId);
+    if (muted) {
+      await this.prisma.transportNoticeMute.upsert({ where: { userId_studentId: { userId: auth.userId, studentId } }, create: { userId: auth.userId, studentId, schoolId: auth.schoolId }, update: {} });
+    } else {
+      await this.prisma.transportNoticeMute.deleteMany({ where: { userId: auth.userId, studentId } });
+    }
+    await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: muted ? 'transport.notice_mute' : 'transport.notice_unmute', entityType: 'student', entityId: studentId, requestId: meta.requestId });
+  }
+
+  private async proposalViews(rows: { id: string; studentId: string; proposedById: string; name: string; landmark: string | null; note: string | null; status: StopProposalView['status']; decisionNote: string | null; stopId: string | null; createdAt: Date; decidedAt: Date | null }[]): Promise<StopProposalView[]> {
+    if (!rows.length) return [];
+    const [students, users, stops] = await Promise.all([
+      this.prisma.student.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.studentId))] } }, select: { id: true, person: { select: { fullName: true } } } }),
+      this.prisma.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.proposedById))] } }, select: { id: true, email: true, person: { select: { fullName: true } } } }),
+      this.prisma.transportStop.findMany({ where: { id: { in: rows.map((r) => r.stopId).filter((x): x is string => !!x) } }, select: { id: true, name: true } }),
+    ]);
+    return rows.map((r) => {
+      const st = students.find((x) => x.id === r.studentId);
+      const u = users.find((x) => x.id === r.proposedById);
+      return {
+        id: r.id, student: { id: r.studentId, fullName: st?.person.fullName ?? '—' }, proposedBy: u?.person?.fullName ?? u?.email ?? '—',
+        name: r.name, landmark: r.landmark, note: r.note, status: r.status, decisionNote: r.decisionNote, stop: stops.find((x) => x.id === r.stopId) ?? null,
+        createdAt: r.createdAt.toISOString(), decidedAt: r.decidedAt?.toISOString() ?? null,
+      };
+    });
+  }
+
+  /** Wali terverifikasi mengusulkan halte baru (nama dan penanda); koordinator diberi tahu. */
+  async proposeStop(auth: AuthContext, input: z.infer<typeof StopProposalSchema>, meta: RequestMeta) {
+    await this.guardianChild(auth, input.studentId);
+    const pending = await this.prisma.transportStopProposal.count({ where: { proposedById: auth.userId, status: 'PENDING' } });
+    if (pending >= STOP_PROPOSAL_MAX_PENDING) throw conflict(`Masih ada ${pending} usulan halte yang menunggu. Tunggu keputusan koordinator.`);
+    const existing = await this.prisma.transportStop.findFirst({ where: { schoolId: auth.schoolId, name: { equals: input.name, mode: 'insensitive' }, isActive: true }, select: { id: true } });
+    if (existing) throw conflict('Halte dengan nama ini sudah ada. Pilih halte itu di formulir pendaftaran.', { name: ['Sudah ada.'] });
+    return this.prisma.$transaction(async (tx) => {
+      const row = await tx.transportStopProposal.create({ data: { schoolId: auth.schoolId, studentId: input.studentId, proposedById: auth.userId, name: input.name, landmark: input.landmark, note: input.note } });
+      await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'transport.stop_propose', entityType: 'transport_stop_proposal', entityId: row.id, requestId: meta.requestId, metadata: { name: input.name } }, tx);
+      await this.notifications.emit(tx, { schoolId: auth.schoolId, sourceEventId: `transport.stop_proposed:${row.id}`, eventType: 'transport.stop_proposed' },
+        (await this.coordinatorIds(tx, auth.schoolId)).map((u) => ({ recipientId: u, title: `Usulan halte baru: ${input.name}`, body: input.landmark ?? 'Dari wali siswa.', link: '/transport/stops' })));
+      return { id: row.id };
+    });
+  }
+
+  async stopProposals(auth: AuthContext): Promise<StopProposalView[]> {
+    if (!this.canRead(auth)) throw new ForbiddenException('Hanya koordinator transportasi.');
+    const rows = await this.prisma.transportStopProposal.findMany({ where: { schoolId: auth.schoolId }, orderBy: [{ status: 'asc' }, { createdAt: 'desc' }], take: 100 });
+    return (await this.proposalViews(rows)).sort((a, b) => Number(b.status === 'PENDING') - Number(a.status === 'PENDING'));
+  }
+
+  /** Koordinator membuat halte dari usulan (nama/penanda boleh disunting) atau menolak dengan alasan; wali diberi tahu. */
+  async decideStopProposal(auth: AuthContext, id: string, input: z.infer<typeof StopProposalDecisionSchema>, meta: RequestMeta) {
+    this.requireManager(auth);
+    const p = await this.prisma.transportStopProposal.findFirst({ where: { id, schoolId: auth.schoolId } });
+    if (!p) throw new NotFoundException('Usulan tidak ditemukan.');
+    if (p.status !== 'PENDING') throw conflict('Usulan ini sudah diputuskan.');
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        let stopId: string | null = null;
+        const name = input.name ?? p.name;
+        if (input.approve) stopId = (await tx.transportStop.create({ data: { schoolId: auth.schoolId, name, landmark: input.landmark ?? p.landmark } })).id;
+        const n = await tx.transportStopProposal.updateMany({ where: { id, status: 'PENDING' }, data: { status: input.approve ? 'APPROVED' : 'REJECTED', decisionNote: input.reason ?? null, stopId, decidedById: auth.userId, decidedAt: new Date() } });
+        if (!n.count) throw conflict('Usulan ini sudah diputuskan.');
+        await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: input.approve ? 'transport.stop_proposal_approve' : 'transport.stop_proposal_reject', entityType: 'transport_stop_proposal', entityId: id, requestId: meta.requestId, metadata: { stopId, reason: input.reason ?? null } }, tx);
+        await this.notifications.emit(tx, { schoolId: auth.schoolId, sourceEventId: `transport.stop_proposal_decided:${id}`, eventType: 'transport.stop_proposal_decided' }, [{
+          recipientId: p.proposedById,
+          title: input.approve ? `Usulan halte disetujui: ${name}` : `Usulan halte ditolak: ${p.name}`,
+          body: input.approve ? 'Halte sudah dibuat. Halte bisa dipilih di pendaftaran setelah koordinator menambahkannya ke rute.' : (input.reason ?? ''),
+          link: '/guardian/transport',
+        }]);
+        return { stopId };
+      });
+    } catch (err) {
+      if (isUniqueViolation(err)) throw conflict('Nama halte sudah dipakai. Ubah nama halte yang dibuat.', { name: ['Sudah ada.'] });
+      throw err;
+    }
   }
 
   // ───────────── Job dan beranda ─────────────
@@ -1060,8 +1174,71 @@ export class TransportService {
     // Retensi (ADR 0011): catatan perjalanan disimpan sampai akhir tahun ajaran berikutnya.
     let tripsPurged = 0;
     const years = await this.prisma.academicYear.findMany({ where: { schoolId, startDate: { lte: toDbDate(today) } }, orderBy: { startDate: 'desc' }, take: 2, select: { startDate: true } });
-    if (years.length === 2) tripsPurged = (await this.prisma.transportTrip.deleteMany({ where: { schoolId, date: { lt: years[1].startDate } } })).count;
+    if (years.length === 2) tripsPurged = await this.purgeOld(schoolId, fromDbDate(years[1].startDate));
     return { tripsCreated, exitPermitRiders, tripsOverdue: overdue, absentAfterBoarding, waitlistPromoted: promoted, tripsPurged };
+  }
+
+  /** Retensi: perjalanan sebelum `before` dihapus; rekap jumlah per perjalanan disimpan dulu di transaksi yang sama. */
+  async purgeOld(schoolId: string, before: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const where = { schoolId, date: { lt: toDbDate(before) } };
+      const trips = await tx.transportTrip.findMany({ where, select: { routeId: true, date: true, direction: true, status: true, overdueNotifiedAt: true, route: { select: { code: true } }, riders: { select: { status: true } } } });
+      if (!trips.length) return 0;
+      await tx.transportDailyRecap.createMany({
+        data: trips.map((t) => {
+          const c = (s: RiderStatus[]) => t.riders.filter((r) => s.includes(r.status)).length;
+          return {
+            schoolId, routeId: t.routeId, routeCode: t.route.code, date: t.date, direction: t.direction, status: t.status, overdue: !!t.overdueNotifiedAt,
+            riders: c(['SCHEDULED', 'BOARDED', 'ALIGHTED', 'NOT_BOARDED', 'SKIPPED']), boarded: c(['BOARDED', 'ALIGHTED']), alighted: c(['ALIGHTED']), notBoarded: c(['NOT_BOARDED']), skipped: c(['SKIPPED']),
+          };
+        }),
+        skipDuplicates: true,
+      });
+      return (await tx.transportTrip.deleteMany({ where })).count;
+    }, { timeout: 60000 });
+  }
+
+  /** Rekap antar-jemput per periode: perjalanan tersimpan ditambah rekap yang tetap setelah retensi. */
+  async recap(auth: AuthContext, q: z.infer<typeof TransportRecapQuerySchema>): Promise<TransportPeriodRecap> {
+    if (!this.canRead(auth)) throw new ForbiddenException('Hanya koordinator transportasi.');
+    const { today } = await this.clock(auth.schoolId);
+    const to = q.to ?? today;
+    const from = q.from ?? addDays(to, -29);
+    if (from > to) throw validationFailed('Tanggal awal setelah tanggal akhir.', { from: ['Periksa periode.'] });
+    if (addDays(from, 366) < to) throw validationFailed('Periode maksimal 1 tahun.', { from: ['Persempit periode.'] });
+    const where = { schoolId: auth.schoolId, date: { gte: toDbDate(from), lte: toDbDate(to) }, ...(q.routeId ? { routeId: q.routeId } : {}) };
+    const [trips, kept] = await Promise.all([
+      this.prisma.transportTrip.findMany({ where, select: { routeId: true, status: true, overdueNotifiedAt: true, route: { select: { code: true } }, riders: { select: { status: true } } } }),
+      this.prisma.transportDailyRecap.findMany({ where }),
+    ]);
+    type Row = TransportPeriodRecap['routes'][number];
+    const routes = new Map<string, Row>();
+    const add = (routeId: string, code: string, cancelled: boolean, x: { riders: number; boarded: number; notBoarded: number; skipped: number; overdue: boolean }) => {
+      const r = routes.get(routeId) ?? { routeId, code, trips: 0, cancelled: 0, riders: 0, boarded: 0, notBoarded: 0, skipped: 0, overdue: 0 };
+      if (cancelled) r.cancelled++;
+      else {
+        r.trips++; r.riders += x.riders; r.boarded += x.boarded; r.notBoarded += x.notBoarded; r.skipped += x.skipped; r.overdue += x.overdue ? 1 : 0;
+      }
+      routes.set(routeId, r);
+    };
+    for (const t of trips) {
+      const c = (s: RiderStatus[]) => t.riders.filter((r) => s.includes(r.status)).length;
+      add(t.routeId, t.route.code, t.status === 'CANCELLED', { riders: c(['SCHEDULED', 'BOARDED', 'ALIGHTED', 'NOT_BOARDED', 'SKIPPED']), boarded: c(['BOARDED', 'ALIGHTED']), notBoarded: c(['NOT_BOARDED']), skipped: c(['SKIPPED']), overdue: !!t.overdueNotifiedAt });
+    }
+    for (const k of kept) add(k.routeId, k.routeCode, k.status === 'CANCELLED', k);
+    const list = [...routes.values()].sort((a, b) => a.code.localeCompare(b.code));
+    const sum = (k: keyof Omit<Row, 'routeId' | 'code'>) => list.reduce((s, r) => s + r[k], 0);
+    return {
+      from, to, generatedAt: new Date().toISOString(), routes: list,
+      figures: [
+        { key: 'trips', label: 'Perjalanan', value: sum('trips'), definition: 'Perjalanan pagi dan pulang yang tidak dibatalkan.' },
+        { key: 'cancelled', label: 'Dibatalkan', value: sum('cancelled'), definition: 'Perjalanan yang dibatalkan koordinator.' },
+        { key: 'boarded', label: 'Naik', value: sum('boarded'), definition: 'Siswa tercatat naik (termasuk yang sudah turun) pada perjalanan yang tidak dibatalkan.' },
+        { key: 'not_boarded', label: 'Tidak naik', value: sum('notBoarded'), definition: 'Siswa di manifest yang dicatat tidak naik.' },
+        { key: 'skipped', label: 'Tidak ikut', value: sum('skipped'), definition: 'Siswa yang diberitahukan wali tidak ikut.' },
+        { key: 'overdue', label: 'Lewat batas', value: sum('overdue'), definition: 'Perjalanan yang belum ditutup 60 menit setelah perkiraan halte terakhir. Perjalanan yang sudah dihapus (retensi) dihitung dari rekap yang disimpan.' },
+      ],
+    };
   }
 
   /** Angka beranda koordinator dan pimpinan (FR-41.9, FR-41.13). */
@@ -1088,7 +1265,7 @@ export class TransportService {
     const me = await this.myEmployeeId(auth);
     if (!me) return null;
     const { today } = await this.clock(auth.schoolId);
-    const trips = await this.prisma.transportTrip.findMany({ where: { escortEmployeeId: me, date: toDbDate(today), status: { not: 'CANCELLED' } }, include: TRIP_INCLUDE });
+    const trips = await this.prisma.transportTrip.findMany({ where: { OR: [{ escortEmployeeId: me }, { driverEmployeeId: me }], date: toDbDate(today), status: { not: 'CANCELLED' } }, include: TRIP_INCLUDE });
     return trips.length ? trips.map((t) => this.tripView(t)) : null;
   }
 }

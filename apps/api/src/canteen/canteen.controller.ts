@@ -1,6 +1,7 @@
 import { ApiTags } from '@nestjs/swagger';
-import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req } from '@nestjs/common';
-import type { Request } from 'express';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, Req, Res, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Request, Response } from 'express';
 import {
   CancelOrderSchema,
   CanteenItemsQuerySchema,
@@ -21,6 +22,7 @@ import { z } from 'zod';
 import type { AuthContext } from '../auth/auth.types.js';
 import { CurrentAuth, RequirePermissions } from '../auth/decorators.js';
 import { requestMeta } from '../common/request-meta.js';
+import type { UploadedFile as Upload } from '../documents/documents.service.js';
 import { CanteenService } from './canteen.service.js';
 
 const ActiveSchema = z.object({ isActive: z.boolean() });
@@ -102,6 +104,28 @@ export class CanteenController {
   @RequirePermissions('canteen:manage')
   decide(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Body({ schema: MenuDecisionSchema }) body: z.infer<typeof MenuDecisionSchema>, @Req() req: Request) {
     return this.canteen.decideItem(auth, id, body, requestMeta(req));
+  }
+
+  /** Foto menu oleh kantin pemilik atau koordinator (JPG/PNG ≤ 2 MB). */
+  @Post('items/:id/photo')
+  @HttpCode(204)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 3 * 1024 * 1024, files: 1 } }))
+  async uploadPhoto(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @UploadedFile() file: Upload | undefined, @Req() req: Request) {
+    await this.canteen.setPhoto(auth, id, file, requestMeta(req));
+  }
+
+  @Delete('items/:id/photo')
+  @HttpCode(204)
+  async removePhoto(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Req() req: Request) {
+    await this.canteen.removePhoto(auth, id, requestMeta(req));
+  }
+
+  /** Isi foto menu: ditampilkan inline; URL memuat versi sehingga boleh di-cache sebentar di peramban. */
+  @Get('menu-photos/:id')
+  async photo(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Res({ passthrough: true }) res: Response) {
+    const file = await this.canteen.openPhoto(auth, id);
+    res.set({ 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" });
+    return new StreamableFile(file.stream, { type: file.mimeType, length: file.size, disposition: 'inline' });
   }
 
   @Put('items/:id/sold-out')

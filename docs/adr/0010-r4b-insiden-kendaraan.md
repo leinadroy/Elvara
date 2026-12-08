@@ -12,7 +12,7 @@ R4b membutuhkan aturan insiden keamanan, kendaraan di pos, dan laporan keamanan.
 
 | Hal | Default |
 | --- | --- |
-| Pelapor | Peran Keamanan (bertugas atau tidak) dan Admin (izin `security-incidents:report`). |
+| Pelapor | Peran Keamanan (bertugas atau tidak) dan Admin (izin `security-incidents:report`). Sejak 8 Desember 2026 juga Guru (termasuk guru piket), Staf, Kurikulum, dan Manajemen (FR-31.9): melapor dari menu Layanan → **Lapor kejadian keamanan**, dan hanya melihat insiden yang ia laporkan atau tangani. |
 | Koordinator | Admin (`security-incidents:manage`): mentriase, menugaskan penangan, menutup, membuka kembali, mengatur tanda rujukan. Manajemen (`security-incidents:read`) membaca semua insiden. |
 | Penangan | Pegawai aktif yang punya akun (`security_incident.handlerUserId`). Penangan bukan petugas keamanan hanya melihat insiden yang ditugaskan kepadanya. |
 | Kategori | `THEFT`, `VANDALISM`, `INTRUDER`, `VIOLENCE`, `ACCIDENT`, `FIRE_HAZARD`, `DISORDER`, `OTHER`. |
@@ -24,7 +24,9 @@ R4b membutuhkan aturan insiden keamanan, kendaraan di pos, dan laporan keamanan.
 | Kendaraan | Kendaraan tamu, vendor/pengiriman, dan lainnya dicatat masuk/keluar di pos (`vehicle_visit`). Kendaraan pegawai didaftarkan sekali (`vehicle.ownerEmployeeId`). Nomor polisi dinormalkan (huruf besar, tanpa spasi/tanda baca). |
 | Belum keluar | Kendaraan di dalam setelah akhir tugas jaga terakhir hari itu di gedungnya, atau sejak hari sebelumnya, ditandai `notExitedAt` dan diberitahukan sekali (petugas bertugas di gedung, cadangan koordinator). |
 | Retensi | Nama pengemudi dan nomor polisi kendaraan tanpa pemilik pegawai disamarkan 12 bulan setelah kunjungan kendaraan terakhir, di job `security-reminders`. Kendaraan pegawai nonaktif dilepas dari pemiliknya. |
-| Laporan dan ekspor | Laporan: `security-reports:read` (Admin, Manajemen), periode maks. 1 tahun. Ekspor CSV: `security-reports:export` (Admin), identitas disamarkan kecuali dipilih dengan alasan; setiap ekspor diaudit. |
+| Laporan dan ekspor | Laporan: `security-reports:read` (Admin, Manajemen), periode maks. 1 tahun. Ekspor CSV: `security-reports:export` (Admin dan, sejak 8 Desember 2026, Manajemen), identitas disamarkan kecuali dipilih dengan alasan; setiap ekspor diaudit. |
+| Pemberitahuan wali | Wali tidak diberi tahu otomatis. Koordinator dapat menekan **Beri tahu wali** pada pihak siswa dan menulis pesan sendiri (20–600 karakter, tanpa uraian insiden). Penerima: wali dengan hak lihat kehadiran yang berakun. Sekali per pihak (`security_incident_party.guardiansNotifiedAt`), tercatat di riwayat dan audit; pihak yang walinya sudah diberi tahu tidak bisa dihapus. |
+| Jaga malam (FR-35.1) | Jam selesai ≤ jam mulai berarti tugas berakhir keesokan harinya (tugas, pola kerja, dan koreksi kehadiran); jam sama atau tugas > 16 jam ditolak. Status "sedang bertugas" dan penerima notifikasi memakai rentang waktu tugas, sehingga jaga 22:00–06:00 tetap aktif setelah tengah malam. Kehadiran: tugas dihitung pada tanggal mulai; catat pulang setelah tengah malam (tanpa catat masuk hari itu, sampai 6 jam setelah tugas berakhir) masuk ke hari mulai tugas (`staff_attendance_event.workDate`). |
 
 ## Alasan
 
@@ -38,4 +40,4 @@ Memakai satu koordinator (Admin) menghindari peran baru sebelum sekolah memutusk
 
 ## Masih terbuka
 
-Koordinator di luar jam kerja admin, pelaporan langsung oleh guru piket/staf (FR-31.9), pemberitahuan ke wali siswa yang terlibat, pencatatan harian kendaraan pegawai, area parkir khusus, masa simpan insiden, ekspor oleh kepala sekolah, jaga malam (FR-35.1).
+Koordinator di luar jam kerja admin, pencatatan harian kendaraan pegawai, area parkir khusus, masa simpan insiden. Pelaporan oleh pegawai lain, pemberitahuan wali, ekspor oleh kepala sekolah, dan jaga malam dibangun 8 Desember 2026 sebagai default (migrasi `20261208090000_r3d_r4b_lanjutan`, `20261208090100_jaga_malam`; uji `apps/api/test/r3d-r4b-lanjutan.e2e-spec.ts`); sekolah tetap dapat mengubahnya lewat D16.

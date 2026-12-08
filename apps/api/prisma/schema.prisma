@@ -511,7 +511,9 @@ model Employee {
   vehicles        Vehicle[]
   incidentParties SecurityIncidentParty[]
   transportRoutes TransportRouteStaff[]
-  escortedTrips   TransportTrip[]
+  escortedTrips   TransportTrip[]         @relation("TripEscort")
+  drivenTrips     TransportTrip[]         @relation("TripDriver")
+  drivenRoutes    TransportRoute[]        @relation("RouteDriver")
 
   @@unique([schoolId, employeeNumber])
   @@unique([schoolId, nip])
@@ -1578,6 +1580,8 @@ model StaffAttendanceEvent {
   employee       Employee                 @relation(fields: [employeeId], references: [id])
   kind           StaffAttendanceEventKind
   eventAt        DateTime
+  /// Hari kerja yang dihitung (tugas jaga malam: pulang setelah tengah malam ikut hari mulai tugas, FR-35.1).
+  workDate       DateTime                 @db.Date
   source         StaffAttendanceSource    @default(WEB)
   /// Kunci kiriman dari klien; kiriman ulang dengan kunci yang sama tidak menggandakan kejadian.
   idempotencyKey String?
@@ -1586,6 +1590,7 @@ model StaffAttendanceEvent {
 
   @@unique([employeeId, idempotencyKey])
   @@index([employeeId, eventAt])
+  @@index([employeeId, workDate])
   @@map("staff_attendance_event")
 }
 
@@ -2667,22 +2672,26 @@ enum IncidentPartyRole {
 }
 
 model SecurityIncidentParty {
-  id          String            @id @default(uuid()) @db.Uuid
-  incidentId  String            @db.Uuid
-  incident    SecurityIncident  @relation(fields: [incidentId], references: [id], onDelete: Cascade)
-  kind        IncidentPartyKind
-  role        IncidentPartyRole
-  studentId   String?           @db.Uuid
-  student     Student?          @relation(fields: [studentId], references: [id])
-  employeeId  String?           @db.Uuid
-  employee    Employee?         @relation(fields: [employeeId], references: [id])
-  visitId     String?           @db.Uuid
-  visit       Visit?            @relation(fields: [visitId], references: [id])
+  id                    String            @id @default(uuid()) @db.Uuid
+  incidentId            String            @db.Uuid
+  incident              SecurityIncident  @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  kind                  IncidentPartyKind
+  role                  IncidentPartyRole
+  studentId             String?           @db.Uuid
+  student               Student?          @relation(fields: [studentId], references: [id])
+  employeeId            String?           @db.Uuid
+  employee              Employee?         @relation(fields: [employeeId], references: [id])
+  visitId               String?           @db.Uuid
+  visit                 Visit?            @relation(fields: [visitId], references: [id])
   /// Nama orang lain (jenis OTHER).
-  name        String?
-  note        String?
-  createdById String            @db.Uuid
-  createdAt   DateTime          @default(now())
+  name                  String?
+  note                  String?
+  /// Wali siswa sudah diberi tahu koordinator (sekali per pihak).
+  guardiansNotifiedAt   DateTime?
+  guardiansNotifiedById String?           @db.Uuid
+  guardiansNotice       String?
+  createdById           String            @db.Uuid
+  createdAt             DateTime          @default(now())
 
   @@index([incidentId])
   @@map("security_incident_party")
@@ -2875,6 +2884,9 @@ model MenuItem {
   allergens   String[]
   /// Harga berlaku saat ini (rupiah); riwayat di menu_price_version.
   price       Int
+  /// Foto menu (opsional, JPG/PNG di penyimpanan privat).
+  photoKey    String?
+  photoMime   String?
   status      MenuItemStatus @default(PENDING)
   statusNote  String?
   decidedById String?        @db.Uuid
@@ -3087,6 +3099,9 @@ model TransportRoute {
   defaultVehicle   SchoolVehicle? @relation(fields: [defaultVehicleId], references: [id])
   driverName       String?
   driverPhone      String?
+  /// Pengemudi yang juga pegawai (opsional); namanya mengisi driverName.
+  driverEmployeeId String?        @db.Uuid
+  driverEmployee   Employee?      @relation("RouteDriver", fields: [driverEmployeeId], references: [id])
   isActive         Boolean        @default(true)
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
@@ -3221,7 +3236,10 @@ model TransportTrip {
   vehicle           SchoolVehicle?        @relation(fields: [vehicleId], references: [id])
   driverName        String?
   escortEmployeeId  String?               @db.Uuid
-  escort            Employee?             @relation(fields: [escortEmployeeId], references: [id])
+  escort            Employee?             @relation("TripEscort", fields: [escortEmployeeId], references: [id])
+  /// Pengemudi berakun (pegawai); hanya membaca manifest kecuali juga pendamping.
+  driverEmployeeId  String?               @db.Uuid
+  driver            Employee?             @relation("TripDriver", fields: [driverEmployeeId], references: [id])
   status            TripStatus            @default(SCHEDULED)
   cancelReason      String?
   delayMinutes      Int?
@@ -3238,6 +3256,7 @@ model TransportTrip {
   @@unique([routeId, date, direction])
   @@index([schoolId, date])
   @@index([escortEmployeeId, date])
+  @@index([driverEmployeeId, date])
   @@map("transport_trip")
 }
 
@@ -3291,4 +3310,88 @@ model TransportBoardingEvent {
 
   @@index([riderId, occurredAt])
   @@map("transport_boarding_event")
+}
+
+// ───────────── R3d-1 lanjutan: rekap tetap, notifikasi rutin, usulan halte ─────────────
+
+/// Rekap harian kantin per tenant, ditulis saat pesanan lama dihapus (retensi 365 hari) agar angka rekap tetap.
+model CanteenDailyRecap {
+  id            String   @id @default(uuid()) @db.Uuid
+  schoolId      String   @db.Uuid
+  tenantId      String   @db.Uuid
+  date          DateTime @db.Date
+  /// Pesanan tidak dibatalkan.
+  orders        Int
+  pickedUp      Int
+  notPickedUp   Int
+  cancelled     Int
+  /// Nilai pesanan diambil (rupiah, referensi).
+  valuePickedUp Int
+  /// [{ name, quantity }] item pesanan yang diambil.
+  items         Json
+  createdAt     DateTime @default(now())
+
+  @@unique([tenantId, date])
+  @@index([schoolId, date])
+  @@map("canteen_daily_recap")
+}
+
+/// Rekap per perjalanan, ditulis saat perjalanan lama dihapus (retensi) agar angka rekap tetap.
+model TransportDailyRecap {
+  id         String             @id @default(uuid()) @db.Uuid
+  schoolId   String             @db.Uuid
+  routeId    String             @db.Uuid
+  routeCode  String
+  date       DateTime           @db.Date
+  direction  TransportDirection
+  status     TripStatus
+  riders     Int
+  boarded    Int
+  alighted   Int
+  notBoarded Int
+  skipped    Int
+  overdue    Boolean
+  createdAt  DateTime           @default(now())
+
+  @@unique([routeId, date, direction])
+  @@index([schoolId, date])
+  @@map("transport_daily_recap")
+}
+
+/// Wali mematikan notifikasi rutin naik/turun untuk satu anak (FR-41.1). Tidak naik pulang tetap dikirim.
+model TransportNoticeMute {
+  userId    String   @db.Uuid
+  studentId String   @db.Uuid
+  schoolId  String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  @@id([userId, studentId])
+  @@map("transport_notice_mute")
+}
+
+enum StopProposalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// Usulan halte baru dari wali (FR-39.5); koordinator membuat halte atau menolak dengan alasan.
+model TransportStopProposal {
+  id           String             @id @default(uuid()) @db.Uuid
+  schoolId     String             @db.Uuid
+  studentId    String             @db.Uuid
+  proposedById String             @db.Uuid
+  name         String
+  landmark     String?
+  note         String?
+  status       StopProposalStatus @default(PENDING)
+  decisionNote String?
+  stopId       String?            @db.Uuid
+  decidedById  String?            @db.Uuid
+  decidedAt    DateTime?
+  createdAt    DateTime           @default(now())
+
+  @@index([schoolId, status])
+  @@index([proposedById])
+  @@map("transport_stop_proposal")
 }
