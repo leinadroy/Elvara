@@ -22,3 +22,4 @@ export * from './services.js';
 export * from './security.js';
 export * from './security-r4b.js';
 export * from './r3d.js';
+export * from './r4d.js';

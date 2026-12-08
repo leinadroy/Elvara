@@ -33,6 +33,10 @@ enum RoleKey {
   SECURITY
   /// R3d: pengelola kios kantin (ADR 0011).
   CANTEEN
+  /// R4d: konselor/guru BK, petugas keselamatan siswa (ADR 0012).
+  COUNSELOR
+  /// R4d: petugas UKS (ADR 0012).
+  HEALTH
 }
 
 model User {
@@ -184,12 +188,13 @@ model Building {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  floors        Floor[]
-  announcements Announcement[]
-  visits        Visit[]
-  incidents     SecurityIncident[]
-  parkingAreas  ParkingArea[]
-  vehicleVisits VehicleVisit[]
+  floors            Floor[]
+  announcements     Announcement[]
+  visits            Visit[]
+  incidents         SecurityIncident[]
+  parkingAreas      ParkingArea[]
+  vehicleVisits     VehicleVisit[]
+  emergencyRequests EmergencyRequest[] @relation("EmergencyBuilding")
 
   @@unique([schoolId, code])
   @@map("building")
@@ -245,16 +250,17 @@ model Room {
   workShifts    WorkShift[]
   workSchedules WorkSchedule[]
 
-  bookings         RoomBooking[]
-  blocks           RoomBlock[]
-  assets           Asset[]
-  assetMovesFrom   AssetMovement[]     @relation("AssetMovementFrom")
-  assetMovesTo     AssetMovement[]     @relation("AssetMovementTo")
-  tickets          MaintenanceTicket[]
-  extracurriculars Extracurricular[]
-  securityPost     SecurityPost?
-  visits           Visit[]
-  incidents        SecurityIncident[]
+  bookings               RoomBooking[]
+  blocks                 RoomBlock[]
+  assets                 Asset[]
+  assetMovesFrom         AssetMovement[]         @relation("AssetMovementFrom")
+  assetMovesTo           AssetMovement[]         @relation("AssetMovementTo")
+  tickets                MaintenanceTicket[]
+  extracurriculars       Extracurricular[]
+  securityPost           SecurityPost?
+  visits                 Visit[]
+  incidents              SecurityIncident[]
+  counselingAppointments CounselingAppointment[] @relation("CounselingRoom")
 
   @@unique([buildingId, code])
   @@map("room")
@@ -453,6 +459,9 @@ model Student {
   transportEnrollments TransportEnrollment[]
   transportSkips       TransportSkip[]
   transportRides       TransportTripRider[]
+  safetyReports        SafetyReport[]          @relation("SafetyReportStudent")
+  healthVisits         HealthVisit[]           @relation("HealthVisitStudent")
+  counselingRequests   CounselingRequest[]     @relation("CounselingStudent")
 
   @@unique([schoolId, nis])
   @@unique([schoolId, nisn])
@@ -514,6 +523,7 @@ model Employee {
   escortedTrips   TransportTrip[]         @relation("TripEscort")
   drivenTrips     TransportTrip[]         @relation("TripDriver")
   drivenRoutes    TransportRoute[]        @relation("RouteDriver")
+  safetyMentions  SafetyReportMention[]   @relation("SafetyMention")
 
   @@unique([schoolId, employeeNumber])
   @@unique([schoolId, nip])
@@ -3394,4 +3404,438 @@ model TransportStopProposal {
   @@index([schoolId, status])
   @@index([proposedById])
   @@map("transport_stop_proposal")
+}
+
+// ───────────────────────── R4d: keselamatan siswa, UKS, konseling (ADR 0012) ─────────────────────────
+
+/// Pengaturan keselamatan per sekolah: SOS dan nomor bantuan (FR-38.1).
+model SafetySetting {
+  schoolId     String   @id @db.Uuid
+  sosEnabled   Boolean  @default(false)
+  /// Nomor/jalur bantuan yang ditampilkan di halaman Bantuan dan saat SOS belum diakui.
+  helpContacts String?
+  updatedById  String?  @db.Uuid
+  updatedAt    DateTime @updatedAt
+
+  @@map("safety_setting")
+}
+
+enum SafetyCategory {
+  BULLYING
+  PHYSICAL
+  VERBAL_THREAT
+  HARASSMENT
+  AREA_SAFETY
+  NEED_TALK
+  OTHER
+  UNSURE
+}
+
+enum SafetyIdentityMode {
+  /// Nama pelapor terlihat oleh tim kasus.
+  SHOWN
+  /// Nama hanya terlihat konselor penerima (sebelum triase) dan penanggung jawab kasus.
+  HIDDEN
+}
+
+enum SafetyContactMode {
+  APP_ONLY
+  CALL_OK
+}
+
+enum SafetyReportStatus {
+  RECEIVED
+  CASE_OPENED
+  OUT_OF_SCOPE
+}
+
+enum SafetyUrgency {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+model SafetyReport {
+  id                String             @id @default(uuid()) @db.Uuid
+  schoolId          String             @db.Uuid
+  /// Nomor per sekolah, mis. LK-2026-0003; tidak menyebut kategori.
+  reportNo          String
+  category          SafetyCategory
+  narrative         String
+  whenText          String?
+  placeText         String?
+  dangerNow         Boolean            @default(false)
+  identityMode      SafetyIdentityMode
+  contactMode       SafetyContactMode  @default(APP_ONLY)
+  reporterUserId    String             @db.Uuid
+  /// Peran aktif pelapor saat mengirim.
+  reporterRole      RoleKey
+  /// Siswa yang dibantu (wali: anaknya; siswa: dirinya; pegawai: opsional).
+  studentId         String?            @db.Uuid
+  student           Student?           @relation("SafetyReportStudent", fields: [studentId], references: [id])
+  /// Sumber rujukan insiden keamanan (FR-37.11).
+  incidentId        String?            @unique @db.Uuid
+  status            SafetyReportStatus @default(RECEIVED)
+  urgency           SafetyUrgency?
+  triageNote        String?
+  outOfScopeReason  String?
+  triagedById       String?            @db.Uuid
+  triagedAt         DateTime?
+  triageDueAt       DateTime
+  overdueNotifiedAt DateTime?
+  /// Pelapor diminta menambah informasi; dihapus saat pelapor membalas.
+  infoRequestedAt   DateTime?
+  idempotencyKey    String
+  version           Int                @default(0)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  mentions    SafetyReportMention[]
+  messages    SafetyMessage[]
+  attachments SafetyAttachment[]
+  case        SafetyCase?
+
+  @@unique([schoolId, reportNo])
+  @@unique([reporterUserId, idempotencyKey])
+  @@index([schoolId, status, createdAt])
+  @@index([reporterUserId, createdAt])
+  @@map("safety_report")
+}
+
+/// Pegawai yang disebut pelapor: dikecualikan dari notifikasi, antrean, dan tim kasus.
+model SafetyReportMention {
+  reportId   String       @db.Uuid
+  report     SafetyReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  employeeId String       @db.Uuid
+  employee   Employee     @relation("SafetyMention", fields: [employeeId], references: [id])
+
+  @@id([reportId, employeeId])
+  @@index([employeeId])
+  @@map("safety_report_mention")
+}
+
+/// Pesan aman antara petugas dan pelapor (FR-37.7, FR-36.4).
+model SafetyMessage {
+  id           String       @id @default(uuid()) @db.Uuid
+  reportId     String       @db.Uuid
+  report       SafetyReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  fromReporter Boolean
+  authorId     String       @db.Uuid
+  body         String
+  requestsInfo Boolean      @default(false)
+  createdAt    DateTime     @default(now())
+
+  @@index([reportId, createdAt])
+  @@map("safety_message")
+}
+
+model SafetyAttachment {
+  id           String       @id @default(uuid()) @db.Uuid
+  reportId     String       @db.Uuid
+  report       SafetyReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  sha256       String
+  storageKey   String       @unique
+  uploadedById String       @db.Uuid
+  createdAt    DateTime     @default(now())
+
+  @@index([reportId])
+  @@map("safety_attachment")
+}
+
+enum SafetyCaseStatus {
+  ASSIGNED
+  IN_PROGRESS
+  MONITORING
+  CLOSED
+}
+
+model SafetyCase {
+  id                  String           @id @default(uuid()) @db.Uuid
+  schoolId            String           @db.Uuid
+  reportId            String           @unique @db.Uuid
+  report              SafetyReport     @relation(fields: [reportId], references: [id])
+  urgency             SafetyUrgency
+  status              SafetyCaseStatus @default(ASSIGNED)
+  ownerUserId         String           @db.Uuid
+  closeSummary        String?
+  openedAt            DateTime         @default(now())
+  closedAt            DateTime?
+  /// Pemberitahuan wali siswa terkait (FR-37.10), sekali per kasus.
+  guardiansNotifiedAt DateTime?
+  version             Int              @default(0)
+  updatedAt           DateTime         @updatedAt
+
+  members            SafetyCaseMember[]
+  events             SafetyCaseEvent[]
+  tasks              SafetyCaseTask[]
+  grants             SafetyAccessGrant[]
+  counselingRequests CounselingRequest[]
+
+  @@index([schoolId, status])
+  @@index([ownerUserId, status])
+  @@map("safety_case")
+}
+
+model SafetyCaseMember {
+  id        String     @id @default(uuid()) @db.Uuid
+  caseId    String     @db.Uuid
+  case      SafetyCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  userId    String     @db.Uuid
+  roleLabel String
+  addedById String     @db.Uuid
+  startAt   DateTime   @default(now())
+  endAt     DateTime?
+  endedById String?    @db.Uuid
+
+  @@index([caseId])
+  @@index([userId, endAt])
+  @@map("safety_case_member")
+}
+
+enum SafetyEventKind {
+  FACT
+  OBSERVATION
+  ACTION
+  CONTACT
+  REFERRAL
+  DECISION
+  CORRECTION
+  /// Kejadian sistem: status, penugasan, tim, akses darurat, lampiran, pesan.
+  SYSTEM
+}
+
+model SafetyCaseEvent {
+  id         String          @id @default(uuid()) @db.Uuid
+  caseId     String          @db.Uuid
+  case       SafetyCase      @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  kind       SafetyEventKind
+  content    String
+  /// Koreksi menautkan catatan lama (FR-37.5).
+  correctsId String?         @db.Uuid
+  actorId    String          @db.Uuid
+  createdAt  DateTime        @default(now())
+
+  @@index([caseId, createdAt])
+  @@map("safety_case_event")
+}
+
+model SafetyCaseTask {
+  id             String     @id @default(uuid()) @db.Uuid
+  caseId         String     @db.Uuid
+  case           SafetyCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  title          String
+  assigneeUserId String     @db.Uuid
+  dueDate        DateTime   @db.Date
+  doneAt         DateTime?
+  doneById       String?    @db.Uuid
+  createdById    String     @db.Uuid
+  createdAt      DateTime   @default(now())
+
+  @@index([caseId])
+  @@index([assigneeUserId, doneAt])
+  @@map("safety_case_task")
+}
+
+/// Akses darurat kepala sekolah (FR-37.9).
+model SafetyAccessGrant {
+  id        String     @id @default(uuid()) @db.Uuid
+  caseId    String     @db.Uuid
+  case      SafetyCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  userId    String     @db.Uuid
+  reason    String
+  expiresAt DateTime
+  createdAt DateTime   @default(now())
+
+  @@index([caseId, userId, expiresAt])
+  @@map("safety_access_grant")
+}
+
+enum EmergencyKind {
+  MEDICAL
+  DANGER
+  OTHER
+}
+
+enum EmergencyStatus {
+  SENT
+  ACKNOWLEDGED
+  RESPONDING
+  RESOLVED
+  CANCELLED
+}
+
+model EmergencyRequest {
+  id                String          @id @default(uuid()) @db.Uuid
+  schoolId          String          @db.Uuid
+  /// Nomor per sekolah, mis. SOS-2026-0004.
+  requestNo         String
+  requesterUserId   String          @db.Uuid
+  kind              EmergencyKind
+  buildingId        String?         @db.Uuid
+  building          Building?       @relation("EmergencyBuilding", fields: [buildingId], references: [id])
+  placeText         String?
+  note              String?
+  drill             Boolean         @default(false)
+  status            EmergencyStatus @default(SENT)
+  acknowledgedAt    DateTime?
+  acknowledgedById  String?         @db.Uuid
+  respondingAt      DateTime?
+  closedAt          DateTime?
+  closedById        String?         @db.Uuid
+  outcome           String?
+  cancelRequestedAt DateTime?
+  escalatedAt       DateTime?
+  idempotencyKey    String
+  version           Int             @default(0)
+  createdAt         DateTime        @default(now())
+
+  events EmergencyEvent[]
+
+  @@unique([schoolId, requestNo])
+  @@unique([requesterUserId, idempotencyKey])
+  @@index([schoolId, status, createdAt])
+  @@map("emergency_request")
+}
+
+model EmergencyEvent {
+  id        String           @id @default(uuid()) @db.Uuid
+  requestId String           @db.Uuid
+  request   EmergencyRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  action    String
+  note      String?
+  actorId   String?          @db.Uuid
+  createdAt DateTime         @default(now())
+
+  @@index([requestId, createdAt])
+  @@map("emergency_event")
+}
+
+enum HealthComplaint {
+  ILLNESS
+  MINOR_INJURY
+  SERIOUS_INJURY
+  OTHER
+}
+
+enum HealthOutcome {
+  BACK_TO_CLASS
+  REST
+  SENT_HOME
+  REFERRED
+}
+
+model HealthVisit {
+  id                 String          @id @default(uuid()) @db.Uuid
+  schoolId           String          @db.Uuid
+  studentId          String          @db.Uuid
+  student            Student         @relation("HealthVisitStudent", fields: [studentId], references: [id])
+  arrivedAt          DateTime
+  complaint          HealthComplaint
+  complaintNote      String?
+  actionNote         String?
+  outcome            HealthOutcome?
+  referralTarget     String?
+  leftAt             DateTime?
+  recordedById       String          @db.Uuid
+  closedById         String?         @db.Uuid
+  guardianNotifiedAt DateTime?
+  version            Int             @default(0)
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  @@index([schoolId, arrivedAt])
+  @@index([studentId, arrivedAt])
+  @@map("health_visit")
+}
+
+enum CounselingTopic {
+  PERSONAL
+  LEARNING
+  CAREER
+  SOCIAL
+  FAMILY
+  OTHER
+}
+
+enum CounselingRequestStatus {
+  REQUESTED
+  SCHEDULED
+  DONE
+  DECLINED
+  CANCELLED
+}
+
+model CounselingRequest {
+  id              String                  @id @default(uuid()) @db.Uuid
+  schoolId        String                  @db.Uuid
+  studentId       String                  @db.Uuid
+  student         Student                 @relation("CounselingStudent", fields: [studentId], references: [id])
+  requesterUserId String                  @db.Uuid
+  requesterRole   RoleKey
+  topic           CounselingTopic
+  /// Hanya terbaca konselor.
+  note            String?
+  preferredText   String?
+  status          CounselingRequestStatus @default(REQUESTED)
+  counselorUserId String?                 @db.Uuid
+  declineReason   String?
+  /// Rujukan dari kasus keselamatan (FR-40.6); tanpa isi kasus.
+  safetyCaseId    String?                 @db.Uuid
+  safetyCase      SafetyCase?             @relation(fields: [safetyCaseId], references: [id])
+  version         Int                     @default(0)
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+
+  appointments CounselingAppointment[]
+
+  @@index([schoolId, status, createdAt])
+  @@index([studentId])
+  @@index([requesterUserId])
+  @@map("counseling_request")
+}
+
+enum CounselingAppointmentStatus {
+  SCHEDULED
+  DONE
+  NO_SHOW
+  CANCELLED
+}
+
+model CounselingAppointment {
+  id              String                      @id @default(uuid()) @db.Uuid
+  requestId       String                      @db.Uuid
+  request         CounselingRequest           @relation(fields: [requestId], references: [id])
+  counselorUserId String                      @db.Uuid
+  startsAt        DateTime
+  endsAt          DateTime
+  roomId          String?                     @db.Uuid
+  room            Room?                       @relation("CounselingRoom", fields: [roomId], references: [id])
+  status          CounselingAppointmentStatus @default(SCHEDULED)
+  cancelReason    String?
+  createdAt       DateTime                    @default(now())
+  updatedAt       DateTime                    @updatedAt
+
+  notes CounselingNote[]
+
+  @@index([counselorUserId, startsAt])
+  @@index([requestId])
+  @@map("counseling_appointment")
+}
+
+/// Catatan sesi berversi; hanya konselor penulis (FR-40.5).
+model CounselingNote {
+  id            String                @id @default(uuid()) @db.Uuid
+  appointmentId String                @db.Uuid
+  appointment   CounselingAppointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  versionNo     Int
+  content       String
+  authorId      String                @db.Uuid
+  createdAt     DateTime              @default(now())
+
+  @@unique([appointmentId, versionNo])
+  @@map("counseling_note")
 }

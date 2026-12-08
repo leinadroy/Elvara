@@ -21,7 +21,7 @@ Rincian kebutuhan tahap **R4a** untuk Elvara School Ecosystem: tamu, izin keluar
 | **R4a Keamanan dasar** | Peran Keamanan, pos jaga dan penugasan, tamu, izin keluar siswa, notifikasi sesuai penugasan, beranda keamanan | Default D15 (dapat diubah sekolah) |
 | [R4b Insiden dan kendaraan](prd-r4b.md) | Catatan insiden keamanan, kendaraan/parkir, laporan | SOP insiden dan kendaraan (D16, bagian dari D6) |
 | R4c Perangkat | Titik akses, kredensial, event gerbang, alarm, referensi CCTV | D6, D7 |
-| R4d Keselamatan siswa | Kanal laporan rahasia, kasus, SOS, UKS/konseling | D6, kajian privasi |
+| [R4d Keselamatan siswa](prd-r4d.md) | Kanal laporan rahasia, kasus, SOS, UKS/konseling | Default D18 ([ADR 0012](adr/0012-r4d-keselamatan-siswa.md), bagian dari D6) |
 
 ## 3. Default sementara (D15)
 

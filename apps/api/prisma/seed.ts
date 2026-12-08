@@ -15,6 +15,8 @@
  *   siswa2@smartschool.test  — Siswa (Bunga Lestari, 7A)
  *   kantin@smartschool.test  — Akun kantin Kios Bu Sari (kode A)
  *   kantin2@smartschool.test — Akun kantin Kios Pak Darto (kode B)
+ *   bk@smartschool.test      — Konselor BK (triase laporan keselamatan, kasus, SOS, konseling)
+ *   uks@smartschool.test     — Petugas UKS
  *
  * Contoh R3d-1: dua kios dengan menu beralergen (Mie ayam habis hari ini, Siomay ikan menunggu persetujuan), jendela
  * Istirahat 1 (batas 08:00) dan Istirahat 2 (batas 10:30), pesanan hari ini dan kemarin di berbagai status. Antar-jemput:
@@ -24,6 +26,10 @@
  *
  * Contoh R4b: area parkir per gedung, kendaraan pegawai (guru, kepala sekolah), dua kendaraan tamu/vendor di dalam
  * Gedung A, empat insiden (selesai, ditangani, baru tingkat tinggi, dan satu bertanda rujukan keselamatan siswa).
+ *
+ * Contoh R4d: nomor bantuan terisi (SOS masih nonaktif), satu laporan di antrean triase (nama dirahasiakan), satu kasus
+ * ditangani dengan wali kelas di tim dan permintaan informasi ke pelapor, satu laporan di luar lingkup, satu siswa di UKS,
+ * satu kunjungan UKS selesai, permintaan konseling baru dan satu janji besok.
  *
  * Contoh R2 di 7A: nilai lengkap MTK/BIN/IPA, satu penilaian draf, tugas bernilai + latihan tanpa nilai,
  * rapor Andi menunggu persetujuan, rapor Bunga siap diajukan, rapor Citra masih kurang deskripsi IPA.
@@ -1000,6 +1006,69 @@ async function main() {
         { studentId: ekaId, stopId: sPuskes.id, status: 'SCHEDULED' },
       ]);
     }
+  }
+
+  // R4d (ADR 0012): konselor, UKS, pengaturan keselamatan, laporan/kasus, kunjungan UKS, konseling.
+  await employee('P-008', 'Konselor Contoh', 'Guru BK', true, 'bk@smartschool.test', ['COUNSELOR']);
+  await employee('P-009', 'Petugas UKS Contoh', 'Petugas UKS', false, 'uks@smartschool.test', ['HEALTH']);
+  if (!(await prisma.safetyReport.findFirst({ where: { schoolId: school.id } }))) {
+    const tz = school.timezone;
+    const t0 = todayIn(tz);
+    const year = t0.slice(0, 4);
+    const now = new Date();
+    const ago = (min: number) => new Date(now.getTime() - min * 60_000);
+    const user = async (email: string) => (await prisma.user.findUniqueOrThrow({ where: { email } })).id;
+    const [bk, uks, siswa, wali, guru] = await Promise.all(['bk', 'uks', 'siswa', 'wali', 'guru'].map((x) => user(`${x}@smartschool.test`)));
+    const [andi, bunga, citra, dimas] = studentIds as [string, string, string, string];
+    let nextDay = addDays(t0, 1);
+    while (isoDayOfWeek(nextDay) > 5) nextDay = addDays(nextDay, 1);
+    await prisma.safetySetting.upsert({
+      where: { schoolId: school.id },
+      create: { schoolId: school.id, sosEnabled: false, helpContacts: 'Ruang BK (Gedung A lantai 1): 0812-0000-1111\nPos Gerbang Utama: 0812-0000-2222\nDarurat umum: 112', updatedById: admin.id },
+      update: {},
+    });
+    // 1) Di antrean triase: siswa melapor perundungan, nama dirahasiakan dari tim.
+    await prisma.safetyReport.create({
+      data: {
+        schoolId: school.id, reportNo: `LK-${year}-0001`, category: 'BULLYING', narrative: 'Beberapa kakak kelas sering mengambil uang jajan saya di dekat kantin waktu istirahat kedua. Sudah tiga kali minggu ini.',
+        whenText: 'Minggu ini, istirahat kedua', placeText: 'Dekat kantin', identityMode: 'HIDDEN', contactMode: 'APP_ONLY', reporterUserId: siswa, reporterRole: 'STUDENT', studentId: andi,
+        triageDueAt: atTimeIn(nextDay, '09:00', tz), idempotencyKey: 'seed-lk-1', createdAt: ago(90),
+      },
+    });
+    // 2) Kasus ditangani: wali melaporkan ancaman lewat pesan; wali kelas di tim, satu tugas, permintaan informasi.
+    const r2 = await prisma.safetyReport.create({
+      data: {
+        schoolId: school.id, reportNo: `LK-${year}-0002`, category: 'VERBAL_THREAT', narrative: 'Anak saya menerima pesan bernada ancaman dari teman sekelas di grup kelas. Ia jadi takut berangkat sekolah.',
+        whenText: 'Sejak Senin', identityMode: 'SHOWN', contactMode: 'CALL_OK', reporterUserId: wali, reporterRole: 'GUARDIAN', studentId: andi, status: 'CASE_OPENED', urgency: 'MEDIUM',
+        triageNote: 'Perlu bicara dengan siswa dan wali kelas.', triagedById: bk, triagedAt: ago(60 * 24 * 2 - 30), triageDueAt: ago(60 * 24), infoRequestedAt: ago(60 * 5), idempotencyKey: 'seed-lk-2', version: 1, createdAt: ago(60 * 24 * 2),
+      },
+    });
+    const c2 = await prisma.safetyCase.create({ data: { schoolId: school.id, reportId: r2.id, urgency: 'MEDIUM', status: 'IN_PROGRESS', ownerUserId: bk, openedAt: ago(60 * 24 * 2 - 30), version: 1 } });
+    await prisma.safetyCaseMember.create({ data: { caseId: c2.id, userId: guru, roleLabel: 'Wali kelas', addedById: bk, startAt: ago(60 * 24) } });
+    for (const [kind, content, actorId, min] of [
+      ['SYSTEM', 'Kasus dibuka oleh Konselor Contoh. Urgensi sedang, penanggung jawab Konselor Contoh.', bk, 60 * 24 * 2 - 30],
+      ['CONTACT', 'Menelepon wali; wali bersedia datang Kamis.', bk, 60 * 24 * 2 - 20],
+      ['SYSTEM', 'Guru Contoh ditambahkan ke tim sebagai Wali kelas.', bk, 60 * 24],
+      ['OBSERVATION', 'Siswa tampak lebih pendiam di kelas dua hari terakhir.', guru, 60 * 20],
+      ['SYSTEM', 'Meminta informasi tambahan dari pelapor.', bk, 60 * 5],
+    ] as const) await prisma.safetyCaseEvent.create({ data: { caseId: c2.id, kind, content, actorId, createdAt: ago(min) } });
+    await prisma.safetyCaseTask.create({ data: { caseId: c2.id, title: 'Bicara dengan siswa yang mengirim pesan', assigneeUserId: guru, dueDate: d(nextDay), createdById: bk } });
+    await prisma.safetyMessage.create({ data: { reportId: r2.id, fromReporter: false, authorId: bk, body: 'Terima kasih sudah melapor. Boleh kirimkan tangkapan layar pesan tersebut lewat lampiran di laporan ini?', requestsInfo: true, createdAt: ago(60 * 5) } });
+    // 3) Di luar lingkup dengan saran rujukan.
+    await prisma.safetyReport.create({
+      data: {
+        schoolId: school.id, reportNo: `LK-${year}-0003`, category: 'OTHER', narrative: 'Bunga sering terlambat mengumpulkan tugas dan tampak lelah; mungkin perlu bantuan belajar.', identityMode: 'SHOWN', reporterUserId: guru, reporterRole: 'TEACHER',
+        studentId: bunga, status: 'OUT_OF_SCOPE', urgency: 'LOW', outOfScopeReason: 'Bukan masalah keselamatan. Silakan ajukan konseling belajar lewat menu Konseling.', triagedById: bk, triagedAt: ago(60 * 24 * 3), triageDueAt: ago(60 * 24 * 3), idempotencyKey: 'seed-lk-3', version: 1, createdAt: ago(60 * 24 * 4),
+      },
+    });
+    // UKS: Citra masih di UKS, Dimas sudah kembali ke kelas.
+    await prisma.healthVisit.create({ data: { schoolId: school.id, studentId: citra, arrivedAt: ago(25), complaint: 'ILLNESS', complaintNote: 'Pusing dan mual sejak jam ke-3.', actionNote: 'Istirahat, minum air hangat.', recordedById: uks } });
+    await prisma.healthVisit.create({ data: { schoolId: school.id, studentId: dimas, arrivedAt: ago(150), complaint: 'MINOR_INJURY', complaintNote: 'Lutut lecet jatuh saat olahraga.', actionNote: 'Dibersihkan dan diplester.', outcome: 'BACK_TO_CLASS', leftAt: ago(135), recordedById: uks, closedById: uks, version: 1 } });
+    // Konseling: permintaan baru dari Andi; janji besok untuk Bunga dari guru.
+    await prisma.counselingRequest.create({ data: { schoolId: school.id, studentId: andi, requesterUserId: siswa, requesterRole: 'STUDENT', topic: 'CAREER', note: 'Bingung memilih SMA.', preferredText: 'Setelah pulang sekolah', createdAt: ago(120) } });
+    const cr = await prisma.counselingRequest.create({ data: { schoolId: school.id, studentId: bunga, requesterUserId: guru, requesterRole: 'TEACHER', topic: 'LEARNING', note: 'Sering terlambat mengumpulkan tugas.', status: 'SCHEDULED', counselorUserId: bk, version: 1, createdAt: ago(60 * 24) } });
+    const bkRoom = await prisma.room.findFirst({ where: { isActive: true, floor: { building: { schoolId: school.id } } }, orderBy: { code: 'asc' } });
+    await prisma.counselingAppointment.create({ data: { requestId: cr.id, counselorUserId: bk, startsAt: atTimeIn(nextDay, '10:00', tz), endsAt: atTimeIn(nextDay, '10:45', tz), roomId: bkRoom?.id ?? null } });
   }
 
   console.log(`Seed selesai: ${school.name}. Akun contoh memakai kata sandi dari prisma/seed.ts (DEV_PASSWORD).`);

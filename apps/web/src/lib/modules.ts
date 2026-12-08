@@ -1,5 +1,5 @@
 /** Modul tampilan per halaman, mengikuti penomoran dan warna infografis di docs/infographics. */
-export type ModuleKey = "admin" | "akademik" | "siswa" | "pegawai" | "perpustakaan" | "fasilitas" | "aset" | "ekskul" | "wali" | "keamanan" | "kantin" | "transportasi" | "command";
+export type ModuleKey = "admin" | "akademik" | "siswa" | "pegawai" | "perpustakaan" | "fasilitas" | "aset" | "ekskul" | "wali" | "keamanan" | "kantin" | "transportasi" | "keselamatan" | "uks" | "command";
 
 export const MODULES: Record<ModuleKey, { label: string; infographic: string }> = {
   admin: { label: "Administrasi sekolah", infographic: "01" },
@@ -14,6 +14,8 @@ export const MODULES: Record<ModuleKey, { label: string; infographic: string }> 
   ekskul: { label: "Ekstrakurikuler", infographic: "14" },
   kantin: { label: "Kantin & layanan", infographic: "15" },
   transportasi: { label: "Antar-jemput", infographic: "16" },
+  keselamatan: { label: "Keselamatan siswa", infographic: "06" },
+  uks: { label: "UKS & konseling", infographic: "17" },
   command: { label: "Command center", infographic: "21" },
 };
 
@@ -21,6 +23,8 @@ const ROUTES: [RegExp, ModuleKey][] = [
   [/^\/(security|visits|vehicles|exit-permits|guardian\/exit-permits|student\/exit-permits)/, "keamanan"],
   [/^\/(canteen|student\/canteen|guardian\/canteen)/, "kantin"],
   [/^\/(transport|student\/transport|guardian\/transport)/, "transportasi"],
+  [/^\/(health|safety\/counseling)/, "uks"],
+  [/^\/safety/, "keselamatan"],
   [/^\/library/, "perpustakaan"],
   [/^\/facilities/, "fasilitas"],
   [/^\/maintenance/, "aset"],

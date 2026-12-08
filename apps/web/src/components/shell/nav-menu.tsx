@@ -5,7 +5,22 @@ import { usePathname } from "next/navigation";
 import type { MenuGroup, MenuItem } from "@/lib/menu";
 import { MENU_ICONS } from "./icons";
 
-const ORDER: MenuGroup[] = ["Utama", "Kelas & absensi", "Akademik", "Keamanan", "Layanan", "Data induk", "Sekolah", "Pesan", "Sistem", "Akun saya"];
+/** Urutan kelompok. Record memaksa setiap MenuGroup terdaftar: kelompok baru yang lupa ditambahkan gagal typecheck, bukan hilang diam-diam dari sidebar. */
+const GROUP_RANK: Record<MenuGroup, number> = {
+  Utama: 0,
+  "Kelas & absensi": 1,
+  Akademik: 2,
+  Keamanan: 3,
+  "Kantin & antar-jemput": 4,
+  "Keselamatan & UKS": 5,
+  Layanan: 6,
+  "Data induk": 7,
+  Sekolah: 8,
+  Pesan: 9,
+  Sistem: 10,
+  "Akun saya": 11,
+};
+const ORDER = (Object.keys(GROUP_RANK) as MenuGroup[]).sort((a, b) => GROUP_RANK[a] - GROUP_RANK[b]);
 
 /** Menu utama per peran, dikelompokkan. Halaman aktif ditandai untuk pembaca layar (aria-current). */
 export function NavMenu({ items }: { items: MenuItem[] }) {

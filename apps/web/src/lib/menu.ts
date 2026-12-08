@@ -1,7 +1,7 @@
 import type { Me, Permission, RoleKey } from "@smart-school/contracts";
 import { homeFor } from "./areas";
 
-export type MenuGroup = "Utama" | "Kelas & absensi" | "Akademik" | "Keamanan" | "Kantin & antar-jemput" | "Layanan" | "Data induk" | "Sekolah" | "Pesan" | "Sistem" | "Akun saya";
+export type MenuGroup = "Utama" | "Kelas & absensi" | "Akademik" | "Keamanan" | "Kantin & antar-jemput" | "Keselamatan & UKS" | "Layanan" | "Data induk" | "Sekolah" | "Pesan" | "Sistem" | "Akun saya";
 
 type MenuDef = {
   href: string;
@@ -17,7 +17,7 @@ type MenuDef = {
   needsPerson?: boolean;
 };
 
-export type MenuIcon = "home" | "child" | "students" | "staff" | "family" | "users" | "building" | "calendar" | "upload" | "log" | "inbox" | "profile" | "lock" | "classes" | "timetable" | "attendance" | "settings" | "megaphone" | "bell" | "chart" | "book" | "wrench" | "trophy" | "door" | "package" | "shield" | "visitor" | "exit" | "alert" | "car" | "utensils" | "bus" | "route" | "pin";
+export type MenuIcon = "home" | "child" | "students" | "staff" | "family" | "users" | "building" | "calendar" | "upload" | "log" | "inbox" | "profile" | "lock" | "classes" | "timetable" | "attendance" | "settings" | "megaphone" | "bell" | "chart" | "book" | "wrench" | "trophy" | "door" | "package" | "shield" | "visitor" | "exit" | "alert" | "car" | "utensils" | "bus" | "route" | "pin" | "lifebuoy" | "heart" | "counsel" | "folder";
 
 export type MenuItem = Pick<MenuDef, "href" | "label" | "group" | "icon" | "keywords">;
 
@@ -36,8 +36,8 @@ const MENU: MenuDef[] = [
   { href: "/student/activities", label: "Tugas saya", group: "Utama", icon: "classes", roles: ["STUDENT"] },
   { href: "/student/reports", label: "Rapor saya", group: "Utama", icon: "chart", roles: ["STUDENT"] },
   { href: "/staff/schedule", label: "Jadwal tugas saya", group: "Utama", icon: "calendar", roles: ["STAFF", "TEACHER", "SECURITY"], needsPerson: true, keywords: "shift piket tugas staf jaga pos" },
-  { href: "/staff/attendance", label: "Kehadiran saya", group: "Utama", icon: "attendance", roles: ["STAFF", "TEACHER", "CURRICULUM", "SECURITY"], needsPerson: true, keywords: "absen masuk pulang presensi pegawai koreksi" },
-  { href: "/staff/leave", label: "Cuti dan izin", group: "Utama", icon: "calendar", roles: ["STAFF", "TEACHER", "CURRICULUM", "SECURITY"], needsPerson: true, keywords: "cuti izin sakit dinas saldo" },
+  { href: "/staff/attendance", label: "Kehadiran saya", group: "Utama", icon: "attendance", roles: ["STAFF", "TEACHER", "CURRICULUM", "SECURITY", "COUNSELOR", "HEALTH"], needsPerson: true, keywords: "absen masuk pulang presensi pegawai koreksi" },
+  { href: "/staff/leave", label: "Cuti dan izin", group: "Utama", icon: "calendar", roles: ["STAFF", "TEACHER", "CURRICULUM", "SECURITY", "COUNSELOR", "HEALTH"], needsPerson: true, keywords: "cuti izin sakit dinas saldo" },
   { href: "/teacher/attendance", label: "Absensi hari ini", group: "Kelas & absensi", icon: "attendance", permission: "attendance:take", keywords: "absen presensi kelas jadwal mengajar" },
   { href: "/teacher/assessments", label: "Penilaian", group: "Akademik", icon: "chart", roles: ["TEACHER"], keywords: "nilai penilaian draf kelas mapel" },
   { href: "/teacher/reports", label: "Rapor rombel", group: "Akademik", icon: "chart", roles: ["TEACHER"] },
@@ -76,7 +76,7 @@ const MENU: MenuDef[] = [
   { href: "/canteen/recap", label: "Rekap kantin", group: "Kantin & antar-jemput", icon: "chart", anyPermission: ["canteen:operate", "canteen:manage"], keywords: "rekap pesanan terlaris tidak diambil" },
   { href: "/canteen/tenants", label: "Kios kantin", group: "Kantin & antar-jemput", icon: "building", permission: "canteen:manage", keywords: "tenant kios pengelola kerja sama akun kantin" },
   { href: "/canteen/windows", label: "Jam ambil kantin", group: "Kantin & antar-jemput", icon: "timetable", permission: "canteen:manage", keywords: "istirahat batas pesan jendela" },
-  { href: "/canteen/today", label: "Menu kantin hari ini", group: "Layanan", icon: "utensils", roles: ["ADMIN", "MANAGEMENT", "CURRICULUM", "TEACHER", "STAFF", "SECURITY"], keywords: "kantin menu makan" },
+  { href: "/canteen/today", label: "Menu kantin hari ini", group: "Layanan", icon: "utensils", roles: ["ADMIN", "MANAGEMENT", "CURRICULUM", "TEACHER", "STAFF", "SECURITY", "COUNSELOR", "HEALTH"], keywords: "kantin menu makan" },
   { href: "/transport/trips", label: "Perjalanan antar-jemput", group: "Kantin & antar-jemput", icon: "bus", anyPermission: ["transport:manage", "transport:read"], keywords: "bus jemputan manifest naik turun terlambat" },
   { href: "/transport/trips?mine=1", label: "Pendampingan antar-jemput", group: "Utama", icon: "bus", roles: ["STAFF", "TEACHER", "CURRICULUM", "SECURITY"], needsPerson: true, keywords: "pendamping pengemudi sopir manifest naik turun bus" },
   { href: "/transport/enrollments", label: "Pendaftaran antar-jemput", group: "Kantin & antar-jemput", icon: "inbox", anyPermission: ["transport:manage", "transport:read"], keywords: "daftar tunggu kapasitas kursi" },
@@ -84,6 +84,17 @@ const MENU: MenuDef[] = [
   { href: "/transport/recap", label: "Rekap antar-jemput", group: "Kantin & antar-jemput", icon: "chart", anyPermission: ["transport:manage", "transport:read"], keywords: "rekap perjalanan naik tidak naik lewat batas" },
   { href: "/transport/stops", label: "Halte", group: "Kantin & antar-jemput", icon: "pin", permission: "transport:manage", keywords: "halte titik jemput usulan wali" },
   { href: "/transport/vehicles", label: "Kendaraan sekolah", group: "Kantin & antar-jemput", icon: "car", anyPermission: ["transport:manage", "transport:read"], keywords: "bus kapasitas layak nomor polisi" },
+  { href: "/safety/help", label: "Bantuan & lapor", group: "Utama", icon: "lifebuoy", permission: "safety:report", keywords: "bantuan lapor perundungan bullying kekerasan ancaman pelecehan sos darurat bk aman rahasia" },
+  { href: "/safety/reports", label: "Laporan keselamatan saya", group: "Akun saya", icon: "lifebuoy", permission: "safety:report", keywords: "laporan saya status pesan konselor" },
+  { href: "/safety/counseling/mine", label: "Konseling", group: "Utama", icon: "counsel", permission: "counseling:request", keywords: "konseling bk curhat jadwal karier belajar" },
+  { href: "/safety/triage", label: "Antrean triase", group: "Keselamatan & UKS", icon: "inbox", permission: "safety:triage", keywords: "laporan keselamatan baru triase urgensi" },
+  { href: "/safety/cases", label: "Kasus keselamatan", group: "Keselamatan & UKS", icon: "folder", roles: ["COUNSELOR", "MANAGEMENT", "CURRICULUM", "TEACHER", "STAFF", "SECURITY", "HEALTH"], needsPerson: true, keywords: "kasus tim tugas catatan penanganan" },
+  { href: "/safety/emergencies", label: "SOS", group: "Keselamatan & UKS", icon: "alert", permission: "sos:respond", keywords: "sos darurat bantuan akui menuju lokasi" },
+  { href: "/safety/counseling", label: "Antrean konseling", group: "Keselamatan & UKS", icon: "counsel", permission: "counseling:manage", keywords: "permintaan konseling jadwalkan tolak" },
+  { href: "/safety/counseling/appointments", label: "Janji konseling", group: "Keselamatan & UKS", icon: "calendar", permission: "counseling:manage", keywords: "jadwal sesi catatan konseling" },
+  { href: "/safety/oversight", label: "Pengawasan keselamatan", group: "Keselamatan & UKS", icon: "shield", permission: "safety:oversee", keywords: "kasus akses darurat eskalasi kepala sekolah" },
+  { href: "/safety/analytics", label: "Ringkasan keselamatan", group: "Keselamatan & UKS", icon: "chart", anyPermission: ["safety:oversee", "safety:triage"], keywords: "agregat statistik laporan kasus sos uks konseling" },
+  { href: "/health/visits", label: "Kunjungan UKS", group: "Keselamatan & UKS", icon: "heart", permission: "health:record", keywords: "uks sakit cedera dipulangkan rujuk" },
   { href: "/library", label: "Katalog perpustakaan", group: "Layanan", icon: "book", keywords: "buku pustaka cari judul pengarang isbn" },
   { href: "/library/my", label: "Pinjaman buku saya", group: "Layanan", icon: "book", roles: ["STUDENT", "TEACHER", "STAFF", "CURRICULUM"], needsPerson: true, keywords: "pinjam buku jatuh tempo denda" },
   { href: "/library/digital", label: "Materi digital", group: "Layanan", icon: "book", keywords: "ebook modul unduh pdf bacaan digital" },
@@ -109,6 +120,7 @@ const MENU: MenuDef[] = [
   { href: "/admin/leave-types", label: "Jenis cuti", group: "Sekolah", icon: "settings", permission: "leave:manage", keywords: "kuota cuti izin" },
   { href: "/admin/academic-years", label: "Tahun ajaran", group: "Sekolah", icon: "calendar", permission: "academic-years:read", keywords: "semester" },
   { href: "/admin/accounts", label: "Akun pengguna", group: "Sistem", icon: "users", permission: "accounts:manage", keywords: "user peran role mfa" },
+  { href: "/safety/settings", label: "Pengaturan keselamatan", group: "Sistem", icon: "settings", permission: "safety:settings", keywords: "sos nomor bantuan aktifkan" },
   { href: "/admin/audit", label: "Log audit", group: "Sistem", icon: "log", permission: "audit:read", keywords: "riwayat aktivitas" },
   { href: "/messages/announcements", label: "Pengumuman", group: "Pesan", icon: "megaphone", keywords: "info berita sekolah" },
   { href: "/messages/notifications", label: "Notifikasi", group: "Pesan", icon: "bell", keywords: "pemberitahuan" },

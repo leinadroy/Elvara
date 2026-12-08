@@ -14,6 +14,8 @@ export const ROLE_AREA: Record<RoleKey, { area: string; label: string }> = {
   GUARDIAN: { area: "guardian", label: "Orang tua / wali" },
   SECURITY: { area: "security", label: "Keamanan" },
   CANTEEN: { area: "canteen", label: "Kantin" },
+  COUNSELOR: { area: "safety", label: "Konseling & keselamatan" },
+  HEALTH: { area: "health", label: "UKS" },
 };
 
 export const homeFor = (role: RoleKey) => `/${ROLE_AREA[role].area}/dashboard`;

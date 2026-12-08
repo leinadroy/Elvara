@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const ROLE_KEYS = ['ADMIN', 'MANAGEMENT', 'CURRICULUM', 'TEACHER', 'STAFF', 'STUDENT', 'GUARDIAN', 'SECURITY', 'CANTEEN'] as const;
+export const ROLE_KEYS = ['ADMIN', 'MANAGEMENT', 'CURRICULUM', 'TEACHER', 'STAFF', 'STUDENT', 'GUARDIAN', 'SECURITY', 'CANTEEN', 'COUNSELOR', 'HEALTH'] as const;
 export type RoleKey = (typeof ROLE_KEYS)[number];
 
 export const ROLE_LABELS: Record<RoleKey, string> = {
@@ -13,6 +13,8 @@ export const ROLE_LABELS: Record<RoleKey, string> = {
   GUARDIAN: 'Orang tua / wali',
   SECURITY: 'Keamanan',
   CANTEEN: 'Kantin',
+  COUNSELOR: 'Konselor (BK)',
+  HEALTH: 'UKS',
 };
 
 /** Izin R0. Peta peran → izin ada di API (src/auth/permissions.ts); web hanya memakai daftar ini untuk menampilkan menu. */
@@ -79,6 +81,16 @@ export const PERMISSIONS = [
   'canteen:operate',
   'transport:manage',
   'transport:read',
+  // R4d (ADR 0012)
+  'safety:report',
+  'safety:triage',
+  'safety:oversee',
+  'safety:settings',
+  'sos:send',
+  'sos:respond',
+  'health:record',
+  'counseling:request',
+  'counseling:manage',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -124,7 +136,7 @@ export interface InvitationPreview {
 }
 
 /** Peran yang boleh diberikan lewat undangan akun pegawai/siswa. GUARDIAN hanya lewat tautan wali. */
-export const EMPLOYEE_ROLES = ['ADMIN', 'MANAGEMENT', 'CURRICULUM', 'TEACHER', 'STAFF', 'SECURITY'] as const;
+export const EMPLOYEE_ROLES = ['ADMIN', 'MANAGEMENT', 'CURRICULUM', 'TEACHER', 'STAFF', 'SECURITY', 'COUNSELOR', 'HEALTH'] as const;
 
 export const CreateAccountInvitationSchema = z.object({
   role: z.enum([...EMPLOYEE_ROLES, 'STUDENT']),

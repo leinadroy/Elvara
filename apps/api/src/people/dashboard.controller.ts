@@ -25,6 +25,12 @@ import { VisitsService } from '../security/visits.service.js';
 import { CanteenService } from '../canteen/canteen.service.js';
 import { TransportService } from '../transport/transport.service.js';
 import { ScopeService } from '../academics/scope.service.js';
+import { CounselingService } from '../safety/counseling.service.js';
+import { EmergencyService } from '../safety/emergency.service.js';
+import { HealthService } from '../safety/health.service.js';
+import { SafetyAnalyticsService } from '../safety/safety-analytics.service.js';
+import { SafetyCasesService } from '../safety/safety-cases.service.js';
+import { SafetyReportsService } from '../safety/safety-reports.service.js';
 @ApiTags('Beranda')
 @Controller('dashboard')
 export class DashboardController {
@@ -48,6 +54,12 @@ export class DashboardController {
     private readonly canteen: CanteenService,
     private readonly transport: TransportService,
     private readonly scope: ScopeService,
+    private readonly safetyReports: SafetyReportsService,
+    private readonly safetyCases: SafetyCasesService,
+    private readonly sos: EmergencyService,
+    private readonly health: HealthService,
+    private readonly counseling: CounselingService,
+    private readonly safetyAnalytics: SafetyAnalyticsService,
   ) {}
 
   @Get('summary')
@@ -171,7 +183,53 @@ export class DashboardController {
       this.logger.error('Angka beranda R3d gagal dihitung', err as Error);
       out.metricsUnavailable = true;
     }
+    // Angka R4d (PRD R4d E41): keselamatan siswa, SOS, UKS, konseling. Tanpa isi laporan atau kesehatan.
+    try {
+      metrics.push(...(await this.r4dMetrics(auth)));
+    } catch (err) {
+      this.logger.error('Angka beranda R4d gagal dihitung', err as Error);
+      out.metricsUnavailable = true;
+    }
     out.metrics = metrics;
+    return out;
+  }
+
+  private async r4dMetrics(auth: AuthContext): Promise<DashboardMetric[]> {
+    const out: DashboardMetric[] = [];
+    const role = auth.activeRole;
+    const p = auth.permissions;
+    // FR-41.5 konselor.
+    if (role === 'COUNSELOR' && p.has('safety:triage')) {
+      const [queue, cases, sos, counseling] = await Promise.all([this.safetyReports.queue(auth), this.safetyCases.counts(auth), this.sos.counts(auth), this.counseling.counts(auth)]);
+      const overdue = queue.filter((q) => q.overdue).length;
+      const danger = queue.filter((q) => q.dangerNow).length;
+      out.push({ key: 'safety_triage_queue', label: 'Laporan perlu triase', value: queue.length, warn: queue.length > 0, note: [danger ? `${danger} bahaya sekarang` : null, overdue ? `${overdue} lewat target` : null].filter(Boolean).join(' · ') || undefined, href: '/safety/triage', definition: 'Laporan keselamatan yang belum ditriase dan tidak menyebut Anda. Target: 15 menit bila ada bahaya sekarang, selain itu 1 hari sekolah.', source: 'safety_report' });
+      out.push({ key: 'safety_my_cases', label: 'Kasus saya', value: cases.mine, note: cases.overdueTasks ? `${cases.overdueTasks} tugas lewat tenggat` : undefined, warn: cases.overdueTasks > 0, href: '/safety/cases', definition: 'Kasus keselamatan yang belum selesai dengan Anda sebagai penanggung jawab. Catatan: tugas kasus atas nama Anda yang lewat tenggat.', source: 'safety_case, safety_case_task' });
+      out.push({ key: 'sos_active', label: 'SOS aktif', value: sos.active, warn: sos.unacknowledged > 0, note: sos.unacknowledged ? `${sos.unacknowledged} belum diakui` : undefined, href: '/safety/emergencies', definition: 'Permintaan SOS (termasuk latihan) yang belum ditutup petugas.', source: 'emergency_request' });
+      out.push({ key: 'counseling_today', label: 'Janji konseling hari ini', value: counseling.today, href: '/safety/counseling/appointments', definition: 'Janji konseling terjadwal atas nama Anda hari ini.', source: 'counseling_appointment' });
+      out.push({ key: 'counseling_requested', label: 'Permintaan konseling baru', value: counseling.requested, warn: counseling.requested > 0, href: '/safety/counseling', definition: 'Permintaan konseling dari siswa, wali, atau guru yang belum dijadwalkan atau ditolak.', source: 'counseling_request' });
+    } else if (auth.personId && role !== 'STUDENT' && role !== 'GUARDIAN' && role !== 'CANTEEN') {
+      // FR-37.6 anggota tim kasus: tugas lewat tenggat.
+      const c = await this.safetyCases.counts(auth);
+      if (c.overdueTasks) out.push({ key: 'safety_tasks_overdue', label: 'Tugas kasus lewat tenggat', value: c.overdueTasks, warn: true, href: '/safety/cases', definition: 'Tugas di kasus keselamatan atas nama Anda yang belum selesai dan lewat tenggat.', source: 'safety_case_task' });
+    }
+    // FR-41.6 UKS.
+    if (role === 'HEALTH' && p.has('health:record')) {
+      const h = await this.health.counts(auth);
+      out.push({ key: 'health_in_uks', label: 'Siswa di UKS sekarang', value: h.inUks, warn: h.inUks > 0, href: '/health/visits', definition: 'Kunjungan UKS yang belum diselesaikan (belum ada hasil dan waktu keluar).', source: 'health_visit' });
+      out.push({ key: 'health_visits_today', label: 'Kunjungan UKS hari ini', value: h.today, href: '/health/visits', definition: 'Kunjungan UKS yang datang hari ini, zona waktu sekolah.', source: 'health_visit' });
+    }
+    // FR-41.7 kepala sekolah: angka saja.
+    if (role === 'MANAGEMENT' && p.has('safety:oversee')) {
+      const m = await this.safetyAnalytics.managementCounts(auth.schoolId);
+      out.push({ key: 'safety_reports_overdue', label: 'Laporan keselamatan lewat target', value: m.overdueReports, warn: m.overdueReports > 0, href: '/safety/oversight', definition: 'Laporan keselamatan yang belum ditriase setelah target (15 menit bila bahaya sekarang, selain itu 1 hari sekolah). Isi laporan tidak ditampilkan.', source: 'safety_report' });
+      out.push({ key: 'sos_unacknowledged', label: 'SOS belum diakui', value: m.unackedSos, warn: m.unackedSos > 0, href: '/safety/emergencies', definition: 'Permintaan SOS yang belum diakui petugas. Lebih dari 2 menit dieskalasi ke kepala sekolah dan admin.', source: 'emergency_request' });
+    }
+    // Petugas keamanan menerima SOS.
+    if (role === 'SECURITY' && p.has('sos:respond')) {
+      const sos = await this.sos.counts(auth);
+      out.push({ key: 'sos_active', label: 'SOS aktif', value: sos.active, warn: sos.unacknowledged > 0, note: sos.unacknowledged ? `${sos.unacknowledged} belum diakui` : undefined, href: '/safety/emergencies', definition: 'Permintaan SOS yang belum ditutup petugas.', source: 'emergency_request' });
+    }
     return out;
   }
 
