@@ -21,7 +21,7 @@ export function ShiftList({ items, showEmployee, today, action }: { items: WorkS
               .map((s) => (
                 <li key={s.id} className={`flex flex-wrap items-start gap-3 py-2 text-sm ${s.status === "CANCELLED" ? "text-muted-foreground" : ""}`}>
                   <span className="w-28 font-mono text-xs tabular-nums">
-                    {s.startTime}–{s.endTime}{s.endTime <= s.startTime ? " (+1 hari)" : ""}
+                    {s.startTime}–{s.endTime}{s.endTime <= s.startTime && <span className="block font-sans text-muted-foreground">selesai besok</span>}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className={`font-medium ${s.status === "CANCELLED" ? "line-through" : ""}`}>{s.title}</span>
