@@ -28,9 +28,9 @@ export function UrlTabs({ items, current, label = "Saring" }: { items: { key: st
   );
 }
 
-export function Section({ title, description, children, actions }: { title: string; description?: string; children: ReactNode; actions?: ReactNode }) {
+export function Section({ id, title, description, children, actions }: { id?: string; title: string; description?: string; children: ReactNode; actions?: ReactNode }) {
   return (
-    <section className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
+    <section id={id} className="flex scroll-mt-20 flex-col gap-3 rounded-2xl border bg-card p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="text-sm font-semibold">{title}</h2>

@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import type { GuardianFinance } from "@smart-school/contracts";
 import { ChildTabs, resolveChild } from "@/components/attendance/child-picker";
-import { TransferConfirmForm } from "@/components/finance/finance-forms";
-import { Figure, InvoiceTable, PaymentTable, rupiah } from "@/components/finance/finance-views";
+import { TransferConfirmForm, WalletLimitForm } from "@/components/finance/finance-forms";
+import { Figure, InvoiceTable, PaymentTable, rupiah, WalletHistory } from "@/components/finance/finance-views";
 import { ApiErrorState, EmptyState, LoadingBlock, PageHeader } from "@/components/page-states";
 import { Section } from "@/components/services/bits";
 import { apiGet, flatParams } from "@/lib/api-server";
@@ -16,7 +16,7 @@ async function Content({ searchParams }: PageProps<"/guardian/finance">) {
   const res = chosen ? await apiGet<GuardianFinance>(`/finance/portal?studentId=${chosen.studentId}`) : null;
   return (
     <>
-      <PageHeader title={chosen ? `Tagihan ${chosen.fullName}` : "Tagihan anak"} description="Tagihan sekolah, pembayaran, dan konfirmasi transfer." />
+      <PageHeader title={chosen ? `Tagihan ${chosen.fullName}` : "Tagihan anak"} description="Tagihan sekolah, pembayaran, konfirmasi transfer, dan saldo kantin." />
       <ChildTabs basePath="/guardian/finance" items={children} chosenId={chosen?.studentId ?? null} />
       {res && !res.ok && (res.status === 403 ? <EmptyState title="Data keuangan belum dibuka" description={res.error.message} /> : <ApiErrorState status={res.status} error={res.error} />)}
       {res?.ok && (() => {
@@ -44,6 +44,26 @@ async function Content({ searchParams }: PageProps<"/guardian/finance">) {
                 <TransferConfirmForm studentId={d.student.id} invoices={open} />
               </Section>
             )}
+            <Section id="saldo-kantin" title="Saldo kantin" description="Uang jajan prabayar untuk memesan di kantin. Terpisah dari saldo tagihan dan tidak dipakai untuk membayar tagihan sekolah.">
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Figure label="Saldo kantin" value={rupiah(d.wallet.balance)} note={d.wallet.pendingTopups ? `${rupiah(d.wallet.pendingTopups)} menunggu verifikasi` : undefined} />
+                <Figure label="Terpakai hari ini" value={rupiah(d.wallet.spentToday)} note="Dari pesanan yang dibuat anak sendiri." />
+                <Figure label="Batas harian" value={d.wallet.dailyLimit ? rupiah(d.wallet.dailyLimit) : "Tanpa batas"} />
+              </div>
+              <details>
+                <summary className="cursor-pointer text-sm font-medium">Isi saldo lewat transfer</summary>
+                <div className="mt-2 flex flex-col gap-2">
+                  <p className="text-sm text-muted-foreground">Transfer ke rekening sekolah seperti pembayaran tagihan, lalu kirim konfirmasi ini. Saldo bertambah setelah tata usaha memverifikasi. Isi tunai bisa di tata usaha.</p>
+                  <TransferConfirmForm studentId={d.student.id} invoices={[]} topup />
+                </div>
+              </details>
+              <details>
+                <summary className="cursor-pointer text-sm font-medium">Atur batas jajan harian</summary>
+                <div className="mt-2"><WalletLimitForm studentId={d.student.id} dailyLimit={d.wallet.dailyLimit} /></div>
+              </details>
+              <h3 className="text-sm font-medium">Mutasi terbaru</h3>
+              <WalletHistory wallet={d.wallet} />
+            </Section>
             <Section title="Riwayat pembayaran">
               <PaymentTable rows={d.payments} hrefBase="/guardian/finance/payments" showStudent={false} guardian />
             </Section>

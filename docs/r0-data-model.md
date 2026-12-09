@@ -410,3 +410,18 @@ Ditambahkan untuk [PRD R3c](prd-r3c.md) dengan keputusan D5 di [ADR 0013](adr/00
 | `finance_period_close` | `period` (`YYYY-MM`, unik per sekolah), `note`, `closedById`, `closedAt` | Kepala sekolah; hanya bulan yang sudah berakhir dan tanpa konfirmasi menunggu. Pembayaran, refund, dan pembatalan bertanggal di dalamnya ditolak |
 | `finance_setting` | `schoolId` (PK), `bankName`, `accountNumber`, `accountHolder`, `instructions`, `reminderDaysBefore` (0–30, bawaan 3) | Petunjuk bayar di portal wali. Job `finance-reminders` (60 menit) mengirim pengingat sekali sebelum dan sekali setelah jatuh tempo |
 | `finance_sequence` | `schoolId`, `kind` (`TG`/`KW`), `year` (PK gabungan), `last` | Penomoran tagihan dan kuitansi tanpa celah per tahun |
+
+## R3d-2 Pembayaran kantin dan antar-jemput (4 tabel baru + 9 kolom)
+
+Ditambahkan untuk [PRD R3d](prd-r3d.md) bagian 5 dengan keputusan di [ADR 0014](adr/0014-r3d2-saldo-kantin-tagihan-antar-jemput.md) (migrasi `20261209150000_r3d2_pembayaran`). Saldo kantin adalah uang wali yang dititipkan, terpisah dari saldo lebih bayar tagihan: isi saldo tidak pernah dialokasikan ke tagihan.
+
+| Tabel / kolom | Kolom utama | Aturan |
+| --- | --- | --- |
+| `payment.purpose` | `INVOICE` (bawaan) / `CANTEEN_TOPUP` | Isi saldo minimal Rp10.000, tetap mendapat nomor kuitansi, menambah saldo kantin saat terkonfirmasi. Refund isi saldo ≤ min(sisa pembayaran, saldo kantin); pembatalan isi saldo butuh saldo yang cukup |
+| `canteen_wallet` | `studentId` (PK), `balance`, `dailyLimit` | CHECK `balance ≥ 0`, `dailyLimit > 0`. Diubah hanya lewat `UPDATE … balance + x ≥ 0` di bawah kunci baris siswa. Batas harian hanya untuk pesanan yang dibuat siswa sendiri |
+| `canteen_wallet_entry` | `studentId`, `kind` (`TOPUP`/`ORDER`/`ORDER_RETURN`/`REFUND`/`REFUND_RETURN`/`VOID`), `amount` (≠ 0, bertanda), `balanceAfter` (≥ 0), `orderId`, `paymentId`, `refundId`, `note`, `createdById` | Buku besar saldo; tidak diubah atau dihapus. Refund memotong saat diajukan dan mengembalikan bila ditolak |
+| `canteen_order.paymentMethod`, `settlementId` | `CASH` (bawaan) / `WALLET`; setoran yang memuat pesanan | Pesanan saldo dipotong saat dipesan, kembali bila dibatalkan, tetap menjadi hak kios bila tidak diambil. Retensi tidak menghapus pesanan saldo yang belum disetor dan dibayarkan |
+| `canteen_settlement` | `tenantId`, `untilDate`, `orderCount`, `amount`, `note`, `createdById`, `paidOn`, `paidRef`, `paidById` | Pesanan saldo diambil/tidak diambil s.d. tanggal itu. Tanggal bayar mengikuti tutup periode. Setoran yang belum dibayarkan dapat dibatalkan (pesanan dilepas) |
+| `transport_route.feeRoundTrip`, `feeOneWay` | Tarif bulanan (kosong = belum ditagih), CHECK > 0 | Ditampilkan ke wali saat mendaftar |
+| `transport_charge` | `studentId`, `period` (unik bersama), `routeId`, `enrollmentId`, `direction`, `amount`, `invoiceId` (unik) | Mencegah tagihan antar-jemput ganda; dihapus saat tagihannya dibatalkan. Ditagih bila pendaftaran diterima/berakhir punya ≥ 1 hari sekolah aktif di bulan itu; beberapa pendaftaran → tarif tertinggi |
+| `billing_batch.planId` (kini opsional), `feeItemId`, `label` | Penerbitan antar-jemput memakai jenis biaya berkategori `TRANSPORT` | CHECK `planId` atau `feeItemId` terisi |

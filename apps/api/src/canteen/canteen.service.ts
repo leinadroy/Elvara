@@ -45,6 +45,8 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { isUniqueViolation, schoolTz, usersWithRoles, type Db } from '../services/service-helpers.js';
 import { holidayDates } from '../staff/staff-calendar.js';
+import { lockStudents } from '../finance/finance-common.js';
+import { walletBalance, walletMove, walletSpentToday } from '../finance/wallet-ledger.js';
 
 const ACTIVE_ORDER: CanteenOrderStatus[] = ['PLACED', 'READY', 'PICKED_UP'];
 /** Pesanan disimpan 1 tahun (ADR 0011). */
@@ -449,7 +451,7 @@ export class CanteenService {
       id: o.id, number: this.number(o.tenant.code, o.seq), tenant: o.tenant,
       student: { id: o.student.id, fullName: o.student.person.fullName, classGroup: cls.get(o.studentId) ?? null },
       date: fromDbDate(o.date), window: { id: o.window.id, name: o.window.name, pickupStart: o.window.pickupStart, pickupEnd: o.window.pickupEnd },
-      status: o.status, total: o.total, lines: o.lines, cancelReason: o.cancelReason,
+      status: o.status, total: o.total, lines: o.lines, cancelReason: o.cancelReason, paymentMethod: o.paymentMethod,
       byGuardian: o.orderedById !== o.student.person.user?.id,
       canCancel: ctx.canCancel(o), createdAt: o.createdAt.toISOString(),
     };
@@ -460,10 +462,20 @@ export class CanteenService {
     return this.scope.portalStudentId(auth, 'attendance', studentId ?? undefined);
   }
 
+  /** Saldo kantin dipakai siswa sendiri, atau wali yang punya akses keuangan anak itu (ADR 0014). */
+  private async canUseWallet(auth: AuthContext, studentId: string) {
+    if (auth.activeRole === 'STUDENT') return true;
+    if (auth.activeRole !== 'GUARDIAN' || !auth.personId) return false;
+    const now = new Date();
+    return (await this.prisma.studentGuardian.count({ where: { studentId, guardian: { personId: auth.personId }, status: 'VERIFIED', canViewFinance: true, validFrom: { lte: now }, OR: [{ validUntil: null }, { validUntil: { gt: now } }] } })) > 0;
+  }
+
   async place(auth: AuthContext, input: z.infer<typeof PlaceOrderSchema>, meta: RequestMeta, now = new Date()) {
     const existing = await this.prisma.canteenOrder.findUnique({ where: { orderedById_idempotencyKey: { orderedById: auth.userId, idempotencyKey: input.idempotencyKey } }, select: { id: true } });
     if (existing) return { id: existing.id };
     const studentId = await this.orderingStudent(auth, input.studentId);
+    const wallet = input.paymentMethod === 'WALLET';
+    if (wallet && !(await this.canUseWallet(auth, studentId))) throw new ForbiddenException('Saldo kantin anak ini hanya dapat dipakai wali yang punya akses keuangan. Pilih bayar tunai di kios.');
     const { today, time } = await this.clock(auth.schoolId, now);
     if (!(await isSchoolDay(this.prisma, auth.schoolId, today))) throw conflict('Hari ini bukan hari sekolah; kantin tidak menerima pesanan.');
     const window = await this.prisma.canteenPickupWindow.findFirst({ where: { id: input.windowId, schoolId: auth.schoolId, isActive: true } });
@@ -490,10 +502,19 @@ export class CanteenService {
           data: {
             schoolId: auth.schoolId, tenantId: tenant.id, studentId, orderedById: auth.userId, date: toDbDate(today), windowId: window.id,
             seq: (last._max.seq ?? 0) + 1, total: lines.reduce((s, l) => s + l.unitPrice * l.quantity, 0), idempotencyKey: input.idempotencyKey,
-            lines: { create: lines },
+            paymentMethod: input.paymentMethod, lines: { create: lines },
           },
         });
-        await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'canteen.order_place', entityType: 'canteen_order', entityId: row.id, requestId: meta.requestId, metadata: { studentId, tenantId: tenant.id, windowId: window.id, total: row.total } }, tx);
+        if (wallet) {
+          await lockStudents(tx, [studentId]);
+          if (auth.activeRole === 'STUDENT') {
+            const limit = (await tx.canteenWallet.findUnique({ where: { studentId }, select: { dailyLimit: true } }))?.dailyLimit;
+            // Pesanan baru sudah tersimpan, jadi ikut terhitung di belanja hari ini.
+            if (limit && (await walletSpentToday(tx, studentId, today)) > limit) throw conflict(`Pesanan ini melewati batas belanja harian dari orang tua (Rp${limit.toLocaleString('id-ID')}). Pilih bayar tunai di kios.`);
+          }
+          await walletMove(tx, { schoolId: auth.schoolId, studentId, kind: 'ORDER', amount: -row.total, orderId: row.id, createdById: auth.userId }, `Saldo kantin tidak cukup (saldo Rp${(await walletBalance(tx, studentId)).toLocaleString('id-ID')}, pesanan Rp${row.total.toLocaleString('id-ID')}). Pilih bayar tunai di kios.`);
+        }
+        await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'canteen.order_place', entityType: 'canteen_order', entityId: row.id, requestId: meta.requestId, metadata: { studentId, tenantId: tenant.id, windowId: window.id, total: row.total, paymentMethod: input.paymentMethod } }, tx);
         return row;
       });
       return { id: order.id, number: this.number(tenant.code, order.seq) };
@@ -507,14 +528,17 @@ export class CanteenService {
   async mine(auth: AuthContext, studentId?: string, now = new Date()): Promise<MyCanteen> {
     const sid = await this.orderingStudent(auth, studentId);
     const { today, time } = await this.clock(auth.schoolId, now);
-    const [student, menu, rows] = await Promise.all([
+    const [student, menu, rows, canWallet] = await Promise.all([
       this.prisma.student.findUniqueOrThrow({ where: { id: sid }, select: { id: true, person: { select: { fullName: true } } } }),
       this.todayMenu(auth, now),
       this.prisma.canteenOrder.findMany({ where: { studentId: sid, date: { gte: toDbDate(addDays(today, -14)) } }, include: ORDER_INCLUDE, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }] }),
+      this.canUseWallet(auth, sid),
     ]);
     const cls = await this.classes([sid], today);
+    const w = canWallet ? await this.prisma.canteenWallet.findUnique({ where: { studentId: sid }, select: { balance: true, dailyLimit: true } }) : null;
     return {
       student: { id: student.id, fullName: student.person.fullName },
+      wallet: canWallet ? { balance: w?.balance ?? 0, dailyLimit: w?.dailyLimit ?? null, spentToday: await walletSpentToday(this.prisma, sid, today), limitApplies: auth.activeRole === 'STUDENT' } : null,
       menu,
       orders: rows.map((o) => this.orderView(o, cls, { today, time, canCancel: (x) => x.status === 'PLACED' && fromDbDate(x.date) === today && time < x.window.orderCutoff })),
     };
@@ -536,14 +560,17 @@ export class CanteenService {
       if (o.status !== 'PLACED' && o.status !== 'READY') throw conflict('Pesanan ini sudah selesai atau dibatalkan.');
     }
     await this.prisma.$transaction(async (tx) => {
+      if (o.paymentMethod === 'WALLET') await lockStudents(tx, [o.studentId]);
       const n = await tx.canteenOrder.updateMany({ where: { id, status: o.status }, data: { status: 'CANCELLED', cancelReason: input.reason, cancelledById: auth.userId, cancelledAt: new Date() } });
       if (!n.count) throw conflict('Pesanan berubah; muat ulang halaman.');
+      // FR-42.5: pesanan saldo yang batal langsung kembali ke saldo.
+      if (o.paymentMethod === 'WALLET') await walletMove(tx, { schoolId: auth.schoolId, studentId: o.studentId, kind: 'ORDER_RETURN', amount: o.total, orderId: id, note: input.reason ?? null, createdById: auth.userId });
       await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'canteen.order_cancel', entityType: 'canteen_order', entityId: id, requestId: meta.requestId, metadata: { reason: input.reason, byOrderer } }, tx);
       if (!byOrderer) {
         // FR-41.6: pemesan dan siswa diberi tahu bila kios membatalkan.
         const uids = [o.orderedById, o.student.person.user?.id].filter((u): u is string => !!u);
         await this.notifications.emit(tx, { schoolId: auth.schoolId, sourceEventId: `canteen.order_cancelled:${id}`, eventType: 'canteen.order_cancelled' },
-          uids.map((u) => ({ recipientId: u, title: `Pesanan ${this.number(o.tenant.code, o.seq)} dibatalkan ${o.tenant.name}`, body: input.reason ?? '', link: u === o.student.person.user?.id ? '/student/canteen' : '/guardian/canteen' })));
+          uids.map((u) => ({ recipientId: u, title: `Pesanan ${this.number(o.tenant.code, o.seq)} dibatalkan ${o.tenant.name}`, body: `${input.reason ?? ''}${o.paymentMethod === 'WALLET' ? ` · Rp${o.total.toLocaleString('id-ID')} kembali ke saldo kantin` : ''}`, link: u === o.student.person.user?.id ? '/student/canteen' : '/guardian/canteen' })));
       }
     });
   }
@@ -636,7 +663,8 @@ export class CanteenService {
   /** Retensi: pesanan sebelum `before` dihapus; rekap jumlah per tenant per hari disimpan dulu di transaksi yang sama. */
   async purgeOld(schoolId: string, before: string) {
     return this.prisma.$transaction(async (tx) => {
-      const where = { schoolId, date: { lt: toDbDate(before) } };
+      // Pesanan saldo yang belum disetor dan dibayarkan ke kios tidak dihapus (ADR 0014).
+      const where: Prisma.CanteenOrderWhereInput = { schoolId, date: { lt: toDbDate(before) }, OR: [{ paymentMethod: 'CASH' }, { status: 'CANCELLED' }, { settlement: { paidOn: { not: null } } }] };
       const orders = await tx.canteenOrder.findMany({ where, select: { tenantId: true, date: true, status: true, total: true, lines: { select: { name: true, quantity: true } } } });
       if (!orders.length) return 0;
       for (const [key, r] of dailyRecaps(orders)) {

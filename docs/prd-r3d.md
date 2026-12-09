@@ -2,7 +2,7 @@
 
 Rincian kebutuhan tahap **R3d** untuk Elvara School Ecosystem: menu dan pesan-ambil kantin, serta antar-jemput sekolah dengan pencatatan naik/turun siswa. Dokumen ini melanjutkan [PRD R3](prd-r3.md) bagian 2. Dasar rancangan: modul [kantin dan layanan](canteen_school_services.md), [transportasi](transportation_management.md), [keuangan](finance_payment_management.md) (hanya untuk R3d-2), `architecture_blueprint/04_dashboards_roles.md` (beranda 13 Transportasi dan 14 Kantin) dan `06_database_domain_tables.md` bagian B–C.
 
-- **Status:** R3d-1 sudah dibangun dengan default D17 ([ADR 0011](adr/0011-r3d-kantin-transportasi.md)), termasuk lanjutan 8 Desember 2026: foto menu, rekap yang tetap setelah retensi, notifikasi naik/turun yang bisa dimatikan wali (FR-41.1), usulan halte (FR-39.5), dan pengemudi berakun. R3d-2 (pembayaran) menunggu R3c.
+- **Status:** R3d-1 sudah dibangun dengan default D17 ([ADR 0011](adr/0011-r3d-kantin-transportasi.md)), termasuk lanjutan 8 Desember 2026: foto menu, rekap yang tetap setelah retensi, notifikasi naik/turun yang bisa dimatikan wali (FR-41.1), usulan halte (FR-39.5), dan pengemudi berakun. R3d-2 (pembayaran) dibangun 9 Desember 2026 dengan [ADR 0014](adr/0014-r3d2-saldo-kantin-tagihan-antar-jemput.md): saldo kantin prabayar dan tagihan antar-jemput bulanan.
 - **Tanggal:** 3 Desember 2026
 - **Syarat mulai:** D14 diputuskan: sekolah pilot memakai kantin dan antar-jemput (3 Desember 2026). **R3d-1** dapat dimulai dengan default D17 di bagian 3. **R3d-2** (pembayaran) dapat dirinci setelah R3c dibangun 9 Desember 2026 (D5: pembayaran manual, [ADR 0013](adr/0013-d5-keuangan-manual.md)).
 
@@ -13,7 +13,7 @@ Rincian kebutuhan tahap **R3d** untuk Elvara School Ecosystem: menu dan pesan-am
 3. Sekolah mengelola **rute antar-jemput, halte, kendaraan, dan pendamping**, serta pendaftaran siswa dengan kapasitas kursi yang dijaga.
 4. Pendamping mencatat **naik dan turun setiap siswa** dari ponsel; wali tahu anaknya sudah naik dan sudah turun, dan **tidak ada perjalanan yang ditutup selama masih ada siswa yang belum turun**.
 
-**Di luar R3d:** dompet atau saldo siswa, top-up, pembayaran online, dan refund (R3d-2 setelah R3c); pelacakan GPS kendaraan (D7, D10); aplikasi pengemudi native; stok bahan dan pembukuan kantin; katalog permintaan layanan nonakademik (`service_request`); data alergi atau kesehatan siswa (UKS, R4d). R3d tidak menggantikan SOP darurat: siswa hilang, kecelakaan, atau kendaraan mogok tetap ditangani lewat telepon dan prosedur sekolah lebih dulu, lalu dicatat.
+**Di luar R3d:** pembayaran online lewat gateway (saldo kantin dan tagihan antar-jemput ada di R3d-2, bagian 5); pelacakan GPS kendaraan (D7, D10); aplikasi pengemudi native; stok bahan dan pembukuan kantin; katalog permintaan layanan nonakademik (`service_request`); data alergi atau kesehatan siswa (UKS, R4d). R3d tidak menggantikan SOP darurat: siswa hilang, kecelakaan, atau kendaraan mogok tetap ditangani lewat telepon dan prosedur sekolah lebih dulu, lalu dicatat.
 
 ## 2. Tahap R3d
 
@@ -153,15 +153,21 @@ Semua notifikasi dalam aplikasi (ADR 0003). Notifikasi ke wali hanya tentang ana
 
 Semua angka mengikuti FR-8.8 (definisi, sumber, waktu pembaruan) dan dapat diklik ke daftar asalnya.
 
-## 5. Kebutuhan R3d-2 (setelah R3c)
+## 5. Kebutuhan R3d-2 (pembayaran)
 
-Dirinci ulang setelah D5 diputuskan dan R3c dibangun.
+Diputuskan 9 Desember 2026 di atas R3c ([ADR 0014](adr/0014-r3d2-saldo-kantin-tagihan-antar-jemput.md)): saldo kantin prabayar, tarif antar-jemput pulang-pergi dan satu arah, dan tagihan penuh bila aktif minimal satu hari sekolah dalam bulan itu.
 
 | ID | Kebutuhan | Prioritas |
 | --- | --- | --- |
-| FR-42.1 | Tarif antar-jemput per rute/arah menjadi **komponen biaya** R3c; pendaftaran yang disetujui membuat tagihan per periode, dihitung prorata sesuai aturan D5. | Menunggu R3c |
-| FR-42.2 | Pembayaran pesanan kantin non-tunai lewat metode yang diputuskan D5; pesanan menyimpan referensi pembayaran, uang dicatat di modul keuangan. | Menunggu R3c |
-| FR-42.3 | Pesanan non-tunai yang dibatalkan atau tidak tersedia dikembalikan lewat alur refund R3c. | Menunggu R3c |
+| FR-42.1 | Koordinator transportasi mengisi **tarif bulanan** pulang-pergi dan satu arah per rute. Wali melihat tarif saat mendaftar. | Must |
+| FR-42.2 | TU menerbitkan **tagihan antar-jemput** per bulan dengan pratinjau: siswa dengan pendaftaran disetujui yang aktif minimal satu hari sekolah di bulan itu, tarif menurut arah (tertinggi bila lebih dari satu pendaftaran), keringanan R3c diterapkan, satu tagihan per siswa per bulan. Rute tanpa tarif dan siswa yang sudah ditagih dilewati dengan alasan. | Must |
+| FR-42.3 | **Saldo kantin**: wali berhak mengirim konfirmasi transfer isi saldo (diverifikasi TU) dan TU dapat mencatat isi saldo tunai; keduanya bernomor kuitansi dan tidak dipakai untuk tagihan. | Must |
+| FR-42.4 | Pemesan memilih **bayar tunai di kios** atau **saldo kantin**. Saldo dipotong saat memesan; saldo kurang atau melewati batas harian ditolak API. Kios melihat pesanan yang sudah dibayar dengan saldo. | Must |
+| FR-42.5 | Pesanan saldo yang **dibatalkan** pemesan atau kios otomatis dikembalikan ke saldo; pesanan tidak diambil tetap terpotong. | Must |
+| FR-42.6 | Wali berhak melihat saldo dan riwayat mutasi anak, serta menetapkan **batas belanja harian** untuk pesanan yang dibuat siswa sendiri. Siswa melihat saldonya. | Should |
+| FR-42.7 | **Refund saldo** dan pembatalan isi saldo lewat alur persetujuan kepala sekolah R3c; nominal tidak melebihi saldo. | Must |
+| FR-42.8 | TU membuat **setoran ke kios** untuk pesanan saldo per tenant sampai tanggal tertentu dan menandainya dibayarkan; kios melihat setoran dan nilai yang belum disetor. | Must |
+| FR-42.9 | Laporan keuangan menampilkan isi saldo diterima, saldo kantin beredar, setoran dibayarkan, dan nilai belum disetor, dengan definisi tiap angka. | Should |
 
 ## 6. Hak akses
 

@@ -14,7 +14,7 @@ async function Content({ searchParams }: PageProps<"/student/canteen">) {
 export default function Page(props: PageProps<"/student/canteen">) {
   return (
     <>
-      <PageHeader title="Kantin" description="Pesan sebelum batas waktu, ambil di kios saat istirahat, bayar tunai." />
+      <PageHeader title="Kantin" description="Pesan sebelum batas waktu, ambil di kios saat istirahat, bayar dengan saldo kantin atau tunai." />
       <Suspense fallback={<LoadingBlock rows={6} />}><Content {...props} /></Suspense>
     </>
   );

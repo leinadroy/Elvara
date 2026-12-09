@@ -1121,6 +1121,34 @@ async function main() {
     await prisma.financeSequence.createMany({ data: [{ schoolId: school.id, kind: 'TG', year: yr, last: tg }, { schoolId: school.id, kind: 'KW', year: yr, last: kw }] });
   }
 
+  // R3d-2 (ADR 0014): tarif antar-jemput, jenis biaya antar-jemput, dan saldo kantin Andi (isi tunai + satu pesanan saldo).
+  if (!(await prisma.canteenWallet.findFirst({ where: { schoolId: school.id } }))) {
+    const t0 = todayIn(school.timezone);
+    const yr = Number(t0.slice(0, 4));
+    const stafId = (await prisma.user.findUniqueOrThrow({ where: { email: 'staf@smartschool.test' } })).id;
+    await prisma.transportRoute.updateMany({ where: { schoolId: school.id, code: 'U1', feeRoundTrip: null }, data: { feeRoundTrip: 450000, feeOneWay: 275000 } });
+    await prisma.transportRoute.updateMany({ where: { schoolId: school.id, code: { not: 'U1' }, feeRoundTrip: null }, data: { feeRoundTrip: 400000, feeOneWay: 250000 } });
+    if (!(await prisma.feeItem.findFirst({ where: { schoolId: school.id, category: 'TRANSPORT' } }))) {
+      await prisma.feeItem.create({ data: { schoolId: school.id, code: 'ANTAR', name: 'Antar-jemput', category: 'TRANSPORT', description: 'Iuran bulanan antar-jemput sekolah, menurut rute dan arah.' } });
+    }
+    const andi = studentIds[0]!;
+    const seqRow = await prisma.financeSequence.upsert({ where: { schoolId_kind_year: { schoolId: school.id, kind: 'KW', year: yr } }, create: { schoolId: school.id, kind: 'KW', year: yr, last: 1 }, update: { last: { increment: 1 } } });
+    const topupOn = addDays(t0, -6);
+    const topup = await prisma.payment.create({
+      data: { schoolId: school.id, purpose: 'CANTEEN_TOPUP', number: `KW-${yr}-${String(seqRow.last).padStart(5, '0')}`, studentId: andi, channel: 'CASH', source: 'STAFF', status: 'CONFIRMED', amount: 100000, paidOn: d(topupOn), payerName: 'Wali Contoh', submittedById: stafId, confirmedById: stafId, confirmedAt: d(topupOn), idempotencyKey: 'seed-topup-andi' },
+    });
+    let balance = 100000;
+    await prisma.canteenWalletEntry.create({ data: { schoolId: school.id, studentId: andi, kind: 'TOPUP', amount: 100000, balanceAfter: balance, paymentId: topup.id, createdById: stafId, createdAt: d(topupOn) } });
+    // Pesanan Andi kemarin yang sudah diambil dibayar dengan saldo.
+    const paid = await prisma.canteenOrder.findFirst({ where: { schoolId: school.id, studentId: andi, status: 'PICKED_UP', date: { lt: d(t0) } }, orderBy: { date: 'desc' } });
+    if (paid) {
+      await prisma.canteenOrder.update({ where: { id: paid.id }, data: { paymentMethod: 'WALLET' } });
+      balance -= paid.total;
+      await prisma.canteenWalletEntry.create({ data: { schoolId: school.id, studentId: andi, kind: 'ORDER', amount: -paid.total, balanceAfter: balance, orderId: paid.id, createdById: paid.orderedById, createdAt: paid.createdAt } });
+    }
+    await prisma.canteenWallet.create({ data: { studentId: andi, schoolId: school.id, balance, dailyLimit: 25000 } });
+  }
+
   console.log(`Seed selesai: ${school.name}. Akun contoh memakai kata sandi dari prisma/seed.ts (DEV_PASSWORD).`);
 }
 

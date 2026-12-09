@@ -84,6 +84,7 @@ import {
   userNames,
   type Tx,
 } from './finance-common.js';
+import { walletBalance, walletMove, walletView } from './wallet-ledger.js';
 
 const rp = (n: number) => `Rp${n.toLocaleString('id-ID')}`;
 const TX_LONG = { timeout: 120_000, maxWait: 20_000 };
@@ -299,7 +300,7 @@ export class FinanceService {
   async batches(auth: AuthContext): Promise<BillingBatchView[]> {
     const rows = await this.prisma.billingBatch.findMany({ where: { schoolId: auth.schoolId }, include: { plan: { select: { id: true, name: true } } }, orderBy: { createdAt: 'desc' }, take: 50 });
     const name = await userNames(this.prisma, rows.map((r) => r.createdById));
-    return rows.map((r) => ({ id: r.id, plan: r.plan, period: r.period, periodLabel: periodLabel(r.period), dueDate: fromDbDate(r.dueDate), invoiceCount: r.invoiceCount, totalAmount: r.totalAmount, createdBy: name(r.createdById) ?? '—', createdAt: r.createdAt.toISOString() }));
+    return rows.map((r) => ({ id: r.id, plan: r.plan, label: r.plan?.name ?? r.label ?? 'Antar-jemput', period: r.period, periodLabel: periodLabel(r.period), dueDate: fromDbDate(r.dueDate), invoiceCount: r.invoiceCount, totalAmount: r.totalAmount, createdBy: name(r.createdById) ?? '—', createdAt: r.createdAt.toISOString() }));
   }
 
   /** Tagihan satuan untuk satu siswa (FR-44.4). Keringanan untuk jenis biaya itu ikut diterapkan. */
@@ -480,20 +481,25 @@ export class FinanceService {
     if (input.paidOn > today) throw validationFailed('Tanggal bayar tidak boleh setelah hari ini.', { paidOn: ['Setelah hari ini.'] });
     const student = await this.ownStudent(auth, input.studentId);
     await assertPeriodOpen(this.prisma, auth.schoolId, input.paidOn, 'Pembayaran');
-    const preferred = await this.checkPreferredInvoice(this.prisma, input.studentId, input.invoiceId);
+    const topup = input.purpose === 'CANTEEN_TOPUP';
+    const preferred = topup ? null : await this.checkPreferredInvoice(this.prisma, input.studentId, input.invoiceId);
     try {
       return await this.prisma.$transaction(async (tx) => {
         await lockStudents(tx, [input.studentId]);
         const number = await nextNumber(tx, auth.schoolId, 'KW', year);
         const p = await tx.payment.create({
           data: {
-            schoolId: auth.schoolId, number, studentId: input.studentId, channel: input.channel, source: 'STAFF', status: 'CONFIRMED', amount: input.amount, paidOn: toDbDate(input.paidOn),
+            schoolId: auth.schoolId, number, purpose: input.purpose, studentId: input.studentId, channel: input.channel, source: 'STAFF', status: 'CONFIRMED', amount: input.amount, paidOn: toDbDate(input.paidOn),
             externalRef: input.externalRef, payerName: input.payerName, note: input.note, preferredInvoiceId: preferred, submittedById: auth.userId, idempotencyKey: input.idempotencyKey, confirmedAt: new Date(), confirmedById: auth.userId,
           },
         });
-        const allocated = await allocatePayment(tx, p.id, preferred);
-        await this.notifyGuardians(tx, auth.schoolId, input.studentId, `finance.payment_confirmed:${p.id}`, 'finance.payment_confirmed', `Pembayaran diterima: ${number}`, `${student.person.fullName} · ${rp(input.amount)}${input.amount > allocated ? ` · saldo ${rp(input.amount - allocated)}` : ''}`, `/guardian/finance/payments/${p.id}/receipt`);
-        await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'finance.payment_record', entityType: 'payment', entityId: p.id, requestId: meta.requestId, metadata: { studentId: input.studentId, channel: input.channel, amount: input.amount, paidOn: input.paidOn, allocated } }, tx);
+        const allocated = topup ? 0 : await allocatePayment(tx, p.id, preferred);
+        const entry = topup ? await walletMove(tx, { schoolId: auth.schoolId, studentId: input.studentId, kind: 'TOPUP', amount: input.amount, paymentId: p.id, createdById: auth.userId }) : null;
+        const body = topup
+          ? `${student.person.fullName} · isi saldo kantin ${rp(input.amount)} · saldo ${rp(entry!.balanceAfter)}`
+          : `${student.person.fullName} · ${rp(input.amount)}${input.amount > allocated ? ` · saldo ${rp(input.amount - allocated)}` : ''}`;
+        await this.notifyGuardians(tx, auth.schoolId, input.studentId, `finance.payment_confirmed:${p.id}`, 'finance.payment_confirmed', `Pembayaran diterima: ${number}`, body, `/guardian/finance/payments/${p.id}/receipt`);
+        await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'finance.payment_record', entityType: 'payment', entityId: p.id, requestId: meta.requestId, metadata: { studentId: input.studentId, channel: input.channel, amount: input.amount, paidOn: input.paidOn, purpose: input.purpose, allocated } }, tx);
         return { id: p.id, number };
       });
     } catch (err) {
@@ -516,9 +522,12 @@ export class FinanceService {
       const number = await nextNumber(tx, auth.schoolId, 'KW', year);
       const n = await tx.payment.updateMany({ where: { id, status: 'PENDING' }, data: { status: 'CONFIRMED', number, confirmedAt: new Date(), confirmedById: auth.userId } });
       if (!n.count) throw conflict('Konfirmasi ini sudah diproses. Muat ulang halaman.');
-      const preferred = p.preferredInvoiceId ? await tx.invoice.findFirst({ where: { id: p.preferredInvoiceId, status: { in: OPEN_STATUSES } }, select: { id: true } }) : null;
-      const allocated = await allocatePayment(tx, id, preferred?.id);
-      await this.notifyGuardians(tx, auth.schoolId, p.studentId, `finance.payment_confirmed:${id}`, 'finance.payment_confirmed', `Transfer diterima: ${number}`, `${rp(p.amount)}${p.amount > allocated ? ` · saldo ${rp(p.amount - allocated)}` : ''}`, `/guardian/finance/payments/${id}/receipt`);
+      const topup = p.purpose === 'CANTEEN_TOPUP';
+      const preferred = !topup && p.preferredInvoiceId ? await tx.invoice.findFirst({ where: { id: p.preferredInvoiceId, status: { in: OPEN_STATUSES } }, select: { id: true } }) : null;
+      const allocated = topup ? 0 : await allocatePayment(tx, id, preferred?.id);
+      const entry = topup ? await walletMove(tx, { schoolId: auth.schoolId, studentId: p.studentId, kind: 'TOPUP', amount: p.amount, paymentId: id, createdById: auth.userId }) : null;
+      const body = topup ? `Isi saldo kantin ${rp(p.amount)} · saldo ${rp(entry!.balanceAfter)}` : `${rp(p.amount)}${p.amount > allocated ? ` · saldo ${rp(p.amount - allocated)}` : ''}`;
+      await this.notifyGuardians(tx, auth.schoolId, p.studentId, `finance.payment_confirmed:${id}`, 'finance.payment_confirmed', `Transfer diterima: ${number}`, body, `/guardian/finance/payments/${id}/receipt`);
       await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'finance.payment_verify', entityType: 'payment', entityId: id, requestId: meta.requestId, metadata: { amount: p.amount, allocated } }, tx);
     });
   }
@@ -539,6 +548,7 @@ export class FinanceService {
     if (p.status !== 'CONFIRMED') throw conflict('Hanya pembayaran terkonfirmasi yang dapat dibatalkan.');
     if (p.voidRequestedAt) throw conflict('Pembatalan pembayaran ini sudah diajukan.');
     if (await this.prisma.refund.count({ where: { paymentId: id, status: { not: 'REJECTED' } } })) throw conflict('Pembayaran yang punya refund tidak dapat dibatalkan.');
+    if (p.purpose === 'CANTEEN_TOPUP' && (await walletBalance(this.prisma, p.studentId)) < p.amount) throw conflict('Saldo kantin siswa sudah lebih kecil dari isi saldo ini (sebagian sudah dipakai). Pembatalan tidak dapat diajukan; gunakan refund untuk sisa saldo.');
     await this.prisma.$transaction(async (tx) => {
       const n = await tx.payment.updateMany({ where: { id, status: 'CONFIRMED', voidRequestedAt: null }, data: { voidReason: reason, voidRequestedById: auth.userId, voidRequestedAt: new Date() } });
       if (!n.count) throw conflict('Pembayaran ini baru saja berubah. Muat ulang halaman.');
@@ -580,16 +590,16 @@ export class FinanceService {
     const { today } = await this.clock(auth.schoolId);
     if (input.paidOn > today) throw validationFailed('Tanggal transfer tidak boleh setelah hari ini.', { paidOn: ['Setelah hari ini.'] });
     if (input.paidOn < addDays(today, -90)) throw validationFailed('Transfer lebih dari 90 hari lalu: hubungi tata usaha.', { paidOn: ['Terlalu lama.'] });
-    const preferred = await this.checkPreferredInvoice(this.prisma, input.studentId, input.invoiceId);
+    const preferred = input.purpose === 'CANTEEN_TOPUP' ? null : await this.checkPreferredInvoice(this.prisma, input.studentId, input.invoiceId);
     const pending = await this.prisma.payment.count({ where: { studentId: input.studentId, status: 'PENDING' } });
     if (pending >= 5) throw conflict('Masih ada 5 konfirmasi yang menunggu verifikasi untuk anak ini. Tunggu tata usaha memeriksanya.');
     try {
       return await this.prisma.$transaction(async (tx) => {
         const p = await tx.payment.create({
-          data: { schoolId: auth.schoolId, studentId: input.studentId, channel: 'BANK_TRANSFER', source: 'GUARDIAN', status: 'PENDING', amount: input.amount, paidOn: toDbDate(input.paidOn), externalRef: input.externalRef, payerName: input.payerName, note: input.note, preferredInvoiceId: preferred, submittedById: auth.userId, idempotencyKey: input.idempotencyKey },
+          data: { schoolId: auth.schoolId, purpose: input.purpose, studentId: input.studentId, channel: 'BANK_TRANSFER', source: 'GUARDIAN', status: 'PENDING', amount: input.amount, paidOn: toDbDate(input.paidOn), externalRef: input.externalRef, payerName: input.payerName, note: input.note, preferredInvoiceId: preferred, submittedById: auth.userId, idempotencyKey: input.idempotencyKey },
           include: { student: { select: { person: { select: { fullName: true } } } } },
         });
-        await this.notifyRoles(tx, auth.schoolId, ['ADMIN', 'STAFF'], auth.userId, `finance.transfer_submitted:${p.id}`, 'finance.transfer_submitted', `Konfirmasi transfer baru: ${p.student.person.fullName}`, `${rp(input.amount)} · ${input.paidOn} · ${input.payerName}`, `/finance/payments/${p.id}`);
+        await this.notifyRoles(tx, auth.schoolId, ['ADMIN', 'STAFF'], auth.userId, `finance.transfer_submitted:${p.id}`, 'finance.transfer_submitted', `${input.purpose === 'CANTEEN_TOPUP' ? 'Konfirmasi isi saldo kantin' : 'Konfirmasi transfer baru'}: ${p.student.person.fullName}`, `${rp(input.amount)} · ${input.paidOn} · ${input.payerName}`, `/finance/payments/${p.id}`);
         await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'finance.transfer_confirm', entityType: 'payment', entityId: p.id, requestId: meta.requestId, metadata: { studentId: input.studentId, amount: input.amount, paidOn: input.paidOn } }, tx);
         return { id: p.id };
       });
@@ -650,7 +660,7 @@ export class FinanceService {
     return {
       paymentId: p.id, number: p.number, school, student: studentRef(p.student), paidOn: fromDbDate(p.paidOn), amount: p.amount, channel: p.channel, externalRef: p.externalRef, payerName: p.payerName,
       confirmedAt: p.confirmedAt.toISOString(), receivedBy: name(p.confirmedById) ?? '—', allocations: p.allocations.map((a) => ({ invoiceNumber: a.invoice.number, title: a.invoice.title, amount: a.amount })),
-      credit: p.status === 'CONFIRMED' ? Math.max(0, p.amount - x.allocated - x.refunded) : 0, status: p.status,
+      credit: p.status === 'CONFIRMED' && p.purpose === 'INVOICE' ? Math.max(0, p.amount - x.allocated - x.refunded) : 0, status: p.status, purpose: p.purpose,
     };
   }
 
@@ -704,9 +714,12 @@ export class FinanceService {
     const row = await this.prisma.$transaction(async (tx) => {
       await lockStudents(tx, [p.studentId]);
       const c = (await paymentCredits(tx, [p.id])).get(p.id)!;
-      const credit = p.amount - c.allocated - c.refunded;
-      if (input.amount > credit) throw validationFailed(`Refund melebihi saldo pembayaran ini (${rp(Math.max(0, credit))}).`, { amount: ['Melebihi saldo.'] });
+      const topup = p.purpose === 'CANTEEN_TOPUP';
+      // Isi saldo kantin: tidak melebihi sisa pembayaran itu dan saldo kantin saat ini (ADR 0014).
+      const credit = topup ? Math.min(p.amount - c.refunded, await walletBalance(tx, p.studentId)) : p.amount - c.allocated - c.refunded;
+      if (input.amount > credit) throw validationFailed(`Refund melebihi ${topup ? 'saldo kantin yang dapat dikembalikan dari isi saldo ini' : 'saldo pembayaran ini'} (${rp(Math.max(0, credit))}).`, { amount: ['Melebihi saldo.'] });
       const r = await tx.refund.create({ data: { schoolId: auth.schoolId, paymentId: p.id, amount: input.amount, method: input.method, reason: input.reason, requestedById: auth.userId } });
+      if (topup) await walletMove(tx, { schoolId: auth.schoolId, studentId: p.studentId, kind: 'REFUND', amount: -input.amount, paymentId: p.id, refundId: r.id, note: input.reason, createdById: auth.userId });
       await this.notifyRoles(tx, auth.schoolId, ['MANAGEMENT'], auth.userId, `finance.approval_pending:refund:${r.id}`, 'finance.approval_pending', `Persetujuan refund ${rp(input.amount)}`, `Dari ${p.number}: ${input.reason}`, '/finance/approvals');
       await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'finance.refund_request', entityType: 'refund', entityId: r.id, requestId: meta.requestId, metadata: { paymentId: p.id, amount: input.amount, method: input.method, reason: input.reason } }, tx);
       return r;
@@ -804,6 +817,7 @@ export class FinanceService {
             await tx.invoice.update({ where: { id: a.invoiceId }, data: { status: 'CANCELLED', cancelledAt: new Date() } });
             // Rencana dan periode ini dapat ditagih ulang; tagihan lama tetap tercatat.
             await tx.feeAssessment.deleteMany({ where: { invoiceId: a.invoiceId } });
+            await tx.transportCharge.deleteMany({ where: { invoiceId: a.invoiceId } });
             await refreshInvoice(tx, a.invoiceId);
             await this.notifyGuardians(tx, auth.schoolId, a.invoice.studentId, `finance.invoice_cancelled:${a.invoiceId}`, 'finance.invoice_cancelled', `Tagihan ${a.invoice.number} dibatalkan`, 'Pembayaran yang sudah masuk untuk tagihan ini menjadi saldo.', `/guardian/finance/invoices/${a.invoiceId}`);
           }
@@ -815,12 +829,14 @@ export class FinanceService {
     }
 
     if (kind === 'refund') {
-      const r = await this.prisma.refund.findFirst({ where: { id, schoolId: auth.schoolId }, include: { payment: { select: { id: true, number: true } } } });
+      const r = await this.prisma.refund.findFirst({ where: { id, schoolId: auth.schoolId }, include: { payment: { select: { id: true, number: true, purpose: true, studentId: true } } } });
       if (!r) throw new NotFoundException('Pengajuan tidak ditemukan.');
       assertNotSelf(r.requestedById, auth.userId);
       await this.prisma.$transaction(async (tx) => {
+        if (r.payment.purpose === 'CANTEEN_TOPUP') await lockStudents(tx, [r.payment.studentId]);
         const n = await tx.refund.updateMany({ where: { id, status: 'PENDING' }, data: { status: approve ? 'APPROVED' : 'REJECTED', ...decided } });
         if (!n.count) throw conflict('Pengajuan ini sudah diputuskan. Muat ulang halaman.');
+        if (!approve && r.payment.purpose === 'CANTEEN_TOPUP') await walletMove(tx, { schoolId: auth.schoolId, studentId: r.payment.studentId, kind: 'REFUND_RETURN', amount: r.amount, paymentId: r.payment.id, refundId: id, createdById: auth.userId });
         await notifyRequester(tx, r.requestedById, `Refund ${rp(r.amount)} ${verdict}`, `/finance/payments/${r.payment.id}`);
         await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: `finance.refund_${approve ? 'approve' : 'reject'}`, entityType: 'refund', entityId: id, requestId: meta.requestId, metadata: { note: input.note } }, tx);
       });
@@ -838,6 +854,7 @@ export class FinanceService {
         if (await tx.refund.count({ where: { paymentId: id, status: { not: 'REJECTED' } } })) throw conflict('Pembayaran ini punya refund sehingga tidak dapat dibatalkan.');
         const n = await tx.payment.updateMany({ where: { id, status: 'CONFIRMED', voidRequestedAt: { not: null } }, data: { status: 'VOIDED', voidedAt: new Date(), voidDecidedById: auth.userId } });
         if (!n.count) throw conflict('Pengajuan ini sudah diputuskan. Muat ulang halaman.');
+        if (p.purpose === 'CANTEEN_TOPUP') await walletMove(tx, { schoolId: auth.schoolId, studentId: p.studentId, kind: 'VOID', amount: -p.amount, paymentId: id, note: p.voidReason, createdById: auth.userId }, 'Saldo kantin siswa sudah terpakai sebagian sehingga isi saldo ini tidak dapat dibatalkan. Tolak pengajuan ini; sisa saldo dapat direfund.');
         const allocs = await tx.paymentAllocation.findMany({ where: { paymentId: id, releasedAt: null }, select: { invoiceId: true } });
         await tx.paymentAllocation.updateMany({ where: { paymentId: id, releasedAt: null }, data: { releasedAt: new Date(), releasedReason: 'Pembayaran dibatalkan' } });
         for (const invoiceId of new Set(allocs.map((a) => a.invoiceId))) await refreshInvoice(tx, invoiceId);
@@ -902,12 +919,13 @@ export class FinanceService {
       select: { ...studentRefSelect(today), guardians: { where: { status: 'VERIFIED' }, select: { canViewFinance: true, guardian: { select: { person: { select: { fullName: true, user: { select: { status: true } } } } } } } } },
     });
     if (!s) throw new NotFoundException('Siswa tidak ditemukan.');
-    const [invoices, payments, discounts, refundRows, credit] = await Promise.all([
+    const [invoices, payments, discounts, refundRows, credit, wallet] = await Promise.all([
       this.prisma.invoice.findMany({ where: { studentId }, select: invoiceRowSelect(today), orderBy: [{ dueDate: 'desc' }, { number: 'desc' }] }),
       this.paymentRows({ studentId }, today),
       this.discountViews({ studentId }, today),
       this.prisma.refund.findMany({ where: { payment: { studentId } }, select: refundSelect(today), orderBy: { requestedAt: 'desc' } }),
       studentCredit(this.prisma, [studentId]),
+      walletView(this.prisma, studentId, today),
     ]);
     const name = await userNames(this.prisma, refundRows.flatMap((r) => [r.requestedById, r.decidedById]));
     const inv = invoices.map((i) => invoiceRow(i, today));
@@ -917,6 +935,7 @@ export class FinanceService {
       pending: payments.filter((p) => p.status === 'PENDING').reduce((n, p) => n + p.amount, 0),
       invoices: inv, payments, discounts, refunds: refundRows.map((r) => refundView(r, name)),
       guardians: s.guardians.map((g) => ({ fullName: g.guardian.person.fullName, canViewFinance: g.canViewFinance, hasAccount: g.guardian.person.user?.status === 'ACTIVE' })),
+      wallet,
     };
   }
 
@@ -927,15 +946,16 @@ export class FinanceService {
     const chosen = studentId ?? (ids.length === 1 ? ids[0] : undefined);
     if (!chosen || !ids.includes(chosen)) throw new ForbiddenException('Informasi keuangan anak ini belum dibuka untuk akun Anda. Hubungi tata usaha sekolah.');
     const { today } = await this.clock(auth.schoolId);
-    const [s, invoices, payments, credit, setting] = await Promise.all([
+    const [s, invoices, payments, credit, setting, wallet] = await Promise.all([
       this.prisma.student.findUniqueOrThrow({ where: { id: chosen }, select: studentRefSelect(today) }),
       this.prisma.invoice.findMany({ where: { studentId: chosen, OR: [{ status: { in: OPEN_STATUSES } }, { issuedAt: { gte: new Date(Date.now() - 400 * 86_400_000) } }] }, select: invoiceRowSelect(today), orderBy: [{ dueDate: 'desc' }] }),
       this.paymentRows({ studentId: chosen, OR: [{ status: { in: ['PENDING', 'CONFIRMED'] } }, { status: 'REJECTED', rejectedAt: { gte: new Date(Date.now() - 60 * 86_400_000) } }] }, today, { take: 50 }),
       studentCredit(this.prisma, [chosen]),
       this.settings(auth.schoolId),
+      walletView(this.prisma, chosen, today, 30),
     ]);
     const inv = invoices.map((i) => invoiceRow(i, today));
-    return { student: studentRef(s), outstanding: inv.reduce((n, i) => n + i.balance, 0), overdue: inv.filter((i) => i.overdue).reduce((n, i) => n + i.balance, 0), credit: credit.get(chosen) ?? 0, setting, invoices: inv, payments };
+    return { student: studentRef(s), outstanding: inv.reduce((n, i) => n + i.balance, 0), overdue: inv.filter((i) => i.overdue).reduce((n, i) => n + i.balance, 0), credit: credit.get(chosen) ?? 0, setting, invoices: inv, payments, wallet };
   }
 
   /** Detail tagihan untuk wali: tanpa alasan internal dan nama petugas. */
@@ -978,22 +998,26 @@ export class FinanceService {
   async counts(schoolId: string) {
     const tz = await schoolTz(this.prisma, schoolId);
     const today = localParts(new Date(), tz).date;
-    const [pending, unmatched, overdue, open] = await Promise.all([
+    const [pending, unmatched, overdue, open, unsettled] = await Promise.all([
       this.prisma.payment.count({ where: { schoolId, status: 'PENDING' } }),
       this.prisma.reconciliationMatch.count({ where: { schoolId, status: { in: ['UNMATCHED', 'AMOUNT_DIFF', 'DUPLICATE'] } } }),
       this.prisma.invoice.aggregate({ where: { schoolId, status: { in: OPEN_STATUSES }, dueDate: { lt: toDbDate(today) } }, _count: true, _sum: { total: true, reduction: true, paid: true } }),
       this.prisma.invoice.aggregate({ where: { schoolId, status: { in: OPEN_STATUSES } }, _count: true, _sum: { total: true, reduction: true, paid: true } }),
+      this.prisma.canteenOrder.aggregate({ where: { schoolId, paymentMethod: 'WALLET', status: { in: ['PICKED_UP', 'NOT_PICKED_UP'] }, settlementId: null }, _sum: { total: true } }),
     ]);
     const bal = (s: { total: number | null; reduction: number | null; paid: number | null }) => (s.total ?? 0) - (s.reduction ?? 0) - (s.paid ?? 0);
-    return { pending, unmatched, overdueCount: overdue._count, overdueAmount: bal(overdue._sum), openCount: open._count, outstanding: bal(open._sum) };
+    return { pending, unmatched, overdueCount: overdue._count, overdueAmount: bal(overdue._sum), openCount: open._count, outstanding: bal(open._sum), canteenUnsettled: unsettled._sum.total ?? 0 };
   }
 
   async guardianSummary(auth: AuthContext) {
     const ids = await this.guardianFinanceChildIds(auth);
     if (!ids.length) return null;
     const { today } = await this.clock(auth.schoolId);
-    const rows = await this.prisma.invoice.findMany({ where: { studentId: { in: ids }, status: { in: OPEN_STATUSES } }, select: { dueDate: true, total: true, reduction: true, paid: true } });
-    return { count: rows.length, amount: rows.reduce((n, r) => n + r.total - r.reduction - r.paid, 0), overdue: rows.filter((r) => fromDbDate(r.dueDate) < today).length };
+    const [rows, wallets] = await Promise.all([
+      this.prisma.invoice.findMany({ where: { studentId: { in: ids }, status: { in: OPEN_STATUSES } }, select: { dueDate: true, total: true, reduction: true, paid: true } }),
+      this.prisma.canteenWallet.aggregate({ where: { studentId: { in: ids } }, _sum: { balance: true }, _count: true }),
+    ]);
+    return { count: rows.length, amount: rows.reduce((n, r) => n + r.total - r.reduction - r.paid, 0), overdue: rows.filter((r) => fromDbDate(r.dueDate) < today).length, walletBalance: wallets._sum.balance ?? 0, hasWallet: wallets._count > 0 };
   }
 
   async report(auth: AuthContext, q: z.infer<typeof FinanceReportQuerySchema>): Promise<FinanceReport> {
@@ -1005,13 +1029,18 @@ export class FinanceService {
     const paidRange = { gte: toDbDate(from), lte: toDbDate(to) };
     const [invoices, confirmed, pending, refunds, reductions, open, transfersInRange, credit] = await Promise.all([
       this.prisma.invoice.findMany({ where: { schoolId: auth.schoolId, issuedAt: issued, status: { not: 'CANCELLED' } }, select: { total: true, reduction: true, paid: true, lines: { select: { feeItem: { select: { name: true } } }, take: 1 } } }),
-      this.prisma.payment.findMany({ where: { schoolId: auth.schoolId, status: 'CONFIRMED', paidOn: paidRange }, select: { id: true, channel: true, amount: true } }),
+      this.prisma.payment.findMany({ where: { schoolId: auth.schoolId, status: 'CONFIRMED', paidOn: paidRange }, select: { id: true, channel: true, amount: true, purpose: true } }),
       this.prisma.payment.aggregate({ where: { schoolId: auth.schoolId, status: 'PENDING' }, _count: true, _sum: { amount: true } }),
       this.prisma.refund.aggregate({ where: { schoolId: auth.schoolId, status: 'PAID', paidOn: paidRange }, _sum: { amount: true } }),
       this.prisma.invoiceAdjustment.aggregate({ where: { schoolId: auth.schoolId, kind: 'REDUCTION', status: 'APPROVED', decidedAt: issued }, _sum: { amount: true } }),
       this.prisma.invoice.findMany({ where: { schoolId: auth.schoolId, status: { in: OPEN_STATUSES } }, select: { dueDate: true, total: true, reduction: true, paid: true } }),
       this.prisma.payment.findMany({ where: { schoolId: auth.schoolId, status: 'CONFIRMED', channel: 'BANK_TRANSFER', paidOn: paidRange }, select: { id: true, matches: { where: { status: 'MATCHED' }, select: { id: true } } } }),
-      this.prisma.payment.findMany({ where: { schoolId: auth.schoolId, status: 'CONFIRMED' }, select: { id: true, amount: true } }),
+      this.prisma.payment.findMany({ where: { schoolId: auth.schoolId, status: 'CONFIRMED', purpose: 'INVOICE' }, select: { id: true, amount: true } }),
+    ]);
+    const [walletTotal, settledPaid, unsettled] = await Promise.all([
+      this.prisma.canteenWallet.aggregate({ where: { schoolId: auth.schoolId }, _sum: { balance: true } }),
+      this.prisma.canteenSettlement.aggregate({ where: { schoolId: auth.schoolId, paidOn: paidRange }, _sum: { amount: true } }),
+      this.prisma.canteenOrder.aggregate({ where: { schoolId: auth.schoolId, paymentMethod: 'WALLET', status: { in: ['PICKED_UP', 'NOT_PICKED_UP'] }, OR: [{ settlementId: null }, { settlement: { paidOn: null } }] }, _sum: { total: true } }),
     ]);
     const credits = await paymentCredits(this.prisma, credit.map((p) => p.id));
     const creditTotal = credit.reduce((n, p) => n + Math.max(0, p.amount - credits.get(p.id)!.allocated - credits.get(p.id)!.refunded), 0);
@@ -1044,6 +1073,10 @@ export class FinanceService {
         { key: 'refunds', label: 'Refund dibayarkan', value: refunds._sum.amount ?? 0, unit: 'Rp', definition: 'Refund yang ditandai sudah dibayarkan dengan tanggal pada rentang ini.' },
         { key: 'outstanding', label: 'Piutang saat ini', value: sum(open.map(bal)), unit: 'Rp', definition: 'Sisa semua tagihan yang belum lunas saat ini, tanpa melihat rentang tanggal.' },
         { key: 'credit', label: 'Saldo siswa saat ini', value: creditTotal, unit: 'Rp', definition: 'Lebih bayar yang belum dipakai tagihan atau direfund, semua siswa.' },
+        { key: 'canteen_topups', label: 'Isi saldo kantin diterima', value: sum(confirmed.filter((p) => p.purpose === 'CANTEEN_TOPUP').map((p) => p.amount)), unit: 'Rp', definition: 'Bagian dari dana terkonfirmasi pada rentang ini yang berupa isi saldo kantin (tidak dipakai untuk tagihan).' },
+        { key: 'canteen_wallets', label: 'Saldo kantin beredar', value: walletTotal._sum.balance ?? 0, unit: 'Rp', definition: 'Jumlah saldo kantin semua siswa saat ini: uang siswa yang dipegang sekolah dan belum dibelanjakan atau direfund.' },
+        { key: 'canteen_unsettled', label: 'Belum disetor ke kios', value: unsettled._sum.total ?? 0, unit: 'Rp', definition: 'Pesanan saldo yang sudah diambil atau tidak diambil, saat ini, yang belum masuk setoran atau setorannya belum dibayarkan ke kios.' },
+        { key: 'canteen_settled', label: 'Setoran kios dibayarkan', value: settledPaid._sum.amount ?? 0, unit: 'Rp', definition: 'Setoran pesanan saldo yang ditandai dibayarkan ke kios dengan tanggal pada rentang ini.' },
         { key: 'reconciled', label: 'Transfer tercocokkan', value: reconciled, unit: 'count', definition: `Transfer terkonfirmasi pada rentang ini yang sudah cocok dengan baris mutasi rekening (${reconciled} dari ${transfersInRange.length}).` },
       ],
       aging: [

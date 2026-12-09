@@ -59,7 +59,7 @@ async function Content({ searchParams }: PageProps<"/canteen/recap">) {
 export default function Page(props: PageProps<"/canteen/recap">) {
   return (
     <>
-      <PageHeader title="Rekap kantin" description="Nilai pesanan diambil hanya referensi; pembayaran tunai tidak dicatat Elvara." />
+      <PageHeader title="Rekap kantin" description="Nilai pesanan diambil hanya referensi; pembayaran tunai tidak dicatat Elvara. Pesanan saldo kantin disetorkan lewat Setoran saldo kantin." />
       <Suspense fallback={<LoadingBlock rows={6} />}><Content {...props} /></Suspense>
     </>
   );

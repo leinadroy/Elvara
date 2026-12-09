@@ -7,6 +7,7 @@ import {
   ADJUSTMENT_KIND_LABELS,
   AdjustmentSchema,
   ApprovalDecisionSchema,
+  DIRECTION_LABELS,
   DISCOUNT_KIND_LABELS,
   DiscountSchema,
   FEE_CATEGORY_LABELS,
@@ -16,6 +17,12 @@ import {
   FinanceSettingSchema,
   PAYMENT_CHANNEL_LABELS,
   PAYMENT_PROOF_MAX_MB,
+  PAYMENT_PURPOSE_LABELS,
+  SettlementCreateSchema,
+  SettlementPaidSchema,
+  TRANSPORT_SKIP_LABELS,
+  WALLET_TOPUP_MIN,
+  WalletLimitSchema,
   PeriodCloseSchema,
   RecordPaymentSchema,
   RefundPaidSchema,
@@ -33,6 +40,7 @@ import {
   type InvoiceRow,
   type ReconImportResult,
   type ReconRow,
+  type TransportBillingPreview,
 } from "@smart-school/contracts";
 import { ActionButton } from "@/components/actions";
 import { FileUploadButton } from "@/components/file-upload-button";
@@ -283,10 +291,11 @@ export function RecordPaymentForm({ studentId, openInvoices }: { studentId: stri
       className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
       fields={(e) => (
         <>
+          <SelectField name="purpose" label="Untuk" required errors={e} defaultValue="INVOICE" options={Object.entries(PAYMENT_PURPOSE_LABELS).map(([value, label]) => ({ value, label }))} description={`Isi saldo kantin (min. ${rupiah(WALLET_TOPUP_MIN)}) tidak dipakai untuk tagihan.`} />
           <SelectField name="channel" label="Cara bayar" required errors={e} defaultValue="CASH" options={Object.entries(PAYMENT_CHANNEL_LABELS).map(([value, label]) => ({ value, label }))} />
           <TextField name="amount" label="Nominal (Rp)" type="number" inputMode="numeric" required errors={e} defaultValue={openInvoices[0]?.balance} />
           <TextField name="paidOn" label="Tanggal bayar" type="date" required errors={e} defaultValue={todayLocal()} />
-          <SelectField name="invoiceId" label="Untuk tagihan" errors={e} options={invoiceOptions(openInvoices)} placeholder="Otomatis (jatuh tempo paling awal)" />
+          <SelectField name="invoiceId" label="Untuk tagihan" errors={e} options={invoiceOptions(openInvoices)} placeholder="Otomatis (jatuh tempo paling awal)" description="Diabaikan untuk isi saldo kantin." />
           <TextField name="externalRef" label="Referensi transfer" errors={e} description="Wajib untuk transfer: nomor referensi di mutasi bank." />
           <TextField name="payerName" label="Nama penyetor" errors={e} />
           <div className="sm:col-span-2 lg:col-span-3">
@@ -366,8 +375,10 @@ export function AdjustmentForm({ invoiceId }: { invoiceId: string }) {
 
 // ───────────── Pembayaran ─────────────
 
-export function PaymentActions({ id, status, voidRequested, credit, canManage, hasProof }: { id: string; status: string; voidRequested: boolean; credit: number; canManage: boolean; hasProof: boolean }) {
+export function PaymentActions({ id, status, voidRequested, credit, canManage, hasProof, topupRefundable = 0 }: { id: string; status: string; voidRequested: boolean; credit: number; canManage: boolean; hasProof: boolean; topupRefundable?: number }) {
   if (!canManage) return null;
+  const topup = topupRefundable > 0;
+  const refundCap = topup ? topupRefundable : credit;
   return (
     <div className="flex flex-wrap items-start gap-2">
       {status === "PENDING" && (
@@ -387,8 +398,8 @@ export function PaymentActions({ id, status, voidRequested, credit, canManage, h
           )}
         </Toggle>
       )}
-      {status === "CONFIRMED" && !voidRequested && credit > 0 && (
-        <Toggle label="Ajukan refund dari saldo">
+      {status === "CONFIRMED" && !voidRequested && refundCap > 0 && (
+        <Toggle label={topup ? "Ajukan refund saldo kantin" : "Ajukan refund dari saldo"}>
           {() => (
             <InlineForm
               path="/finance/refunds"
@@ -398,7 +409,7 @@ export function PaymentActions({ id, status, voidRequested, credit, canManage, h
               className="grid gap-3 sm:grid-cols-3"
               fields={(e) => (
                 <>
-                  <TextField name="amount" label={`Nominal (maks. ${rupiah(credit)})`} type="number" inputMode="numeric" required errors={e} defaultValue={credit} />
+                  <TextField name="amount" label={`Nominal (maks. ${rupiah(refundCap)})`} type="number" inputMode="numeric" required errors={e} defaultValue={refundCap} description={topup ? "Tidak melebihi saldo kantin siswa saat ini; saldo dipotong saat diajukan dan kembali bila ditolak." : undefined} />
                   <SelectField name="method" label="Cara pengembalian" required errors={e} defaultValue="BANK_TRANSFER" options={Object.entries(PAYMENT_CHANNEL_LABELS).map(([value, label]) => ({ value, label }))} />
                   <TextField name="reason" label="Alasan" required errors={e} />
                 </>
@@ -621,13 +632,13 @@ export function ReconRowActions({ row, canManage }: { row: ReconRow; canManage: 
 
 // ───────────── Portal wali ─────────────
 
-export function TransferConfirmForm({ studentId, invoices }: { studentId: string; invoices: InvoiceRow[] }) {
+export function TransferConfirmForm({ studentId, invoices, topup = false }: { studentId: string; invoices: InvoiceRow[]; topup?: boolean }) {
   const [key, setKey] = useState(newKey);
   const [created, setCreated] = useState<string | null>(null);
   if (created)
     return (
       <div role="status" className="flex flex-col gap-2 rounded-lg border bg-muted/30 p-3 text-sm">
-        <p className="font-medium">Konfirmasi terkirim. Tata usaha akan memeriksanya terhadap mutasi rekening sekolah.</p>
+        <p className="font-medium">Konfirmasi terkirim. Tata usaha akan memeriksanya terhadap mutasi rekening sekolah{topup ? "; saldo kantin bertambah setelah diverifikasi" : ""}.</p>
         <p>Lampirkan bukti transfer bila ada (opsional):</p>
         <FileUploadButton path={`/finance/payments/${created}/proof`} label="Unggah bukti transfer" maxMb={PAYMENT_PROOF_MAX_MB} hint={`JPG, PNG, atau PDF, maks. ${PAYMENT_PROOF_MAX_MB} MB.`} />
         <button type="button" className="self-start text-xs underline" onClick={() => setCreated(null)}>Kirim konfirmasi lain</button>
@@ -637,8 +648,8 @@ export function TransferConfirmForm({ studentId, invoices }: { studentId: string
     <InlineForm<{ id: string }>
       path="/finance/portal/transfers"
       schema={TransferConfirmationSchema}
-      submitLabel="Kirim konfirmasi transfer"
-      transform={(v) => ({ ...v, studentId, idempotencyKey: key })}
+      submitLabel={topup ? "Kirim konfirmasi isi saldo" : "Kirim konfirmasi transfer"}
+      transform={(v) => ({ ...v, studentId, idempotencyKey: key, purpose: topup ? "CANTEEN_TOPUP" : "INVOICE" })}
       onSuccess={(d) => {
         setCreated(d.id);
         setKey(newKey());
@@ -646,8 +657,8 @@ export function TransferConfirmForm({ studentId, invoices }: { studentId: string
       className="grid gap-3 sm:grid-cols-2"
       fields={(e) => (
         <>
-          <SelectField name="invoiceId" label="Untuk tagihan" errors={e} options={invoiceOptions(invoices)} placeholder="Tagihan jatuh tempo paling awal" />
-          <TextField name="amount" label="Nominal ditransfer (Rp)" type="number" inputMode="numeric" required errors={e} defaultValue={invoices[0]?.balance} />
+          {!topup && <SelectField name="invoiceId" label="Untuk tagihan" errors={e} options={invoiceOptions(invoices)} placeholder="Tagihan jatuh tempo paling awal" />}
+          <TextField name="amount" label="Nominal ditransfer (Rp)" type="number" inputMode="numeric" required errors={e} defaultValue={topup ? undefined : invoices[0]?.balance} description={topup ? `Minimal ${rupiah(WALLET_TOPUP_MIN)}.` : undefined} />
           <TextField name="paidOn" label="Tanggal transfer" type="date" required errors={e} defaultValue={todayLocal()} />
           <TextField name="payerName" label="Nama pengirim / bank pengirim" required errors={e} />
           <TextField name="externalRef" label="No. referensi transfer" errors={e} description="Bila tertera di bukti transfer." />
@@ -663,5 +674,169 @@ export function ProofLink({ id }: { id: string }) {
     <Link href={`/api/v1/finance/payments/${id}/proof`} target="_blank" rel="noopener" className="text-sm underline">
       Lihat bukti
     </Link>
+  );
+}
+
+/** Batas harian saldo kantin untuk pesanan yang dibuat siswa sendiri (FR-42.6). Kosongkan untuk tanpa batas. */
+export function WalletLimitForm({ studentId, dailyLimit }: { studentId: string; dailyLimit: number | null }) {
+  return (
+    <InlineForm
+      path="/finance/wallets/limit"
+      schema={WalletLimitSchema}
+      submitLabel="Simpan batas"
+      resetOnSuccess={false}
+      cancelable={false}
+      transform={(v) => ({ ...v, studentId })}
+      className="grid gap-3 sm:max-w-xs"
+      fields={(e) => <TextField name="dailyLimit" label="Batas jajan harian (Rp)" type="number" inputMode="numeric" errors={e} defaultValue={dailyLimit ?? undefined} description="Berlaku untuk pesanan yang dibuat anak sendiri. Kosongkan bila tanpa batas." />}
+    />
+  );
+}
+
+// ───────────── Tagihan antar-jemput (FR-42.2) ─────────────
+
+export function TransportBillingWizard({ items }: { items: { id: string; name: string }[] }) {
+  const router = useRouter();
+  const [feeItemId, setFeeItemId] = useState(items[0]?.id ?? "");
+  const [period, setPeriod] = useState(todayLocal().slice(0, 7));
+  const [dueDate, setDueDate] = useState(`${todayLocal().slice(0, 7)}-10`);
+  const [preview, setPreview] = useState<TransportBillingPreview | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const id = useId();
+  const reset = () => setPreview(null);
+  const run = (publish: boolean) =>
+    start(async () => {
+      setError(null);
+      setDone(null);
+      const body = { feeItemId, period, dueDate, ...(publish ? { expectedCount: preview?.rows.length ?? 0 } : {}) };
+      const res = await apiSend<TransportBillingPreview & { created: number; total: number }>("POST", publish ? "/finance/transport-billing/publish" : "/finance/transport-billing/preview", body);
+      if (!res.ok) {
+        const fe = res.error.fieldErrors ? Object.values(res.error.fieldErrors).flat()[0] : null;
+        return setError(fe && fe !== res.error.message ? `${res.error.message} ${fe}` : res.error.message);
+      }
+      if (publish) {
+        setPreview(null);
+        setDone(`${res.data.created} tagihan antar-jemput terbit (${rupiah(res.data.total)}).`);
+        router.refresh();
+      } else setPreview(res.data);
+    });
+  if (!items.length) return <p className="text-sm text-muted-foreground">Belum ada jenis biaya berkategori Antar-jemput. Buat dulu di Jenis &amp; rencana biaya.</p>;
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="flex flex-col gap-1">
+          <label htmlFor={`${id}-item`} className="text-sm font-medium">Jenis biaya</label>
+          <select id={`${id}-item`} className={selectClass} value={feeItemId} onChange={(e) => { setFeeItemId(e.target.value); reset(); }}>
+            {items.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+          </select>
+        </div>
+        <div className="flex flex-col gap-1">
+          <label htmlFor={`${id}-period`} className="text-sm font-medium">Bulan</label>
+          <Input id={`${id}-period`} type="month" value={period} onChange={(e) => { setPeriod(e.target.value); reset(); }} />
+        </div>
+        <div className="flex flex-col gap-1">
+          <label htmlFor={`${id}-due`} className="text-sm font-medium">Jatuh tempo</label>
+          <Input id={`${id}-due`} type="date" value={dueDate} onChange={(e) => { setDueDate(e.target.value); reset(); }} />
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" size="sm" variant="outline" disabled={pending || !feeItemId} onClick={() => run(false)}>{pending && !preview ? "Menghitung…" : "Lihat pratinjau"}</Button>
+        {preview && preview.rows.length > 0 && (
+          <Button type="button" size="sm" disabled={pending} onClick={() => run(true)}>{pending ? "Menerbitkan…" : `Terbitkan ${preview.rows.length} tagihan`}</Button>
+        )}
+      </div>
+      <ErrorText error={error} />
+      {done && <p role="status" className="text-sm font-medium text-emerald-700">{done}</p>}
+      {preview && (
+        <div className="flex flex-col gap-3">
+          <p className="text-sm">
+            <strong>{preview.feeItem.name}</strong> · {preview.periodLabel} · jatuh tempo {preview.dueDate} · {preview.totals.count} tagihan, total {rupiah(preview.totals.amount)}
+            {preview.totals.discount > 0 && ` (potongan keringanan ${rupiah(preview.totals.discount)})`}
+          </p>
+          {preview.rows.length > 0 ? (
+            <div className="max-h-96 overflow-auto rounded-lg border">
+              <table className="w-full text-sm">
+                <caption className="sr-only">Pratinjau tagihan antar-jemput</caption>
+                <thead className="sticky top-0 bg-muted text-left">
+                  <tr><th className="px-2 py-2">Siswa</th><th className="px-2 py-2">Rute</th><th className="px-2 py-2">Arah</th><th className="px-2 py-2 text-right">Tarif</th><th className="px-2 py-2 text-right">Keringanan</th><th className="px-2 py-2 text-right">Tagihan</th></tr>
+                </thead>
+                <tbody>
+                  {preview.rows.map((r) => (
+                    <tr key={r.id} className="border-t">
+                      <td className="px-2 py-1.5">{r.fullName} <span className="text-xs text-muted-foreground">{r.nis} · {r.classCode ?? "—"}</span></td>
+                      <td className="px-2 py-1.5">{r.route.code} · {r.route.name}</td>
+                      <td className="px-2 py-1.5">{DIRECTION_LABELS[r.direction]}</td>
+                      <td className="px-2 py-1.5 text-right tabular-nums">{rupiah(r.gross)}</td>
+                      <td className="px-2 py-1.5 text-right tabular-nums">{r.discount ? rupiah(r.discount) : "—"}</td>
+                      <td className="px-2 py-1.5 text-right font-medium tabular-nums">{rupiah(r.net)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">Tidak ada tagihan baru untuk bulan ini.</p>
+          )}
+          {preview.skipped.length > 0 && (
+            <details className="text-sm">
+              <summary className="cursor-pointer">{preview.skipped.length} siswa dilewati</summary>
+              <ul className="mt-2 flex flex-col gap-1">
+                {preview.skipped.map((x) => (
+                  <li key={x.id}>{x.fullName} ({x.classCode ?? "—"}){x.route ? ` · ${x.route}` : ""}: {TRANSPORT_SKIP_LABELS[x.reason]}{x.invoiceNumber ? ` ${x.invoiceNumber}` : ""}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ───────────── Setoran kios (FR-42.8) ─────────────
+
+export function SettlementCreateForm({ tenants }: { tenants: { id: string; name: string; unsettledAmount: number }[] }) {
+  const open = tenants.filter((t) => t.unsettledAmount > 0);
+  if (!open.length) return <p className="text-sm text-muted-foreground">Tidak ada pesanan saldo yang belum disetor.</p>;
+  return (
+    <InlineForm
+      path="/finance/canteen-settlements"
+      schema={SettlementCreateSchema}
+      submitLabel="Buat setoran"
+      className="grid gap-3 sm:grid-cols-3"
+      fields={(e) => (
+        <>
+          <SelectField name="tenantId" label="Kios" required errors={e} defaultValue={open[0]!.id} options={open.map((t) => ({ value: t.id, label: `${t.name} · ${rupiah(t.unsettledAmount)}` }))} />
+          <TextField name="untilDate" label="Pesanan sampai tanggal" type="date" required errors={e} defaultValue={todayLocal()} />
+          <TextField name="note" label="Catatan" errors={e} />
+        </>
+      )}
+    />
+  );
+}
+
+export function SettlementActions({ id }: { id: string }) {
+  return (
+    <div className="flex flex-wrap items-start gap-2">
+      <Toggle label="Tandai sudah dibayarkan" variant="default">
+        {() => (
+          <InlineForm
+            path={`/finance/canteen-settlements/${id}/paid`}
+            schema={SettlementPaidSchema}
+            submitLabel="Simpan"
+            className="grid gap-3 sm:grid-cols-2"
+            fields={(e) => (
+              <>
+                <TextField name="paidOn" label="Tanggal dibayarkan" type="date" required errors={e} defaultValue={todayLocal()} />
+                <TextField name="paidRef" label="Referensi (no. transfer / kas)" errors={e} />
+              </>
+            )}
+          />
+        )}
+      </Toggle>
+      <ActionButton path={`/finance/canteen-settlements/${id}/cancel`} label="Batalkan setoran" confirm="Batalkan setoran ini? Pesanan di dalamnya kembali berstatus belum disetor." />
+    </div>
   );
 }

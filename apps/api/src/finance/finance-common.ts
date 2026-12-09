@@ -63,8 +63,9 @@ export async function paymentCredits(db: Db, paymentIds: string[]) {
  * lalu jatuh tempo tertua (FR-46.2). Pemanggil sudah mengunci siswa. Mengembalikan total yang dialokasikan.
  */
 export async function allocatePayment(tx: Tx, paymentId: string, preferredInvoiceId?: string | null) {
-  const p = await tx.payment.findUniqueOrThrow({ where: { id: paymentId }, select: { id: true, studentId: true, amount: true, status: true, voidRequestedAt: true } });
-  if (p.status !== 'CONFIRMED') return 0;
+  const p = await tx.payment.findUniqueOrThrow({ where: { id: paymentId }, select: { id: true, studentId: true, amount: true, status: true, purpose: true, voidRequestedAt: true } });
+  // Isi saldo kantin (R3d-2) tidak pernah dialokasikan ke tagihan.
+  if (p.status !== 'CONFIRMED' || p.purpose !== 'INVOICE') return 0;
   const c = (await paymentCredits(tx, [p.id])).get(p.id)!;
   let credit = p.amount - c.allocated - c.refunded;
   if (credit <= 0) return 0;
@@ -86,7 +87,7 @@ export async function allocatePayment(tx: Tx, paymentId: string, preferredInvoic
 
 /** Pakai saldo siswa (pembayaran terkonfirmasi tertua lebih dulu) untuk tagihan belum lunasnya (FR-44.6). */
 export async function applyCredit(tx: Tx, studentId: string) {
-  const payments = await tx.payment.findMany({ where: { studentId, status: 'CONFIRMED', voidRequestedAt: null }, select: { id: true }, orderBy: [{ paidOn: 'asc' }, { confirmedAt: 'asc' }] });
+  const payments = await tx.payment.findMany({ where: { studentId, status: 'CONFIRMED', purpose: 'INVOICE', voidRequestedAt: null }, select: { id: true }, orderBy: [{ paidOn: 'asc' }, { confirmedAt: 'asc' }] });
   let total = 0;
   for (const p of payments) total += await allocatePayment(tx, p.id);
   return total;
@@ -96,7 +97,7 @@ export async function applyCredit(tx: Tx, studentId: string) {
 export async function studentCredit(db: Db, studentIds: string[]) {
   const out = new Map<string, number>(studentIds.map((id) => [id, 0]));
   if (!studentIds.length) return out;
-  const payments = await db.payment.findMany({ where: { studentId: { in: studentIds }, status: 'CONFIRMED' }, select: { id: true, studentId: true, amount: true } });
+  const payments = await db.payment.findMany({ where: { studentId: { in: studentIds }, status: 'CONFIRMED', purpose: 'INVOICE' }, select: { id: true, studentId: true, amount: true } });
   const c = await paymentCredits(db, payments.map((p) => p.id));
   for (const p of payments) {
     const x = c.get(p.id)!;
@@ -183,6 +184,7 @@ export const paymentRowSelect = (date: string) =>
   ({
     id: true,
     number: true,
+    purpose: true,
     channel: true,
     source: true,
     status: true,
@@ -202,8 +204,8 @@ export function paymentRow(r: PaymentRowRow, c: { allocated: number; refunded: n
   const allocated = c?.allocated ?? 0;
   const refunded = c?.refunded ?? 0;
   return {
-    id: r.id, number: r.number, student: studentRef(r.student), channel: r.channel, source: r.source, status: r.status, amount: r.amount, paidOn: fromDbDate(r.paidOn),
-    externalRef: r.externalRef, payerName: r.payerName, allocated, refunded, credit: r.status === 'CONFIRMED' ? Math.max(0, r.amount - allocated - refunded) : 0,
+    id: r.id, number: r.number, purpose: r.purpose, student: studentRef(r.student), channel: r.channel, source: r.source, status: r.status, amount: r.amount, paidOn: fromDbDate(r.paidOn),
+    externalRef: r.externalRef, payerName: r.payerName, allocated, refunded, credit: r.status === 'CONFIRMED' && r.purpose === 'INVOICE' ? Math.max(0, r.amount - allocated - refunded) : 0,
     hasProof: !!r.proofKey, createdAt: r.createdAt.toISOString(), voidRequested: !!r.voidRequestedAt, rejectReason: r.rejectReason,
   };
 }

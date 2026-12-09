@@ -2,6 +2,11 @@ import { z } from 'zod';
 import { isoDate } from './common.js';
 import { plateSchema, VEHICLE_TYPES, type VehicleType } from './security-r4b.js';
 
+const optFee = z.preprocess(
+  (v) => (v === '' || v === undefined ? null : v),
+  z.coerce.number({ error: 'Isi tarif dalam rupiah.' }).int({ error: 'Tarif harus rupiah bulat.' }).min(1, { error: 'Tarif harus lebih dari 0.' }).max(100_000_000).nullable(),
+);
+
 // R3d-1 Kantin dan antar-jemput (docs/prd-r3d.md, ADR 0011).
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: 'Format jam HH:MM.' });
@@ -105,8 +110,13 @@ export const PlaceOrderSchema = z.object({
     .min(1, { error: 'Pilih minimal satu menu.' })
     .refine((ls) => ls.reduce((s, l) => s + l.quantity, 0) <= CANTEEN_MAX_ITEMS, { error: `Maksimal ${CANTEEN_MAX_ITEMS} item per pesanan.` })
     .refine((ls) => new Set(ls.map((l) => l.menuItemId)).size === ls.length, { error: 'Menu yang sama cukup sekali dengan jumlahnya.' }),
+  /** CASH: tunai di kios. WALLET: dipotong dari saldo kantin (R3d-2, ADR 0014). */
+  paymentMethod: z.enum(['CASH', 'WALLET']).default('CASH'),
   idempotencyKey: z.string().min(8).max(64),
 });
+
+export type CanteenPaymentMethod = 'CASH' | 'WALLET';
+export const CANTEEN_PAYMENT_LABELS: Record<CanteenPaymentMethod, string> = { CASH: 'Tunai di kios', WALLET: 'Saldo kantin' };
 
 export const CancelOrderSchema = z.object({ reason: optText(300) });
 export const OrderProgressSchema = z.object({ status: z.enum(['READY', 'PICKED_UP']) });
@@ -178,6 +188,7 @@ export interface CanteenOrderView {
   total: number;
   lines: { name: string; unitPrice: number; quantity: number }[];
   cancelReason: string | null;
+  paymentMethod: CanteenPaymentMethod;
   /** Dipesan oleh wali (bukan siswa sendiri). */
   byGuardian: boolean;
   canCancel: boolean;
@@ -188,6 +199,8 @@ export interface MyCanteen {
   student: { id: string; fullName: string };
   menu: TodayMenu;
   orders: CanteenOrderView[];
+  /** Saldo kantin; null bila pengguna tidak berhak memakainya (wali tanpa akses keuangan). */
+  wallet: { balance: number; dailyLimit: number | null; spentToday: number; limitApplies: boolean } | null;
 }
 
 export interface CanteenQueue {
@@ -285,6 +298,9 @@ export const TransportRouteSchema = z.object({
   /** Pengemudi yang juga pegawai (punya akun): melihat manifest perjalanannya. */
   driverEmployeeId: optUuid,
   isActive: z.boolean().default(true),
+  /** Tarif bulanan (R3d-2). Kosong = belum ditagih. */
+  feeRoundTrip: optFee,
+  feeOneWay: optFee,
 });
 
 export const RouteVersionSchema = z.object({
@@ -403,6 +419,8 @@ export interface TransportRouteView {
   driverPhone: string | null;
   driverEmployee: { id: string; fullName: string } | null;
   isActive: boolean;
+  feeRoundTrip: number | null;
+  feeOneWay: number | null;
   current: RouteVersionView | null;
   upcoming: RouteVersionView[];
   staff: { id: string; employee: { id: string; fullName: string }; validFrom: string; validUntil: string | null }[];
@@ -488,7 +506,7 @@ export interface TripDetail {
 }
 
 export interface TransportOptions {
-  routes: { id: string; code: string; name: string; stops: RouteStopView[]; seatsLeft: number | null }[];
+  routes: { id: string; code: string; name: string; stops: RouteStopView[]; seatsLeft: number | null; feeRoundTrip: number | null; feeOneWay: number | null }[];
 }
 
 export interface MyTransport {

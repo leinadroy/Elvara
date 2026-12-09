@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import type { SchoolVehicleView, TransportRouteView } from "@smart-school/contracts";
 import { ApiErrorState, EmptyState, LoadingBlock, PageHeader } from "@/components/page-states";
-import { Section, StatusPill } from "@/components/services/bits";
+import { rupiah, Section, StatusPill } from "@/components/services/bits";
 import { RouteForm } from "@/components/transport/transport-forms";
 import { apiGet, getMe } from "@/lib/api-server";
 
@@ -32,7 +32,7 @@ async function Content() {
                   <StatusPill tone={r.isActive ? "ok" : "muted"}>{r.isActive ? "Aktif" : "Nonaktif"}</StatusPill>
                 </span>
                 <span className="text-sm text-muted-foreground">{r.defaultVehicle ? `${r.defaultVehicle.label} (${r.defaultVehicle.plate})` : "Kendaraan belum ditentukan"} · {r.current ? `${r.current.stops.length} halte (versi ${r.current.versionNo})` : "belum ada halte"}{r.upcoming.length ? ` · ${r.upcoming.length} versi akan berlaku` : ""}</span>
-                <span className="text-sm">Kursi {r.counts.accepted}/{r.counts.capacity ?? "—"} · menunggu {r.counts.applied} · daftar tunggu {r.counts.waitlisted}</span>
+                <span className="text-sm">Kursi {r.counts.accepted}/{r.counts.capacity ?? "—"} · menunggu {r.counts.applied} · daftar tunggu {r.counts.waitlisted} · tarif {r.feeRoundTrip ? `${rupiah(r.feeRoundTrip)} pulang-pergi` : "belum ditetapkan"}{r.feeOneWay ? `, ${rupiah(r.feeOneWay)} satu arah` : ""}</span>
               </Link>
             </li>
           ))}

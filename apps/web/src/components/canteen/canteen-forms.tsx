@@ -14,6 +14,7 @@ import {
   TenantSchema,
   type CanteenOrderView,
   type InvitationCreated,
+  type MyCanteen,
   type MenuItemView,
   type PickupWindowView,
   type TenantView,
@@ -55,8 +56,9 @@ const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? 
 // ───────────── Pesan (siswa / wali) ─────────────
 
 /** Form pesan dari menu hari ini (FR-37.1). Jumlah dengan tombol besar; total dihitung dari harga yang tampil. */
-export function OrderForm({ menu, studentId }: { menu: TodayMenu; studentId?: string }) {
+export function OrderForm({ menu, studentId, wallet = null }: { menu: TodayMenu; studentId?: string; wallet?: MyCanteen["wallet"] }) {
   const openWindows = menu.windows.filter((w) => w.open);
+  const [method, setMethod] = useState<"CASH" | "WALLET">(wallet && wallet.balance > 0 ? "WALLET" : "CASH");
   const [windowId, setWindowId] = useState(openWindows[0]?.id ?? "");
   const [tenantId, setTenantId] = useState(menu.tenants[0]?.id ?? "");
   const [qty, setQty] = useState<Record<string, number>>({});
@@ -78,8 +80,8 @@ export function OrderForm({ menu, studentId }: { menu: TodayMenu; studentId?: st
         e.preventDefault();
         setDone(null);
         const lines = Object.entries(qty).filter(([, n]) => n > 0).map(([menuItemId, quantity]) => ({ menuItemId, quantity }));
-        send("POST", "/canteen/orders", { studentId, tenantId: tenant.id, windowId, lines, idempotencyKey: key }, (d) => {
-          setDone(`Pesanan ${(d as { number?: string }).number ?? ""} tercatat. Bayar tunai di kios saat mengambil.`);
+        send("POST", "/canteen/orders", { studentId, tenantId: tenant.id, windowId, lines, paymentMethod: method, idempotencyKey: key }, (d) => {
+          setDone(`Pesanan ${(d as { number?: string }).number ?? ""} tercatat. ${method === "WALLET" ? `${rupiah(amount)} dipotong dari saldo kantin; tinggal ambil di kios.` : "Bayar tunai di kios saat mengambil."}`);
           setQty({});
           setKey(newKey());
         });
@@ -126,9 +128,30 @@ export function OrderForm({ menu, studentId }: { menu: TodayMenu; studentId?: st
         )) : <li className="p-3 text-sm text-muted-foreground">Semua menu kios ini habis hari ini.</li>}
       </ul>
       {tenant.items.some((i) => i.soldOutToday) && <p className="text-xs text-muted-foreground">Habis hari ini: {tenant.items.filter((i) => i.soldOutToday).map((i) => i.name).join(", ")}</p>}
+      {wallet && (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1 text-sm font-medium">Cara bayar</legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 ${method === "WALLET" ? "border-primary bg-accent" : ""}`}>
+              <input type="radio" name="paymentMethod" value="WALLET" checked={method === "WALLET"} onChange={() => setMethod("WALLET")} className="size-5 accent-primary" />
+              <span className="flex flex-col">
+                <span className="font-medium">Saldo kantin · {rupiah(wallet.balance)}</span>
+                <span className="text-xs text-muted-foreground">
+                  {wallet.limitApplies && wallet.dailyLimit ? `Batas harian ${rupiah(wallet.dailyLimit)}, terpakai ${rupiah(wallet.spentToday)}` : "Dipotong saat memesan; kembali bila pesanan dibatalkan."}
+                </span>
+              </span>
+            </label>
+            <label className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 ${method === "CASH" ? "border-primary bg-accent" : ""}`}>
+              <input type="radio" name="paymentMethod" value="CASH" checked={method === "CASH"} onChange={() => setMethod("CASH")} className="size-5 accent-primary" />
+              <span className="font-medium">Tunai di kios saat mengambil</span>
+            </label>
+          </div>
+          {method === "WALLET" && amount > wallet.balance && <p className="text-sm text-destructive">Saldo tidak cukup untuk pesanan ini. Kurangi item atau pilih bayar tunai.</p>}
+        </fieldset>
+      )}
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" className="h-11 px-5" disabled={pending || total === 0 || !windowId}>{pending ? "Memesan…" : `Pesan ${total ? `${total} item · ${rupiah(amount)}` : ""}`}</Button>
-        <span className="text-xs text-muted-foreground">Maks. {CANTEEN_MAX_ITEMS} item. Bayar tunai saat mengambil.</span>
+        <Button type="submit" className="h-11 px-5" disabled={pending || total === 0 || !windowId || (method === "WALLET" && !!wallet && amount > wallet.balance)}>{pending ? "Memesan…" : `Pesan ${total ? `${total} item · ${rupiah(amount)}` : ""}`}</Button>
+        <span className="text-xs text-muted-foreground">Maks. {CANTEEN_MAX_ITEMS} item. {method === "WALLET" ? "Dibayar dengan saldo kantin." : "Bayar tunai saat mengambil."}</span>
       </div>
       <ErrorText error={error} />
       {done && <p role="status" className="rounded-lg border border-primary/40 bg-accent p-3 text-sm">{done}</p>}

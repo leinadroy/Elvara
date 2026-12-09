@@ -6,12 +6,15 @@ import {
   PAYMENT_SOURCE_LABELS,
   PAYMENT_STATUS_LABELS,
   REFUND_STATUS_LABELS,
+  WALLET_ENTRY_LABELS,
   periodLabel,
   type DiscountStatus,
   type InvoiceRow,
   type PaymentRow,
   type PaymentStatus,
   type RefundStatus,
+  type SettlementView,
+  type WalletView,
 } from "@smart-school/contracts";
 import { rupiah, StatusPill, type Tone } from "@/components/services/bits";
 
@@ -125,6 +128,7 @@ export function PaymentTable({ rows, hrefBase = "/finance/payments", showStudent
               <td className={`${td} tabular-nums`}>{p.paidOn}</td>
               <td className={td}>
                 {PAYMENT_CHANNEL_LABELS[p.channel]}
+                {p.purpose === "CANTEEN_TOPUP" && <span className="ml-1 whitespace-nowrap rounded bg-accent px-1.5 py-0.5 text-xs font-medium">Isi saldo kantin</span>}
                 <span className="block text-xs text-muted-foreground">{PAYMENT_SOURCE_LABELS[p.source]}{p.externalRef ? ` · ${p.externalRef}` : ""}</span>
               </td>
               <td className={`${td} text-right tabular-nums`}>{rupiah(p.amount)}</td>
@@ -161,5 +165,64 @@ export function Pager({ basePath, sp, page, pageSize, total }: { basePath: strin
       <span>Halaman {page} dari {last} · {total} data</span>
       {page < last ? <Link className="underline" href={hrefWith(basePath, sp, { page: String(page + 1) })}>Berikutnya</Link> : <span className="text-muted-foreground">Berikutnya</span>}
     </nav>
+  );
+}
+
+/** Mutasi saldo kantin terbaru (ADR 0014): isi, pesanan, pengembalian, refund. */
+export function WalletHistory({ wallet, paymentHref }: { wallet: WalletView; paymentHref?: (id: string) => string }) {
+  if (!wallet.entries.length) return <p className="text-sm text-muted-foreground">Belum ada mutasi saldo kantin.</p>;
+  return (
+    <div className="overflow-x-auto rounded-lg border">
+      <table className="w-full text-sm">
+        <caption className="sr-only">Mutasi saldo kantin</caption>
+        <thead className="bg-muted text-left">
+          <tr><th className={th}>Waktu</th><th className={th}>Keterangan</th><th className={`${th} text-right`}>Mutasi</th><th className={`${th} text-right`}>Saldo</th></tr>
+        </thead>
+        <tbody>
+          {wallet.entries.map((e) => (
+            <tr key={e.id} className="border-t">
+              <td className={`${td} tabular-nums`}>{e.createdAt.slice(0, 16).replace("T", " ")}</td>
+              <td className={td}>
+                {WALLET_ENTRY_LABELS[e.kind]}
+                <span className="block text-xs text-muted-foreground">
+                  {e.order ? `${e.order.number} · ${e.order.tenant} · ${e.order.date}` : null}
+                  {e.payment?.number ? (paymentHref ? <Link className="underline" href={paymentHref(e.payment.id)}>{e.payment.number}</Link> : e.payment.number) : null}
+                  {e.note ? ` ${e.note}` : null}
+                </span>
+              </td>
+              <td className={`${td} text-right tabular-nums ${e.amount < 0 ? "text-destructive" : "text-emerald-700"}`}>{e.amount > 0 ? "+" : "−"}{rupiah(Math.abs(e.amount))}</td>
+              <td className={`${td} text-right tabular-nums`}>{rupiah(e.balanceAfter)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Daftar setoran kios dari pesanan saldo kantin (FR-42.8). */
+export function SettlementList({ rows, actions }: { rows: SettlementView[]; actions?: (s: SettlementView) => React.ReactNode }) {
+  if (!rows.length) return <p className="text-sm text-muted-foreground">Belum ada setoran.</p>;
+  return (
+    <ul className="flex flex-col divide-y rounded-lg border text-sm">
+      {rows.map((s) => (
+        <li key={s.id} className="flex flex-col gap-2 p-3">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <span>
+              <strong>{s.tenant.name}</strong> · pesanan s.d. {s.untilDate} · {s.orderCount} pesanan
+              <span className="block text-xs text-muted-foreground">
+                Dibuat {s.createdBy}, {s.createdAt.slice(0, 10)}{s.note ? ` · ${s.note}` : ""}
+                {s.status === "PAID" ? ` · dibayarkan ${s.paidOn}${s.paidRef ? ` (${s.paidRef})` : ""}${s.paidBy ? ` oleh ${s.paidBy}` : ""}` : ""}
+              </span>
+            </span>
+            <span className="flex items-center gap-2">
+              <span className="font-medium tabular-nums">{rupiah(s.amount)}</span>
+              <StatusPill tone={s.status === "PAID" ? "ok" : "warn"}>{s.status === "PAID" ? "Sudah dibayarkan" : "Belum dibayarkan"}</StatusPill>
+            </span>
+          </div>
+          {s.status === "OPEN" && actions?.(s)}
+        </li>
+      ))}
+    </ul>
   );
 }

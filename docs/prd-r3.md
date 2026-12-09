@@ -2,7 +2,7 @@
 
 Rincian kebutuhan rilis **R3 Keuangan & Layanan** untuk Elvara School Ecosystem. Dokumen ini melanjutkan [PRD utama](prd.md) bagian 6 dan [PRD R2](prd-r2.md). Dasar rancangan: modul [guru & staf](teacher_staff_management.md), [keuangan](finance_payment_management.md), [perpustakaan](library_learning_resource_management.md), [fasilitas](facility_campus_management.md), [aset](maintenance_asset_management.md), [ekstrakurikuler](extracurricular_school_activities.md), [kantin](canteen_school_services.md), [transportasi](transportation_management.md), serta `architecture_blueprint/05_database_core_tables.md` bagian D dan `06_database_domain_tables.md` bagian A–C.
 
-- **Status:** Draf. Tahap R3a (default ADR 0006), R3b (default ADR 0007), dan R3c (D5 diputuskan, [ADR 0013](adr/0013-d5-keuangan-manual.md), rincian di [PRD R3c](prd-r3c.md)) sudah dibangun. R3d dirinci di [PRD R3d](prd-r3d.md): R3d-1 (tanpa pembayaran) sudah dibangun dengan default D17 ([ADR 0011](adr/0011-r3d-kantin-transportasi.md)), R3d-2 (pembayaran) dapat dirinci di atas R3c.
+- **Status:** Draf. Tahap R3a (default ADR 0006), R3b (default ADR 0007), dan R3c (D5 diputuskan, [ADR 0013](adr/0013-d5-keuangan-manual.md), rincian di [PRD R3c](prd-r3c.md)) sudah dibangun. R3d dirinci di [PRD R3d](prd-r3d.md): R3d-1 (tanpa pembayaran) sudah dibangun dengan default D17 ([ADR 0011](adr/0011-r3d-kantin-transportasi.md)), R3d-2 (pembayaran: saldo kantin prabayar dan tagihan antar-jemput, [ADR 0014](adr/0014-r3d2-saldo-kantin-tagihan-antar-jemput.md)) sudah dibangun.
 - **Tanggal:** 30 November 2026
 - **Syarat mulai:** R0 selesai (sudah). D5 diputuskan 9 Desember 2026 (pembayaran manual dulu).
 
@@ -23,7 +23,7 @@ R3 terlalu besar untuk satu rilis. Dibagi empat tahap yang bisa dirilis sendiri-
 | **R3a Pegawai** | Pola jadwal kerja, kehadiran pegawai, koreksi, cuti dan izin, beranda | Default ADR 0006 (dapat diubah sekolah) |
 | **R3b Layanan** | Perpustakaan, peminjaman ruang, aset dan tiket perbaikan, ekstrakurikuler | Default ADR 0007 (dapat diubah sekolah) |
 | **R3c Keuangan** | Komponen biaya, tagihan, pembayaran, alokasi, rekonsiliasi, refund, portal wali ([PRD R3c](prd-r3c.md)) | D5 diputuskan: [ADR 0013](adr/0013-d5-keuangan-manual.md) |
-| R3d Kantin & transportasi | Menu dan pesan-ambil kantin, antar-jemput dan naik/turun siswa ([PRD R3d](prd-r3d.md)); pembayarannya di R3d-2 | R3d-1: D14 (diputuskan), default D17. R3d-2: R3c |
+| R3d Kantin & transportasi | Menu dan pesan-ambil kantin, antar-jemput dan naik/turun siswa ([PRD R3d](prd-r3d.md)); pembayarannya di R3d-2 | R3d-1: D14 (diputuskan), default D17. R3d-2: [ADR 0014](adr/0014-r3d2-saldo-kantin-tagihan-antar-jemput.md) |
 
 ## 3. Kebutuhan fungsional R3a
 

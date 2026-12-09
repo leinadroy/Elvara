@@ -37,7 +37,11 @@ export function OrderCard({ o, actions, showStudent = false }: { o: CanteenOrder
       <ul className="text-base">
         {o.lines.map((l) => <li key={l.name}>{l.quantity}× {l.name} <span className="text-sm text-muted-foreground">@ {rupiah(l.unitPrice)}</span></li>)}
       </ul>
-      <p className="text-sm">Total <strong>{rupiah(o.total)}</strong> · bayar tunai{o.byGuardian ? " · dipesan wali" : ""}</p>
+      <p className="text-sm">
+        Total <strong>{rupiah(o.total)}</strong> ·{" "}
+        {o.paymentMethod === "WALLET" ? <strong className="text-emerald-700">lunas dengan saldo, jangan tagih tunai</strong> : "bayar tunai"}
+        {o.byGuardian ? " · dipesan wali" : ""}
+      </p>
       {o.cancelReason && <p className="text-sm text-muted-foreground">Alasan batal: {o.cancelReason}</p>}
       {actions}
     </li>
@@ -93,7 +97,7 @@ export function MenuBoard({ menu, basePath, tenant, category, keep = {} }: { men
 export async function MyCanteenPage({ studentId, basePath, tenant, category }: { studentId?: string; basePath: string; tenant?: string; category?: string }) {
   const res = await apiGet<MyCanteen>(`/canteen/mine${studentId ? `?studentId=${studentId}` : ""}`);
   if (!res.ok) return <ApiErrorState status={res.status} error={res.error} />;
-  const { menu, orders, student } = res.data;
+  const { menu, orders, student, wallet } = res.data;
   const today = orders.filter((o) => o.date === menu.date);
   const past = orders.filter((o) => o.date !== menu.date);
   return (
@@ -105,7 +109,17 @@ export async function MyCanteenPage({ studentId, basePath, tenant, category }: {
         </section>
       )}
       <Section title={`Pesan untuk ${student.fullName}`} description={`Menu ${menu.date}. Pesanan diambil di kios pada jam ambil yang dipilih.`}>
-        <OrderForm menu={menu} studentId={studentId} />
+        {wallet && (
+          <p className="mb-3 text-sm text-muted-foreground">
+            Saldo kantin <strong className="text-foreground">{rupiah(wallet.balance)}</strong>.{" "}
+            {basePath.startsWith("/guardian") ? (
+              <Link href={`/guardian/finance${studentId ? `?studentId=${studentId}` : ""}#saldo-kantin`} className="underline">Isi saldo atau atur batas harian</Link>
+            ) : (
+              "Minta orang tua mengisi saldo lewat menu Tagihan anak."
+            )}
+          </p>
+        )}
+        <OrderForm menu={menu} studentId={studentId} wallet={wallet} />
       </Section>
       <section className="flex flex-col gap-2" aria-labelledby="menu-hari-ini">
         <h2 id="menu-hari-ini" className="font-semibold">Menu hari ini</h2>

@@ -20,6 +20,7 @@ import {
   PaymentListQuerySchema,
   PeriodCloseSchema,
   PublishBillingSchema,
+  PublishTransportBillingSchema,
   ReconDecisionSchema,
   ReconImportSchema,
   ReconListQuerySchema,
@@ -29,10 +30,15 @@ import {
   RefundSchema,
   RejectSchema,
   RevokeSchema,
+  SettlementCreateSchema,
+  SettlementPaidSchema,
   SingleInvoiceSchema,
+  TransportBillingRequestSchema,
   TransferConfirmationSchema,
   UuidParamSchema,
   VoidRequestSchema,
+  WalletLimitSchema,
+  WalletListQuerySchema,
 } from '@smart-school/contracts';
 import { z } from 'zod';
 import type { AuthContext } from '../auth/auth.types.js';
@@ -41,6 +47,8 @@ import { requestMeta } from '../common/request-meta.js';
 import type { UploadedFile as Upload } from '../documents/documents.service.js';
 import { FinanceService } from './finance.service.js';
 import { ReconciliationService } from './reconciliation.service.js';
+import { TransportBillingService } from './transport-billing.service.js';
+import { WalletService } from './wallet.service.js';
 
 const KindSchema = z.enum(APPROVAL_KINDS);
 
@@ -55,6 +63,8 @@ export class FinanceController {
   constructor(
     private readonly finance: FinanceService,
     private readonly recon: ReconciliationService,
+    private readonly wallets: WalletService,
+    private readonly transport: TransportBillingService,
   ) {}
 
   // ───────────── Pengaturan dan katalog ─────────────
@@ -364,5 +374,70 @@ export class FinanceController {
   @Post('portal/transfers')
   confirmTransfer(@CurrentAuth() auth: AuthContext, @Body({ schema: TransferConfirmationSchema }) body: z.infer<typeof TransferConfirmationSchema>, @Req() req: Request) {
     return this.finance.confirmTransfer(auth, body, requestMeta(req));
+  }
+
+  // ───────────── R3d-2: tagihan antar-jemput, saldo kantin, setoran kios (ADR 0014) ─────────────
+
+  @Post('transport-billing/preview')
+  @RequirePermissions('finance:manage')
+  @HttpCode(200)
+  transportPreview(@CurrentAuth() auth: AuthContext, @Body({ schema: TransportBillingRequestSchema }) body: z.infer<typeof TransportBillingRequestSchema>) {
+    return this.transport.preview(auth, body);
+  }
+
+  @Post('transport-billing/publish')
+  @RequirePermissions('finance:manage')
+  transportPublish(@CurrentAuth() auth: AuthContext, @Body({ schema: PublishTransportBillingSchema }) body: z.infer<typeof PublishTransportBillingSchema>, @Req() req: Request) {
+    return this.transport.publish(auth, body, requestMeta(req));
+  }
+
+  @Get('wallets')
+  @RequirePermissions('finance:read')
+  walletOverview(@CurrentAuth() auth: AuthContext, @Query({ schema: WalletListQuerySchema }) q: z.infer<typeof WalletListQuerySchema>) {
+    return this.wallets.overview(auth, q);
+  }
+
+  /** Batas belanja harian: petugas keuangan atau wali berhak keuangan (diperiksa di service). */
+  @Post('wallets/limit')
+  @HttpCode(204)
+  async walletLimit(@CurrentAuth() auth: AuthContext, @Body({ schema: WalletLimitSchema }) body: z.infer<typeof WalletLimitSchema>, @Req() req: Request) {
+    await this.wallets.setLimit(auth, body, requestMeta(req));
+  }
+
+  @Get('wallets/:id')
+  wallet(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string) {
+    return this.wallets.wallet(auth, id);
+  }
+
+  @Get('canteen-settlements')
+  @RequirePermissions('finance:read')
+  settlements(@CurrentAuth() auth: AuthContext) {
+    return this.wallets.settlements(auth);
+  }
+
+  @Get('canteen-settlements/mine')
+  @RequirePermissions('canteen:operate')
+  mySettlements(@CurrentAuth() auth: AuthContext) {
+    return this.wallets.mySettlements(auth);
+  }
+
+  @Post('canteen-settlements')
+  @RequirePermissions('finance:manage')
+  createSettlement(@CurrentAuth() auth: AuthContext, @Body({ schema: SettlementCreateSchema }) body: z.infer<typeof SettlementCreateSchema>, @Req() req: Request) {
+    return this.wallets.createSettlement(auth, body, requestMeta(req));
+  }
+
+  @Post('canteen-settlements/:id/paid')
+  @RequirePermissions('finance:manage')
+  @HttpCode(204)
+  async settlementPaid(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Body({ schema: SettlementPaidSchema }) body: z.infer<typeof SettlementPaidSchema>, @Req() req: Request) {
+    await this.wallets.markSettlementPaid(auth, id, body, requestMeta(req));
+  }
+
+  @Post('canteen-settlements/:id/cancel')
+  @RequirePermissions('finance:manage')
+  @HttpCode(204)
+  async settlementCancel(@CurrentAuth() auth: AuthContext, @Param('id', { schema: UuidParamSchema }) id: string, @Req() req: Request) {
+    await this.wallets.cancelSettlement(auth, id, requestMeta(req));
   }
 }

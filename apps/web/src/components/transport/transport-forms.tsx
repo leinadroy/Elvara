@@ -27,6 +27,7 @@ import {
 import { useSend } from "@/components/canteen/canteen-forms";
 import { CheckboxField, SelectField, TextField, toOptions } from "@/components/form";
 import { InlineForm } from "@/components/inline-form";
+import { rupiah } from "@/components/services/bits";
 import { Button } from "@/components/ui/button";
 import { apiGetClient } from "@/lib/api-client";
 
@@ -261,6 +262,8 @@ export function RouteForm({ r, vehicles, employees = [], onDone }: { r?: Transpo
           <SelectField name="driverEmployeeId" label="Pengemudi pegawai (berakun)" errors={errors} defaultValue={r?.driverEmployee?.id} options={employees.map((e) => ({ value: e.id, label: e.fullName }))} placeholder="Bukan pegawai / tanpa akun" />
           <TextField name="driverName" label="Nama pengemudi" errors={errors} defaultValue={r?.driverName} />
           <TextField name="driverPhone" label="Telepon pengemudi" type="tel" errors={errors} defaultValue={r?.driverPhone} />
+          <TextField name="feeRoundTrip" label="Tarif bulanan pulang-pergi (Rp)" type="number" inputMode="numeric" errors={errors} defaultValue={r?.feeRoundTrip ?? undefined} description="Kosongkan bila rute belum ditagih." />
+          <TextField name="feeOneWay" label="Tarif bulanan satu arah (Rp)" type="number" inputMode="numeric" errors={errors} defaultValue={r?.feeOneWay ?? undefined} description="Untuk peserta pagi saja atau pulang saja." />
           <CheckboxField name="isActive" label="Aktif" defaultChecked={r?.isActive ?? true} />
         </>
       )}
@@ -432,6 +435,14 @@ export function ApplyForm({ studentId, options, today, replaces }: { studentId: 
             {ENROLLMENT_DIRECTIONS.map((d) => <option key={d} value={d}>{DIRECTION_LABELS[d]}</option>)}
           </select>
         </label>
+        {(() => {
+          const fee = direction === "BOTH" ? route.feeRoundTrip : route.feeOneWay;
+          return (
+            <p className="text-sm text-muted-foreground sm:col-span-2" aria-live="polite">
+              {fee ? <>Tarif <strong className="text-foreground">{rupiah(fee)}</strong> per bulan, ditagih penuh bila anak ikut minimal satu hari sekolah di bulan itu.</> : "Tarif rute ini belum ditetapkan; tanyakan ke koordinator antar-jemput."}
+            </p>
+          );
+        })()}
         {direction !== "AFTERNOON" && (
           <label className="flex flex-col gap-1 text-sm">Halte naik (pagi)
             <select required value={pickup} onChange={(e) => setPickup(e.target.value)} className={inputCls}>

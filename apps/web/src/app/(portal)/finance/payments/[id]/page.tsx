@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { PAYMENT_CHANNEL_LABELS, PAYMENT_SOURCE_LABELS, type PaymentDetail } from "@smart-school/contracts";
+import { PAYMENT_CHANNEL_LABELS, PAYMENT_PURPOSE_LABELS, PAYMENT_SOURCE_LABELS, type PaymentDetail } from "@smart-school/contracts";
 import { PaymentActions, ProofLink, RefundPaidForm } from "@/components/finance/finance-forms";
 import { InvoiceTable, PaymentStatusPill, RefundStatusPill, rupiah } from "@/components/finance/finance-views";
 import { ApiErrorState, DefinitionList, LinkButton, LoadingBlock, PageHeader } from "@/components/page-states";
@@ -33,6 +33,7 @@ async function Content({ params }: PageProps<"/finance/payments/[id]">) {
               { label: "Cara", value: `${PAYMENT_CHANNEL_LABELS[p.channel]} · ${PAYMENT_SOURCE_LABELS[p.source]}` },
               { label: "Referensi", value: p.externalRef ?? "—" },
               { label: "Penyetor", value: p.payerName ?? "—" },
+              { label: "Untuk", value: PAYMENT_PURPOSE_LABELS[p.purpose] },
               { label: "Nominal", value: rupiah(p.amount) },
               { label: "Teralokasi", value: rupiah(p.allocated) },
               { label: "Refund", value: p.refunded ? rupiah(p.refunded) : "—" },
@@ -46,7 +47,7 @@ async function Content({ params }: PageProps<"/finance/payments/[id]">) {
               { label: "Mutasi rekening", value: p.reconciled.length ? p.reconciled.map((r) => `${r.txDate} ${rupiah(r.amount)}`).join(", ") : p.channel === "BANK_TRANSFER" ? "Belum dicocokkan" : "—" },
             ]}
           />
-          <PaymentActions id={p.id} status={p.status} voidRequested={p.voidRequested} credit={p.credit} canManage={canManage} hasProof={p.hasProof} />
+          <PaymentActions id={p.id} status={p.status} voidRequested={p.voidRequested} credit={p.credit} canManage={canManage} hasProof={p.hasProof} topupRefundable={p.purpose === "CANTEEN_TOPUP" ? p.amount - p.refunded : 0} />
         </Section>
         {p.status === "PENDING" && (
           <Section title="Tagihan belum lunas siswa ini" description="Setelah diverifikasi, dana dialokasikan ke tagihan pilihan wali lalu tagihan jatuh tempo paling awal.">

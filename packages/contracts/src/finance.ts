@@ -55,6 +55,12 @@ export const PAYMENT_STATUSES = ['PENDING', 'CONFIRMED', 'REJECTED', 'VOIDED'] a
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = { PENDING: 'Menunggu verifikasi', CONFIRMED: 'Terkonfirmasi', REJECTED: 'Ditolak', VOIDED: 'Dibatalkan' };
 
+export const PAYMENT_PURPOSES = ['INVOICE', 'CANTEEN_TOPUP'] as const;
+export type PaymentPurpose = (typeof PAYMENT_PURPOSES)[number];
+export const PAYMENT_PURPOSE_LABELS: Record<PaymentPurpose, string> = { INVOICE: 'Tagihan', CANTEEN_TOPUP: 'Isi saldo kantin' };
+/** Isi saldo kantin minimal (ADR 0014). */
+export const WALLET_TOPUP_MIN = 10_000;
+
 export type PaymentSource = 'STAFF' | 'GUARDIAN' | 'STATEMENT';
 export const PAYMENT_SOURCE_LABELS: Record<PaymentSource, string> = { STAFF: 'Dicatat petugas', GUARDIAN: 'Konfirmasi wali', STATEMENT: 'Dari mutasi rekening' };
 
@@ -182,21 +188,26 @@ export const RecordPaymentSchema = z
     payerName: optText(120),
     note: optText(300),
     invoiceId: optUuid,
+    purpose: z.enum(PAYMENT_PURPOSES).default('INVOICE'),
     idempotencyKey,
   })
-  .refine((v) => v.channel !== 'BANK_TRANSFER' || !!v.externalRef, { error: 'Isi referensi transfer dari mutasi bank.', path: ['externalRef'] });
+  .refine((v) => v.channel !== 'BANK_TRANSFER' || !!v.externalRef, { error: 'Isi referensi transfer dari mutasi bank.', path: ['externalRef'] })
+  .refine((v) => v.purpose === 'INVOICE' || v.amount >= WALLET_TOPUP_MIN, { error: `Isi saldo kantin minimal Rp${WALLET_TOPUP_MIN.toLocaleString('id-ID')}.`, path: ['amount'] });
 
 /** Konfirmasi transfer oleh wali (FR-46.3). */
-export const TransferConfirmationSchema = z.object({
-  studentId: z.uuid({ error: 'Pilih anak.' }),
-  invoiceId: optUuid,
-  amount: rupiah(),
-  paidOn: isoDate,
-  payerName: z.string().trim().min(2, { error: 'Isi nama pengirim/bank pengirim.' }).max(120),
-  externalRef: optText(80),
-  note: optText(300),
-  idempotencyKey,
-});
+export const TransferConfirmationSchema = z
+  .object({
+    studentId: z.uuid({ error: 'Pilih anak.' }),
+    invoiceId: optUuid,
+    amount: rupiah(),
+    paidOn: isoDate,
+    payerName: z.string().trim().min(2, { error: 'Isi nama pengirim/bank pengirim.' }).max(120),
+    externalRef: optText(80),
+    note: optText(300),
+    purpose: z.enum(PAYMENT_PURPOSES).default('INVOICE'),
+    idempotencyKey,
+  })
+  .refine((v) => v.purpose === 'INVOICE' || v.amount >= WALLET_TOPUP_MIN, { error: `Isi saldo kantin minimal Rp${WALLET_TOPUP_MIN.toLocaleString('id-ID')}.`, path: ['amount'] });
 
 export const RejectSchema = z.object({ reason: reason('alasan penolakan') });
 export const VoidRequestSchema = z.object({ reason: reason('alasan pembatalan') });
@@ -353,7 +364,9 @@ export interface BillingPreview {
 
 export interface BillingBatchView {
   id: string;
-  plan: { id: string; name: string };
+  /** Kosong untuk batch antar-jemput. */
+  plan: { id: string; name: string } | null;
+  label: string;
   period: string;
   periodLabel: string;
   dueDate: string;
@@ -422,6 +435,7 @@ export interface RefundView {
 export interface PaymentRow {
   id: string;
   number: string | null;
+  purpose: PaymentPurpose;
   student: FinanceStudentRef;
   channel: PaymentChannel;
   source: PaymentSource;
@@ -490,6 +504,7 @@ export interface StudentAccount {
   discounts: DiscountView[];
   refunds: RefundView[];
   guardians: { fullName: string; canViewFinance: boolean; hasAccount: boolean }[];
+  wallet: WalletView;
 }
 
 export interface FinanceStudentHit extends FinanceStudentRef {
@@ -579,6 +594,7 @@ export interface ReceiptView {
   allocations: { invoiceNumber: string; title: string; amount: number }[];
   credit: number;
   status: PaymentStatus;
+  purpose: PaymentPurpose;
 }
 
 export interface GuardianFinance {
@@ -589,6 +605,7 @@ export interface GuardianFinance {
   setting: FinanceSettingView;
   invoices: InvoiceRow[];
   payments: PaymentRow[];
+  wallet: WalletView;
 }
 
 /** Label periode tagihan: 2026-07 → "Juli 2026", S1 → "Semester 1", ONCE → "Sekali". */
@@ -601,3 +618,130 @@ export function periodLabel(period: string | null | undefined): string {
   if (period === 'ONCE') return 'Sekali';
   return period;
 }
+
+// ───────────── R3d-2: saldo kantin, setoran kios, tagihan antar-jemput (ADR 0014) ─────────────
+
+export const WALLET_ENTRY_KINDS = ['TOPUP', 'ORDER', 'ORDER_RETURN', 'REFUND', 'REFUND_RETURN', 'VOID'] as const;
+export type WalletEntryKind = (typeof WALLET_ENTRY_KINDS)[number];
+export const WALLET_ENTRY_LABELS: Record<WalletEntryKind, string> = {
+  TOPUP: 'Isi saldo',
+  ORDER: 'Pesanan kantin',
+  ORDER_RETURN: 'Pesanan dibatalkan, saldo kembali',
+  REFUND: 'Refund saldo',
+  REFUND_RETURN: 'Refund ditolak, saldo kembali',
+  VOID: 'Isi saldo dibatalkan',
+};
+
+export const WalletLimitSchema = z.object({
+  studentId: z.uuid({ error: 'Pilih anak.' }),
+  dailyLimit: z.preprocess(
+    (v) => (v === '' || v === undefined ? null : v),
+    z.coerce.number({ error: 'Isi batas dalam rupiah.' }).int({ error: 'Batas harus rupiah bulat.' }).min(1000, { error: 'Batas minimal Rp1.000.' }).max(10_000_000).nullable(),
+  ),
+});
+
+export const WalletListQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+  q: z
+    .string()
+    .trim()
+    .max(100)
+    .optional()
+    .transform((v) => (v ? v : undefined)),
+});
+
+export const SettlementCreateSchema = z.object({
+  tenantId: z.uuid({ error: 'Pilih kios.' }),
+  untilDate: isoDate,
+  note: optText(300),
+});
+export const SettlementPaidSchema = z.object({ paidOn: isoDate, paidRef: optText(80) });
+
+export const TransportBillingRequestSchema = z.object({
+  feeItemId: z.uuid({ error: 'Pilih jenis biaya antar-jemput.' }),
+  period: z.string().trim().regex(/^\d{4}-(0[1-9]|1[0-2])$/, { error: 'Periode memakai format YYYY-MM, mis. 2026-12.' }),
+  dueDate: isoDate,
+});
+export const PublishTransportBillingSchema = TransportBillingRequestSchema.extend({ expectedCount: z.number().int().min(0) });
+
+export interface WalletEntryView {
+  id: string;
+  kind: WalletEntryKind;
+  amount: number;
+  balanceAfter: number;
+  note: string | null;
+  order: { id: string; number: string; tenant: string; date: string } | null;
+  payment: { id: string; number: string | null } | null;
+  createdAt: string;
+}
+
+export interface WalletView {
+  studentId: string;
+  balance: number;
+  dailyLimit: number | null;
+  spentToday: number;
+  /** Konfirmasi isi saldo yang masih menunggu verifikasi. */
+  pendingTopups: number;
+  entries: WalletEntryView[];
+}
+
+export interface WalletRow {
+  student: FinanceStudentRef;
+  balance: number;
+  dailyLimit: number | null;
+  updatedAt: string;
+}
+
+export interface WalletOverview {
+  totalBalance: number;
+  wallets: number;
+  items: WalletRow[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+export interface SettlementView {
+  id: string;
+  tenant: { id: string; name: string; code: string };
+  untilDate: string;
+  orderCount: number;
+  amount: number;
+  note: string | null;
+  createdBy: string;
+  createdAt: string;
+  status: 'OPEN' | 'PAID';
+  paidOn: string | null;
+  paidRef: string | null;
+  paidBy: string | null;
+}
+
+export interface SettlementOverview {
+  tenants: { id: string; name: string; code: string; unsettledCount: number; unsettledAmount: number; oldestDate: string | null }[];
+  settlements: SettlementView[];
+}
+
+export interface TransportBillingRow extends FinanceStudentRef {
+  route: { id: string; code: string; name: string };
+  direction: 'MORNING' | 'AFTERNOON' | 'BOTH';
+  gross: number;
+  discount: number;
+  net: number;
+}
+
+export interface TransportBillingPreview {
+  feeItem: { id: string; name: string };
+  period: string;
+  periodLabel: string;
+  dueDate: string;
+  rows: TransportBillingRow[];
+  skipped: (FinanceStudentRef & { reason: 'ALREADY_BILLED' | 'FULLY_WAIVED' | 'NO_TARIFF'; invoiceNumber: string | null; route: string | null })[];
+  totals: { count: number; amount: number; discount: number };
+}
+
+export const TRANSPORT_SKIP_LABELS: Record<TransportBillingPreview['skipped'][number]['reason'], string> = {
+  ALREADY_BILLED: 'Sudah ditagih bulan ini',
+  FULLY_WAIVED: 'Dibebaskan penuh oleh keringanan',
+  NO_TARIFF: 'Rute belum punya tarif',
+};

@@ -468,6 +468,9 @@ model Student {
   discountGrants       DiscountGrant[]
   invoices             Invoice[]
   payments             Payment[]
+  canteenWallet        CanteenWallet?
+  canteenWalletEntries CanteenWalletEntry[]
+  transportCharges     TransportCharge[]
 
   @@unique([schoolId, nis])
   @@unique([schoolId, nisn])
@@ -2865,9 +2868,10 @@ model CanteenTenant {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  members   CanteenTenantMember[]
-  menuItems MenuItem[]
-  orders    CanteenOrder[]
+  members     CanteenTenantMember[]
+  menuItems   MenuItem[]
+  orders      CanteenOrder[]
+  settlements CanteenSettlement[]
 
   @@unique([schoolId, name])
   @@unique([schoolId, code])
@@ -2968,36 +2972,42 @@ model CanteenPickupWindow {
 
 /// Pesanan pesan-ambil. Bayar tunai di kios (R3d-1); total dari harga saat dipesan.
 model CanteenOrder {
-  id             String              @id @default(uuid()) @db.Uuid
-  schoolId       String              @db.Uuid
-  tenantId       String              @db.Uuid
-  tenant         CanteenTenant       @relation(fields: [tenantId], references: [id])
-  studentId      String              @db.Uuid
-  student        Student             @relation(fields: [studentId], references: [id])
+  id             String               @id @default(uuid()) @db.Uuid
+  schoolId       String               @db.Uuid
+  tenantId       String               @db.Uuid
+  tenant         CanteenTenant        @relation(fields: [tenantId], references: [id])
+  studentId      String               @db.Uuid
+  student        Student              @relation(fields: [studentId], references: [id])
   /// Akun siswa atau wali yang memesan.
-  orderedById    String              @db.Uuid
-  date           DateTime            @db.Date
-  windowId       String              @db.Uuid
-  window         CanteenPickupWindow @relation(fields: [windowId], references: [id])
+  orderedById    String               @db.Uuid
+  date           DateTime             @db.Date
+  windowId       String               @db.Uuid
+  window         CanteenPickupWindow  @relation(fields: [windowId], references: [id])
   /// Urutan per tenant per tanggal; nomor tampil = kode tenant + "-" + 3 digit.
   seq            Int
-  status         CanteenOrderStatus  @default(PLACED)
+  status         CanteenOrderStatus   @default(PLACED)
   total          Int
+  /// CASH: tunai di kios. WALLET: dipotong dari saldo kantin saat dipesan (R3d-2).
+  paymentMethod  CanteenPaymentMethod @default(CASH)
+  settlementId   String?              @db.Uuid
+  settlement     CanteenSettlement?   @relation(fields: [settlementId], references: [id])
   idempotencyKey String?
   cancelReason   String?
-  cancelledById  String?             @db.Uuid
+  cancelledById  String?              @db.Uuid
   readyAt        DateTime?
   pickedUpAt     DateTime?
   cancelledAt    DateTime?
-  createdAt      DateTime            @default(now())
-  updatedAt      DateTime            @updatedAt
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
 
-  lines CanteenOrderLine[]
+  lines         CanteenOrderLine[]
+  walletEntries CanteenWalletEntry[]
 
   @@unique([tenantId, date, seq])
   @@unique([orderedById, idempotencyKey])
   @@index([schoolId, date, status])
   @@index([studentId, date])
+  @@index([tenantId, paymentMethod, settlementId])
   @@map("canteen_order")
 }
 
@@ -3119,10 +3129,14 @@ model TransportRoute {
   driverEmployeeId String?        @db.Uuid
   driverEmployee   Employee?      @relation("RouteDriver", fields: [driverEmployeeId], references: [id])
   isActive         Boolean        @default(true)
+  /// Tarif bulanan pulang-pergi dan satu arah (R3d-2). Kosong = belum ditagih.
+  feeRoundTrip     Int?
+  feeOneWay        Int?
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
 
   versions    TransportRouteVersion[]
+  charges     TransportCharge[]
   staff       TransportRouteStaff[]
   enrollments TransportEnrollment[]
   trips       TransportTrip[]
@@ -3215,7 +3229,8 @@ model TransportEnrollment {
   createdAt     DateTime                  @default(now())
   updatedAt     DateTime                  @updatedAt
 
-  riders TransportTripRider[]
+  riders  TransportTripRider[]
+  charges TransportCharge[]
 
   @@index([schoolId, status])
   @@index([routeId, status])
@@ -3878,6 +3893,7 @@ model FeeItem {
 
   plans     FeePlanVersion[]
   lines     InvoiceLine[]
+  batches   BillingBatch[]
   discounts DiscountGrant[]
 
   @@unique([schoolId, code])
@@ -3912,17 +3928,22 @@ model FeePlanVersion {
 
 /// Satu kali penerbitan tagihan dari rencana untuk satu periode.
 model BillingBatch {
-  id           String         @id @default(uuid()) @db.Uuid
-  schoolId     String         @db.Uuid
-  planId       String         @db.Uuid
-  plan         FeePlanVersion @relation(fields: [planId], references: [id])
+  id           String          @id @default(uuid()) @db.Uuid
+  schoolId     String          @db.Uuid
+  /// Kosong untuk batch antar-jemput (R3d-2).
+  planId       String?         @db.Uuid
+  plan         FeePlanVersion? @relation(fields: [planId], references: [id])
+  /// Jenis biaya batch antar-jemput.
+  feeItemId    String?         @db.Uuid
+  feeItem      FeeItem?        @relation(fields: [feeItemId], references: [id])
+  label        String?
   /// YYYY-MM (bulanan), S1/S2 (semester), ONCE (sekali).
   period       String
-  dueDate      DateTime       @db.Date
+  dueDate      DateTime        @db.Date
   invoiceCount Int
   totalAmount  Int
-  createdById  String         @db.Uuid
-  createdAt    DateTime       @default(now())
+  createdById  String          @db.Uuid
+  createdAt    DateTime        @default(now())
 
   invoices Invoice[]
 
@@ -4021,10 +4042,11 @@ model Invoice {
   version     Int           @default(0)
   updatedAt   DateTime      @updatedAt
 
-  lines       InvoiceLine[]
-  allocations PaymentAllocation[]
-  adjustments InvoiceAdjustment[]
-  assessment  FeeAssessment?
+  lines           InvoiceLine[]
+  allocations     PaymentAllocation[]
+  adjustments     InvoiceAdjustment[]
+  assessment      FeeAssessment?
+  transportCharge TransportCharge?
 
   @@unique([schoolId, number])
   @@index([schoolId, status, dueDate])
@@ -4103,8 +4125,15 @@ enum PaymentStatus {
 
 /// Pembayaran manual. Dari petugas langsung terkonfirmasi; konfirmasi transfer wali menunggu verifikasi.
 /// Saldo = nominal − alokasi aktif − refund (selain ditolak).
+enum PaymentPurpose {
+  INVOICE
+  CANTEEN_TOPUP
+}
+
 model Payment {
   id                 String         @id @default(uuid()) @db.Uuid
+  /// INVOICE: dialokasikan ke tagihan. CANTEEN_TOPUP: isi saldo kantin (R3d-2), tidak dialokasikan.
+  purpose            PaymentPurpose @default(INVOICE)
   schoolId           String         @db.Uuid
   /// Nomor kuitansi KW-<tahun>-<5 digit>, diberikan saat terkonfirmasi.
   number             String?
@@ -4138,9 +4167,10 @@ model Payment {
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @updatedAt
 
-  allocations PaymentAllocation[]
-  refunds     Refund[]
-  matches     ReconciliationMatch[]
+  allocations   PaymentAllocation[]
+  refunds       Refund[]
+  matches       ReconciliationMatch[]
+  walletEntries CanteenWalletEntry[]
 
   @@unique([schoolId, number])
   @@unique([submittedById, idempotencyKey])
@@ -4191,6 +4221,8 @@ model Refund {
   paidOn        DateTime?      @db.Date
   paidRef       String?
   paidById      String?        @db.Uuid
+
+  walletEntries CanteenWalletEntry[]
 
   @@index([schoolId, status])
   @@index([paymentId])
@@ -4286,4 +4318,106 @@ model FinanceSequence {
 
   @@id([schoolId, kind, year])
   @@map("finance_sequence")
+}
+
+// ───────────── R3d-2: saldo kantin, setoran kios, tagihan antar-jemput (ADR 0014) ─────────────
+
+enum CanteenPaymentMethod {
+  CASH
+  WALLET
+}
+
+enum CanteenWalletEntryKind {
+  TOPUP
+  ORDER
+  ORDER_RETURN
+  REFUND
+  REFUND_RETURN
+  VOID
+}
+
+/// Saldo kantin prabayar satu siswa. Tidak pernah negatif.
+model CanteenWallet {
+  studentId  String   @id @db.Uuid
+  student    Student  @relation(fields: [studentId], references: [id])
+  schoolId   String   @db.Uuid
+  balance    Int      @default(0)
+  /// Batas belanja harian untuk pesanan yang dibuat siswa sendiri (kosong = tanpa batas).
+  dailyLimit Int?
+  updatedAt  DateTime @updatedAt
+
+  @@index([schoolId])
+  @@map("canteen_wallet")
+}
+
+/// Mutasi saldo kantin (bertanda: + masuk, − keluar). Tidak diubah atau dihapus.
+model CanteenWalletEntry {
+  id           String                 @id @default(uuid()) @db.Uuid
+  schoolId     String                 @db.Uuid
+  studentId    String                 @db.Uuid
+  student      Student                @relation(fields: [studentId], references: [id])
+  kind         CanteenWalletEntryKind
+  amount       Int
+  balanceAfter Int
+  /// Tanpa relasi wajib: pesanan dapat dihapus retensi setelah disetor.
+  orderId      String?                @db.Uuid
+  order        CanteenOrder?          @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  paymentId    String?                @db.Uuid
+  payment      Payment?               @relation(fields: [paymentId], references: [id])
+  refundId     String?                @db.Uuid
+  refund       Refund?                @relation(fields: [refundId], references: [id])
+  note         String?
+  createdById  String?                @db.Uuid
+  createdAt    DateTime               @default(now())
+
+  @@index([studentId, createdAt])
+  @@index([schoolId, kind, createdAt])
+  @@map("canteen_wallet_entry")
+}
+
+/// Setoran pesanan saldo kepada satu kios sampai tanggal tertentu.
+model CanteenSettlement {
+  id          String        @id @default(uuid()) @db.Uuid
+  schoolId    String        @db.Uuid
+  tenantId    String        @db.Uuid
+  tenant      CanteenTenant @relation(fields: [tenantId], references: [id])
+  untilDate   DateTime      @db.Date
+  orderCount  Int
+  amount      Int
+  note        String?
+  createdById String        @db.Uuid
+  createdAt   DateTime      @default(now())
+  paidOn      DateTime?     @db.Date
+  paidRef     String?
+  paidById    String?       @db.Uuid
+  paidAt      DateTime?
+
+  orders CanteenOrder[]
+
+  @@index([schoolId, createdAt])
+  @@index([tenantId, createdAt])
+  @@map("canteen_settlement")
+}
+
+/// Satu tagihan antar-jemput per siswa per bulan. Dihapus saat tagihannya dibatalkan agar bulan itu dapat ditagih ulang.
+model TransportCharge {
+  id           String              @id @default(uuid()) @db.Uuid
+  schoolId     String              @db.Uuid
+  studentId    String              @db.Uuid
+  student      Student             @relation(fields: [studentId], references: [id])
+  /// YYYY-MM
+  period       String
+  enrollmentId String              @db.Uuid
+  enrollment   TransportEnrollment @relation(fields: [enrollmentId], references: [id])
+  routeId      String              @db.Uuid
+  route        TransportRoute      @relation(fields: [routeId], references: [id])
+  direction    TransportDirection
+  amount       Int
+  invoiceId    String              @unique @db.Uuid
+  invoice      Invoice             @relation(fields: [invoiceId], references: [id])
+  createdAt    DateTime            @default(now())
+
+  @@unique([studentId, period])
+  @@index([schoolId, period])
+  @@map("transport_charge")
 }

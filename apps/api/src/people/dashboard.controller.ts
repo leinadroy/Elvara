@@ -213,6 +213,7 @@ export class DashboardController {
       const c = await this.finance.counts(s);
       out.push({ key: 'finance_transfers_pending', label: 'Konfirmasi transfer menunggu', value: c.pending, warn: c.pending > 0, href: '/finance/payments?status=PENDING', definition: 'Konfirmasi transfer dari wali yang belum diverifikasi atau ditolak. Belum dihitung sebagai dana diterima.', source: 'payment' });
       out.push({ key: 'finance_overdue', label: 'Tagihan lewat jatuh tempo', value: c.overdueCount, warn: c.overdueCount > 0, note: rp(c.overdueAmount), href: '/finance/invoices?overdue=1', definition: 'Tagihan belum lunas yang tanggal jatuh temponya sudah lewat (zona waktu sekolah).', source: 'invoice' });
+      if (c.canteenUnsettled) out.push({ key: 'finance_canteen_unsettled', label: 'Belum disetor ke kios', value: c.canteenUnsettled, unit: 'Rp', href: '/finance/canteen/settlements', definition: 'Pesanan kantin yang dibayar dengan saldo, sudah diambil atau tidak diambil, dan belum masuk setoran ke kios.', source: 'canteen_order' });
       if (c.unmatched) out.push({ key: 'finance_recon_open', label: 'Mutasi belum cocok', value: c.unmatched, warn: true, href: '/finance/reconciliation', definition: 'Baris mutasi rekening yang belum dicocokkan, nominalnya berbeda, atau terdeteksi ganda.', source: 'reconciliation_match' });
     } else if (p.has('finance:approve')) {
       const [n, c] = await Promise.all([this.finance.pendingApprovalCount(s), this.finance.counts(s)]);
@@ -222,6 +223,7 @@ export class DashboardController {
     if (role === 'GUARDIAN') {
       const g = await this.finance.guardianSummary(auth);
       if (g) out.push({ key: 'finance_my_unpaid', label: 'Tagihan belum lunas', value: g.count, warn: g.overdue > 0, note: g.count ? `${rp(g.amount)}${g.overdue ? ` · ${g.overdue} lewat jatuh tempo` : ''}` : undefined, href: '/guardian/finance', definition: 'Tagihan sekolah anak Anda yang belum lunas. Data keuangan tampil untuk anak yang sudah dibuka sekolah.', source: 'invoice' });
+      if (g?.hasWallet) out.push({ key: 'canteen_wallet_balance', label: 'Saldo kantin', value: g.walletBalance, unit: 'Rp', href: '/guardian/finance#saldo-kantin', definition: 'Jumlah saldo kantin prabayar anak yang data keuangannya dibuka untuk Anda.', source: 'canteen_wallet' });
     }
     return out;
   }

@@ -12,7 +12,7 @@ async function Content({ searchParams }: PageProps<"/guardian/canteen">) {
   const { children, chosen } = await resolveChild(sp.studentId);
   return (
     <>
-      <PageHeader title={chosen ? `Kantin ${chosen.fullName}` : "Kantin anak"} description="Pesankan makanan untuk diambil anak saat istirahat; bayar tunai di kios." />
+      <PageHeader title={chosen ? `Kantin ${chosen.fullName}` : "Kantin anak"} description="Pesankan makanan untuk diambil anak saat istirahat; bayar dengan saldo kantin atau tunai di kios." />
       <ChildTabs basePath="/guardian/canteen" items={children} chosenId={chosen?.studentId ?? null} />
       {chosen && <MyCanteenPage studentId={chosen.studentId} basePath="/guardian/canteen" tenant={sp.tenant} category={sp.category} />}
     </>

@@ -236,7 +236,7 @@ export class TransportService {
       return {
         id: r.id, code: r.code, name: r.name,
         defaultVehicle: r.defaultVehicle ? { id: r.defaultVehicle.id, label: r.defaultVehicle.label, plate: r.defaultVehicle.vehicle.plate, seatCapacity: r.defaultVehicle.seatCapacity } : null,
-        driverName: r.driverName, driverPhone: r.driverPhone, isActive: r.isActive,
+        driverName: r.driverName, driverPhone: r.driverPhone, isActive: r.isActive, feeRoundTrip: r.feeRoundTrip, feeOneWay: r.feeOneWay,
         driverEmployee: r.driverEmployee ? { id: r.driverEmployee.id, fullName: r.driverEmployee.person.fullName } : null,
         current: current ? this.versionView(current) : null,
         upcoming: r.versions.filter((v) => fromDbDate(v.effectiveFrom) > today).map((v) => this.versionView(v)),
@@ -346,7 +346,7 @@ export class TransportService {
       const current = [...r.versions].reverse().find((v) => fromDbDate(v.effectiveFrom) <= today) ?? r.versions[0];
       if (!current) continue;
       const taken = await this.prisma.transportEnrollment.count({ where: this.seatsTakenWhere(r.id, today) });
-      out.push({ id: r.id, code: r.code, name: r.name, stops: this.versionView(current).stops, seatsLeft: r.defaultVehicle ? Math.max(0, r.defaultVehicle.seatCapacity - taken) : null });
+      out.push({ id: r.id, code: r.code, name: r.name, stops: this.versionView(current).stops, seatsLeft: r.defaultVehicle ? Math.max(0, r.defaultVehicle.seatCapacity - taken) : null, feeRoundTrip: r.feeRoundTrip, feeOneWay: r.feeOneWay });
     }
     return { routes: out };
   }
