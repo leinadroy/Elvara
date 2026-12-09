@@ -24,9 +24,9 @@ export function ListToolbar({
 }) {
   const active = [searchParams.q, ...filters.map((f) => searchParams[f.name])].filter(Boolean).length;
   return (
-    <form method="get" action={basePath} role="search" className="flex flex-col gap-2 sm:flex-row sm:items-end">
+    <form method="get" action={basePath} role="search" className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
       {!hideSearch && (
-        <div className="flex flex-1 flex-col gap-1">
+        <div className="flex flex-1 flex-col gap-1 sm:min-w-60">
           <label htmlFor="list-q" className="text-xs text-muted-foreground">
             {searchLabel}
           </label>
