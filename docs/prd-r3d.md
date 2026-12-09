@@ -4,7 +4,7 @@ Rincian kebutuhan tahap **R3d** untuk Elvara School Ecosystem: menu dan pesan-am
 
 - **Status:** R3d-1 sudah dibangun dengan default D17 ([ADR 0011](adr/0011-r3d-kantin-transportasi.md)), termasuk lanjutan 8 Desember 2026: foto menu, rekap yang tetap setelah retensi, notifikasi naik/turun yang bisa dimatikan wali (FR-41.1), usulan halte (FR-39.5), dan pengemudi berakun. R3d-2 (pembayaran) menunggu R3c.
 - **Tanggal:** 3 Desember 2026
-- **Syarat mulai:** D14 diputuskan: sekolah pilot memakai kantin dan antar-jemput (3 Desember 2026). **R3d-1** dapat dimulai dengan default D17 di bagian 3. **R3d-2** (pembayaran) menunggu R3c, yang menunggu D5.
+- **Syarat mulai:** D14 diputuskan: sekolah pilot memakai kantin dan antar-jemput (3 Desember 2026). **R3d-1** dapat dimulai dengan default D17 di bagian 3. **R3d-2** (pembayaran) dapat dirinci setelah R3c dibangun 9 Desember 2026 (D5: pembayaran manual, [ADR 0013](adr/0013-d5-keuangan-manual.md)).
 
 ## 1. Tujuan R3d
 
@@ -202,7 +202,7 @@ Rincian kolom ditulis di [model data](r0-data-model.md) saat pembangunan.
 | --- | --- | --- | --- |
 | D14 | Apakah kantin dan transportasi dipakai sekolah pilot | R3d | Diputuskan 3 Desember 2026: keduanya dipakai |
 | D17 | SOP kantin dan antar-jemput: pengelola, akun tenant, jendela ambil, cara bayar R3d-1, rute dan halte, pendamping, batas tidak ikut, serah terima siswa, retensi | R3d-1 | Default sementara di bagian 3 (ADR 0011 saat dibangun) |
-| D5 | Struktur biaya, gateway pembayaran, rekonsiliasi, refund | R3d-2 (lewat R3c) | Terbuka |
+| D5 | Struktur biaya, gateway pembayaran, rekonsiliasi, refund | R3d-2 (lewat R3c) | Diputuskan: pembayaran manual ([ADR 0013](adr/0013-d5-keuangan-manual.md)); bayar kantin non-tunai butuh gateway |
 | D7, D10 | GPS kendaraan, aplikasi native/offline penuh | Di luar R3d | Terbuka |
 
 Pertanyaan untuk sekolah di D17: berapa kios dan apakah dikelola pihak luar; apakah pesan-ambil dibutuhkan atau cukup menu; jam istirahat dan batas pesan; apakah kantin boleh menerima pesanan dari wali; label alergen apa yang wajib; berapa rute, kendaraan milik sekolah atau sewa, dan siapa pendampingnya; halte bersama atau jemput di rumah; kelas mana yang wajib diserahkan ke penjemput; jam batas tidak ikut; apa yang dilakukan bila siswa tidak ada di halte; apakah wali perlu notifikasi naik/turun setiap hari; berapa lama data naik/turun disimpan.

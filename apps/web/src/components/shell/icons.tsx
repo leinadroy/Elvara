@@ -1,4 +1,6 @@
 import {
+  ReceiptText,
+  Wallet,
   Baby,
   Building2,
   CalendarRange,
@@ -80,6 +82,8 @@ export const MENU_ICONS: Record<MenuIcon, LucideIcon> = {
   heart: HeartPulse,
   counsel: MessagesSquare,
   folder: FolderLock,
+  wallet: Wallet,
+  receipt: ReceiptText,
 };
 
 /**

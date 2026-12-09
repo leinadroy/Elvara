@@ -299,5 +299,6 @@ html[data-theme="infografis"] #konten:has([data-module="kantin"]) { --module: #1
 html[data-theme="infografis"] #konten:has([data-module="transportasi"]) { --module: #32558c; --module-tint: #e1e9f5; }
 html[data-theme="infografis"] #konten:has([data-module="keselamatan"]) { --module: #9b4d4b; --module-tint: #f7e5e3; }
 html[data-theme="infografis"] #konten:has([data-module="uks"]) { --module: #416b52; --module-tint: #e1eee2; }
+html[data-theme="infografis"] #konten:has([data-module="keuangan"]) { --module: #416b52; --module-tint: #e1eee2; }
 html[data-theme="infografis"] #konten:has([data-module="command"]) { --module: #425e78; --module-tint: #e1ecf2; }
 html[data-theme="gelap"] #konten:has([data-module]) { --module: var(--primary); --module-tint: var(--secondary); }

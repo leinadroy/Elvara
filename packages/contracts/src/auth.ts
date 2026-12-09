@@ -91,6 +91,10 @@ export const PERMISSIONS = [
   'health:record',
   'counseling:request',
   'counseling:manage',
+  // R3c (ADR 0013)
+  'finance:read',
+  'finance:manage',
+  'finance:approve',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 

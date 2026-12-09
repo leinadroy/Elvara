@@ -104,7 +104,7 @@ function MetricTile({ m }: { m: DashboardMetric }) {
     <>
       <span className="text-sm text-muted-foreground">{m.label}</span>
       <span className={`text-3xl font-bold tabular-nums ${alert ? "text-primary" : ""}`}>
-        {m.value === null ? "—" : m.unit === "%" ? `${m.value.toLocaleString("id-ID", { maximumFractionDigits: 1 })}%` : m.value}
+        {m.value === null ? "—" : m.unit === "%" ? `${m.value.toLocaleString("id-ID", { maximumFractionDigits: 1 })}%` : m.unit === "Rp" ? `Rp${m.value.toLocaleString("id-ID")}` : m.value}
       </span>
       {(m.note || alert) && <span className="text-xs text-muted-foreground">{[alert ? "Perlu perhatian" : null, m.note].filter(Boolean).join(" · ")}</span>}
     </>

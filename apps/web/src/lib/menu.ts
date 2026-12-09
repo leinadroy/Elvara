@@ -1,7 +1,7 @@
 import type { Me, Permission, RoleKey } from "@smart-school/contracts";
 import { homeFor } from "./areas";
 
-export type MenuGroup = "Utama" | "Kelas & absensi" | "Akademik" | "Keamanan" | "Kantin & antar-jemput" | "Keselamatan & UKS" | "Layanan" | "Data induk" | "Sekolah" | "Pesan" | "Sistem" | "Akun saya";
+export type MenuGroup = "Utama" | "Kelas & absensi" | "Akademik" | "Keamanan" | "Kantin & antar-jemput" | "Keselamatan & UKS" | "Keuangan" | "Layanan" | "Data induk" | "Sekolah" | "Pesan" | "Sistem" | "Akun saya";
 
 type MenuDef = {
   href: string;
@@ -17,7 +17,7 @@ type MenuDef = {
   needsPerson?: boolean;
 };
 
-export type MenuIcon = "home" | "child" | "students" | "staff" | "family" | "users" | "building" | "calendar" | "upload" | "log" | "inbox" | "profile" | "lock" | "classes" | "timetable" | "attendance" | "settings" | "megaphone" | "bell" | "chart" | "book" | "wrench" | "trophy" | "door" | "package" | "shield" | "visitor" | "exit" | "alert" | "car" | "utensils" | "bus" | "route" | "pin" | "lifebuoy" | "heart" | "counsel" | "folder";
+export type MenuIcon = "home" | "child" | "students" | "staff" | "family" | "users" | "building" | "calendar" | "upload" | "log" | "inbox" | "profile" | "lock" | "classes" | "timetable" | "attendance" | "settings" | "megaphone" | "bell" | "chart" | "book" | "wrench" | "trophy" | "door" | "package" | "shield" | "visitor" | "exit" | "alert" | "car" | "utensils" | "bus" | "route" | "pin" | "lifebuoy" | "heart" | "counsel" | "folder" | "wallet" | "receipt";
 
 export type MenuItem = Pick<MenuDef, "href" | "label" | "group" | "icon" | "keywords">;
 
@@ -68,6 +68,7 @@ const MENU: MenuDef[] = [
   { href: "/guardian/exit-permits", label: "Izin keluar anak", group: "Utama", icon: "exit", roles: ["GUARDIAN"], keywords: "izin pulang awal jemput sakit" },
   { href: "/student/exit-permits", label: "Izin keluar saya", group: "Utama", icon: "exit", roles: ["STUDENT"], keywords: "izin pulang awal jemput" },
   { href: "/student/canteen", label: "Kantin", group: "Utama", icon: "utensils", roles: ["STUDENT"], keywords: "pesan makan jajan menu istirahat" },
+  { href: "/guardian/finance", label: "Tagihan anak", group: "Utama", icon: "wallet", roles: ["GUARDIAN"], keywords: "spp bayar tagihan transfer kuitansi keuangan" },
   { href: "/guardian/canteen", label: "Kantin anak", group: "Utama", icon: "utensils", roles: ["GUARDIAN"], keywords: "pesan makan jajan menu istirahat" },
   { href: "/student/transport", label: "Antar-jemput saya", group: "Utama", icon: "bus", roles: ["STUDENT"], keywords: "bus jemputan halte" },
   { href: "/guardian/transport", label: "Antar-jemput anak", group: "Utama", icon: "bus", roles: ["GUARDIAN"], keywords: "bus jemputan halte daftar tidak ikut" },
@@ -87,6 +88,17 @@ const MENU: MenuDef[] = [
   { href: "/safety/help", label: "Bantuan & lapor", group: "Utama", icon: "lifebuoy", permission: "safety:report", keywords: "bantuan lapor perundungan bullying kekerasan ancaman pelecehan sos darurat bk aman rahasia" },
   { href: "/safety/reports", label: "Laporan keselamatan saya", group: "Akun saya", icon: "lifebuoy", permission: "safety:report", keywords: "laporan saya status pesan konselor" },
   { href: "/safety/counseling/mine", label: "Konseling", group: "Utama", icon: "counsel", permission: "counseling:request", keywords: "konseling bk curhat jadwal karier belajar" },
+  { href: "/finance/invoices", label: "Tagihan", group: "Keuangan", icon: "wallet", permission: "finance:read", keywords: "spp invoice piutang tunggakan jatuh tempo" },
+  { href: "/finance/payments", label: "Pembayaran", group: "Keuangan", icon: "receipt", permission: "finance:read", keywords: "bayar kuitansi transfer tunai verifikasi konfirmasi" },
+  { href: "/finance/students", label: "Rekening siswa", group: "Keuangan", icon: "students", permission: "finance:read", keywords: "saldo siswa riwayat bayar" },
+  { href: "/finance/billing", label: "Terbitkan tagihan", group: "Keuangan", icon: "upload", permission: "finance:manage", keywords: "tagihan massal bulanan spp batch" },
+  { href: "/finance/approvals", label: "Persetujuan keuangan", group: "Keuangan", icon: "inbox", permission: "finance:read", keywords: "setujui keringanan refund pembatalan pengurangan" },
+  { href: "/finance/discounts", label: "Keringanan", group: "Keuangan", icon: "heart", permission: "finance:read", keywords: "beasiswa potongan diskon" },
+  { href: "/finance/refunds", label: "Refund", group: "Keuangan", icon: "exit", permission: "finance:read", keywords: "pengembalian dana saldo" },
+  { href: "/finance/reconciliation", label: "Rekonsiliasi mutasi", group: "Keuangan", icon: "log", permission: "finance:read", keywords: "mutasi rekening bank csv cocok" },
+  { href: "/finance/reports", label: "Laporan keuangan", group: "Keuangan", icon: "chart", permission: "finance:read", keywords: "laporan piutang umur tagihan penerimaan" },
+  { href: "/finance/catalog", label: "Jenis & rencana biaya", group: "Keuangan", icon: "package", permission: "finance:read", keywords: "jenis biaya tarif spp rencana" },
+  { href: "/finance/settings", label: "Pengaturan keuangan", group: "Keuangan", icon: "settings", permission: "finance:read", keywords: "rekening sekolah pengingat tutup periode bulan" },
   { href: "/safety/triage", label: "Antrean triase", group: "Keselamatan & UKS", icon: "inbox", permission: "safety:triage", keywords: "laporan keselamatan baru triase urgensi" },
   { href: "/safety/cases", label: "Kasus keselamatan", group: "Keselamatan & UKS", icon: "folder", roles: ["COUNSELOR", "MANAGEMENT", "CURRICULUM", "TEACHER", "STAFF", "SECURITY", "HEALTH"], needsPerson: true, keywords: "kasus tim tugas catatan penanganan" },
   { href: "/safety/emergencies", label: "SOS", group: "Keselamatan & UKS", icon: "alert", permission: "sos:respond", keywords: "sos darurat bantuan akui menuju lokasi" },

@@ -292,6 +292,8 @@ model AcademicYear {
 
   extracurriculars Extracurricular[]
 
+  feePlans FeePlanVersion[]
+
   @@unique([schoolId, name])
   @@map("academic_year")
 }
@@ -462,6 +464,10 @@ model Student {
   safetyReports        SafetyReport[]          @relation("SafetyReportStudent")
   healthVisits         HealthVisit[]           @relation("HealthVisitStudent")
   counselingRequests   CounselingRequest[]     @relation("CounselingStudent")
+  feeAssessments       FeeAssessment[]
+  discountGrants       DiscountGrant[]
+  invoices             Invoice[]
+  payments             Payment[]
 
   @@unique([schoolId, nis])
   @@unique([schoolId, nisn])
@@ -3838,4 +3844,446 @@ model CounselingNote {
 
   @@unique([appointmentId, versionNo])
   @@map("counseling_note")
+}
+
+// ───────────────────────── R3c Keuangan (PRD R3c, ADR 0013) ─────────────────────────
+// Nominal dalam rupiah bulat. Pembayaran manual: tunai atau transfer ke rekening sekolah.
+
+enum FeeCategory {
+  TUITION
+  REGISTRATION
+  ACTIVITY
+  EXAM
+  TRANSPORT
+  OTHER
+}
+
+enum FeeFrequency {
+  ONCE
+  MONTHLY
+  SEMESTER
+}
+
+/// Jenis biaya (SPP, kegiatan, …). Tidak dihapus setelah dipakai tagihan, hanya dinonaktifkan.
+model FeeItem {
+  id          String      @id @default(uuid()) @db.Uuid
+  schoolId    String      @db.Uuid
+  code        String
+  name        String
+  category    FeeCategory
+  description String?
+  isActive    Boolean     @default(true)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  plans     FeePlanVersion[]
+  lines     InvoiceLine[]
+  discounts DiscountGrant[]
+
+  @@unique([schoolId, code])
+  @@map("fee_item")
+}
+
+/// Rencana biaya: tidak diubah setelah dibuat; mengganti nominal = menghentikan dan membuat rencana baru.
+model FeePlanVersion {
+  id             String       @id @default(uuid()) @db.Uuid
+  schoolId       String       @db.Uuid
+  feeItemId      String       @db.Uuid
+  feeItem        FeeItem      @relation(fields: [feeItemId], references: [id])
+  academicYearId String       @db.Uuid
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id])
+  name           String
+  frequency      FeeFrequency
+  amount         Int
+  /// Tingkat sasaran; kosong = semua tingkat.
+  gradeLevelIds  String[]     @db.Uuid
+  isActive       Boolean      @default(true)
+  retiredAt      DateTime?
+  retiredById    String?      @db.Uuid
+  createdById    String       @db.Uuid
+  createdAt      DateTime     @default(now())
+
+  batches     BillingBatch[]
+  assessments FeeAssessment[]
+
+  @@index([schoolId, academicYearId])
+  @@map("fee_plan_version")
+}
+
+/// Satu kali penerbitan tagihan dari rencana untuk satu periode.
+model BillingBatch {
+  id           String         @id @default(uuid()) @db.Uuid
+  schoolId     String         @db.Uuid
+  planId       String         @db.Uuid
+  plan         FeePlanVersion @relation(fields: [planId], references: [id])
+  /// YYYY-MM (bulanan), S1/S2 (semester), ONCE (sekali).
+  period       String
+  dueDate      DateTime       @db.Date
+  invoiceCount Int
+  totalAmount  Int
+  createdById  String         @db.Uuid
+  createdAt    DateTime       @default(now())
+
+  invoices Invoice[]
+
+  @@index([schoolId, createdAt])
+  @@index([planId, period])
+  @@map("billing_batch")
+}
+
+/// Satu tagihan per rencana, siswa, dan periode (mencegah tagihan ganda). Dihapus saat tagihannya dibatalkan.
+model FeeAssessment {
+  id        String         @id @default(uuid()) @db.Uuid
+  planId    String         @db.Uuid
+  plan      FeePlanVersion @relation(fields: [planId], references: [id])
+  studentId String         @db.Uuid
+  student   Student        @relation(fields: [studentId], references: [id])
+  period    String
+  amount    Int
+  invoiceId String         @unique @db.Uuid
+  invoice   Invoice        @relation(fields: [invoiceId], references: [id])
+  createdAt DateTime       @default(now())
+
+  @@unique([planId, studentId, period])
+  @@map("fee_assessment")
+}
+
+enum DiscountKind {
+  PERCENT
+  FIXED
+}
+
+enum DiscountStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  REVOKED
+}
+
+/// Keringanan/beasiswa: diterapkan saat tagihan terbit dalam masa berlaku. Alasan hanya untuk petugas keuangan.
+model DiscountGrant {
+  id            String         @id @default(uuid()) @db.Uuid
+  schoolId      String         @db.Uuid
+  studentId     String         @db.Uuid
+  student       Student        @relation(fields: [studentId], references: [id])
+  /// Kosong = semua jenis biaya.
+  feeItemId     String?        @db.Uuid
+  feeItem       FeeItem?       @relation(fields: [feeItemId], references: [id])
+  kind          DiscountKind
+  /// Persen (1–100) atau rupiah.
+  value         Int
+  validFrom     DateTime       @db.Date
+  validTo       DateTime?      @db.Date
+  reason        String
+  status        DiscountStatus @default(PENDING)
+  requestedById String         @db.Uuid
+  requestedAt   DateTime       @default(now())
+  decidedById   String?        @db.Uuid
+  decidedAt     DateTime?
+  decisionNote  String?
+  revokedById   String?        @db.Uuid
+  revokedAt     DateTime?
+  revokeReason  String?
+
+  @@index([schoolId, status])
+  @@index([studentId, status])
+  @@map("discount_grant")
+}
+
+enum InvoiceStatus {
+  ISSUED
+  PARTIAL
+  PAID
+  CANCELLED
+}
+
+/// Tagihan: nomor dan total (setelah potongan) tetap setelah terbit. `reduction` dan `paid` dihitung ulang dari
+/// penyesuaian disetujui dan alokasi aktif di transaksi yang sama.
+model Invoice {
+  id          String        @id @default(uuid()) @db.Uuid
+  schoolId    String        @db.Uuid
+  /// TG-<tahun>-<5 digit>.
+  number      String
+  studentId   String        @db.Uuid
+  student     Student       @relation(fields: [studentId], references: [id])
+  batchId     String?       @db.Uuid
+  batch       BillingBatch? @relation(fields: [batchId], references: [id])
+  title       String
+  period      String?
+  issuedAt    DateTime      @default(now())
+  dueDate     DateTime      @db.Date
+  status      InvoiceStatus @default(ISSUED)
+  total       Int
+  reduction   Int           @default(0)
+  paid        Int           @default(0)
+  cancelledAt DateTime?
+  createdById String        @db.Uuid
+  version     Int           @default(0)
+  updatedAt   DateTime      @updatedAt
+
+  lines       InvoiceLine[]
+  allocations PaymentAllocation[]
+  adjustments InvoiceAdjustment[]
+  assessment  FeeAssessment?
+
+  @@unique([schoolId, number])
+  @@index([schoolId, status, dueDate])
+  @@index([studentId, dueDate])
+  @@map("invoice")
+}
+
+model InvoiceLine {
+  id               String   @id @default(uuid()) @db.Uuid
+  invoiceId        String   @db.Uuid
+  invoice          Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  feeItemId        String   @db.Uuid
+  feeItem          FeeItem  @relation(fields: [feeItemId], references: [id])
+  description      String
+  quantity         Int      @default(1)
+  unitPrice        Int
+  discount         Int      @default(0)
+  lineTotal        Int
+  /// Keringanan yang diterapkan pada baris ini.
+  discountGrantIds String[] @db.Uuid
+
+  @@index([invoiceId])
+  @@map("invoice_line")
+}
+
+enum FinanceApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum InvoiceAdjustmentKind {
+  REDUCTION
+  CANCELLATION
+}
+
+/// Pengurangan atau pembatalan tagihan; berlaku setelah disetujui kepala sekolah.
+model InvoiceAdjustment {
+  id            String                @id @default(uuid()) @db.Uuid
+  schoolId      String                @db.Uuid
+  invoiceId     String                @db.Uuid
+  invoice       Invoice               @relation(fields: [invoiceId], references: [id])
+  kind          InvoiceAdjustmentKind
+  /// Nominal pengurangan (0 untuk pembatalan).
+  amount        Int
+  reason        String
+  status        FinanceApprovalStatus @default(PENDING)
+  requestedById String                @db.Uuid
+  requestedAt   DateTime              @default(now())
+  decidedById   String?               @db.Uuid
+  decidedAt     DateTime?
+  decisionNote  String?
+
+  @@index([schoolId, status])
+  @@index([invoiceId])
+  @@map("invoice_adjustment")
+}
+
+enum PaymentChannel {
+  CASH
+  BANK_TRANSFER
+}
+
+enum PaymentSource {
+  STAFF
+  GUARDIAN
+  STATEMENT
+}
+
+enum PaymentStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+  VOIDED
+}
+
+/// Pembayaran manual. Dari petugas langsung terkonfirmasi; konfirmasi transfer wali menunggu verifikasi.
+/// Saldo = nominal − alokasi aktif − refund (selain ditolak).
+model Payment {
+  id                 String         @id @default(uuid()) @db.Uuid
+  schoolId           String         @db.Uuid
+  /// Nomor kuitansi KW-<tahun>-<5 digit>, diberikan saat terkonfirmasi.
+  number             String?
+  studentId          String         @db.Uuid
+  student            Student        @relation(fields: [studentId], references: [id])
+  channel            PaymentChannel
+  source             PaymentSource
+  status             PaymentStatus
+  amount             Int
+  paidOn             DateTime       @db.Date
+  externalRef        String?
+  payerName          String?
+  note               String?
+  /// Tagihan yang dituju lebih dulu saat dialokasikan.
+  preferredInvoiceId String?        @db.Uuid
+  proofKey           String?
+  proofMime          String?
+  proofName          String?
+  submittedById      String         @db.Uuid
+  idempotencyKey     String?
+  confirmedAt        DateTime?
+  confirmedById      String?        @db.Uuid
+  rejectReason       String?
+  rejectedById       String?        @db.Uuid
+  rejectedAt         DateTime?
+  voidReason         String?
+  voidRequestedById  String?        @db.Uuid
+  voidRequestedAt    DateTime?
+  voidDecidedById    String?        @db.Uuid
+  voidedAt           DateTime?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  allocations PaymentAllocation[]
+  refunds     Refund[]
+  matches     ReconciliationMatch[]
+
+  @@unique([schoolId, number])
+  @@unique([submittedById, idempotencyKey])
+  @@index([schoolId, status, paidOn])
+  @@index([studentId, status])
+  @@map("payment")
+}
+
+/// Alokasi pembayaran ke tagihan. Tidak dihapus; dilepas (releasedAt) saat tagihan atau pembayaran dibatalkan.
+model PaymentAllocation {
+  id             String    @id @default(uuid()) @db.Uuid
+  paymentId      String    @db.Uuid
+  payment        Payment   @relation(fields: [paymentId], references: [id])
+  invoiceId      String    @db.Uuid
+  invoice        Invoice   @relation(fields: [invoiceId], references: [id])
+  amount         Int
+  createdAt      DateTime  @default(now())
+  releasedAt     DateTime?
+  releasedReason String?
+
+  @@index([paymentId])
+  @@index([invoiceId])
+  @@map("payment_allocation")
+}
+
+enum RefundStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  PAID
+}
+
+/// Refund dari saldo satu pembayaran: diajukan → disetujui kepala sekolah → dibayarkan.
+model Refund {
+  id            String         @id @default(uuid()) @db.Uuid
+  schoolId      String         @db.Uuid
+  paymentId     String         @db.Uuid
+  payment       Payment        @relation(fields: [paymentId], references: [id])
+  amount        Int
+  reason        String
+  method        PaymentChannel
+  status        RefundStatus   @default(PENDING)
+  requestedById String         @db.Uuid
+  requestedAt   DateTime       @default(now())
+  decidedById   String?        @db.Uuid
+  decidedAt     DateTime?
+  decisionNote  String?
+  paidOn        DateTime?      @db.Date
+  paidRef       String?
+  paidById      String?        @db.Uuid
+
+  @@index([schoolId, status])
+  @@index([paymentId])
+  @@map("refund")
+}
+
+/// Satu kali impor mutasi rekening (CSV).
+model BankStatement {
+  id           String   @id @default(uuid()) @db.Uuid
+  schoolId     String   @db.Uuid
+  fileName     String?
+  lineCount    Int
+  skippedCount Int
+  importedById String   @db.Uuid
+  importedAt   DateTime @default(now())
+
+  matches ReconciliationMatch[]
+
+  @@index([schoolId, importedAt])
+  @@map("bank_statement")
+}
+
+enum ReconciliationStatus {
+  MATCHED
+  UNMATCHED
+  AMOUNT_DIFF
+  DUPLICATE
+  IGNORED
+}
+
+/// Satu baris dana masuk dari mutasi rekening dan hasil pencocokannya. Data baris tidak diubah; keputusan dicatat terpisah.
+model ReconciliationMatch {
+  id          String               @id @default(uuid()) @db.Uuid
+  schoolId    String               @db.Uuid
+  statementId String               @db.Uuid
+  statement   BankStatement        @relation(fields: [statementId], references: [id])
+  txDate      DateTime             @db.Date
+  description String
+  amount      Int
+  sourceRef   String?
+  /// Sidik baris (tanggal, nominal, uraian, referensi, urutan baris kembar) agar impor ulang tidak menggandakan.
+  fingerprint String
+  status      ReconciliationStatus
+  paymentId   String?              @db.Uuid
+  payment     Payment?             @relation(fields: [paymentId], references: [id])
+  /// Dicocokkan otomatis saat impor.
+  auto        Boolean              @default(false)
+  note        String?
+  decidedById String?              @db.Uuid
+  decidedAt   DateTime?
+  createdAt   DateTime             @default(now())
+
+  @@unique([schoolId, fingerprint])
+  @@index([schoolId, status])
+  @@index([paymentId])
+  @@map("reconciliation_match")
+}
+
+/// Bulan yang ditutup: pembayaran, refund, dan pengurangan bertanggal di bulan ini ditolak.
+model FinancePeriodClose {
+  id         String   @id @default(uuid()) @db.Uuid
+  schoolId   String   @db.Uuid
+  /// YYYY-MM.
+  period     String
+  note       String?
+  closedById String   @db.Uuid
+  closedAt   DateTime @default(now())
+
+  @@unique([schoolId, period])
+  @@map("finance_period_close")
+}
+
+/// Pengaturan keuangan per sekolah: rekening tujuan transfer dan pengingat.
+model FinanceSetting {
+  schoolId           String   @id @db.Uuid
+  bankName           String?
+  accountNumber      String?
+  accountHolder      String?
+  instructions       String?
+  reminderDaysBefore Int      @default(3)
+  updatedById        String?  @db.Uuid
+  updatedAt          DateTime @updatedAt
+
+  @@map("finance_setting")
+}
+
+/// Penomoran tagihan (TG) dan kuitansi (KW) per sekolah per tahun.
+model FinanceSequence {
+  schoolId String @db.Uuid
+  kind     String
+  year     Int
+  last     Int
+
+  @@id([schoolId, kind, year])
+  @@map("finance_sequence")
 }

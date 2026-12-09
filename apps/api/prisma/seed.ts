@@ -1071,6 +1071,56 @@ async function main() {
     await prisma.counselingAppointment.create({ data: { requestId: cr.id, counselorUserId: bk, startsAt: atTimeIn(nextDay, '10:00', tz), endsAt: atTimeIn(nextDay, '10:45', tz), roomId: bkRoom?.id ?? null } });
   }
 
+  // R3c (ADR 0013): keuangan. Rekening di bawah ini nomor contoh, bukan rekening sungguhan.
+  await prisma.studentGuardian.updateMany({ where: { studentId: studentIds[0]!, guardian: { person: { email: 'wali@smartschool.test' } } }, data: { canViewFinance: true } });
+  if (!(await prisma.feeItem.findFirst({ where: { schoolId: school.id } }))) {
+    const t0 = todayIn(school.timezone);
+    const yr = Number(t0.slice(0, 4));
+    const month = t0.slice(0, 7);
+    const prevMonth = addDays(`${month}-01`, -1).slice(0, 7);
+    const user = async (email: string) => (await prisma.user.findUniqueOrThrow({ where: { email } })).id;
+    const [stafU, waliU] = await Promise.all([user('staf@smartschool.test'), user('wali@smartschool.test')]);
+    const fy = await prisma.academicYear.findFirstOrThrow({ where: { schoolId: school.id, status: 'ACTIVE' } });
+    await prisma.financeSetting.upsert({
+      where: { schoolId: school.id },
+      create: { schoolId: school.id, bankName: 'Bank Contoh', accountNumber: '0000-1111-2222', accountHolder: 'Yayasan Sekolah Contoh', instructions: 'Cantumkan NIS siswa pada berita transfer. Konfirmasi transfer lewat menu Keuangan.', reminderDaysBefore: 3, updatedById: admin.id },
+      update: {},
+    });
+    const fee = (code: string, name: string, category: 'TUITION' | 'ACTIVITY' | 'EXAM', description: string) => prisma.feeItem.create({ data: { schoolId: school.id, code, name, category, description } });
+    const spp = await fee('SPP', 'SPP', 'TUITION', 'Iuran bulanan sekolah.');
+    await fee('KEG', 'Kegiatan siswa', 'ACTIVITY', 'Kegiatan per semester (study tour, pentas seni).');
+    await fee('UJIAN', 'Ujian', 'EXAM', 'Biaya ujian akhir semester.');
+    const plan = await prisma.feePlanVersion.create({ data: { schoolId: school.id, feeItemId: spp.id, academicYearId: fy.id, name: 'SPP 2026/2027', frequency: 'MONTHLY', amount: 350000, gradeLevelIds: [], createdById: stafU } });
+    let tg = 0;
+    let kw = 0;
+    const num = (k: 'TG' | 'KW') => `${k}-${yr}-${String(k === 'TG' ? ++tg : ++kw).padStart(5, '0')}`;
+    const periodName = (pd: string) => `${['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'][Number(pd.slice(5, 7)) - 1]} ${pd.slice(0, 4)}`;
+    const invoices: Record<string, string> = {};
+    for (const pd of [prevMonth, month]) {
+      const due = `${pd}-10`;
+      const batch = await prisma.billingBatch.create({ data: { schoolId: school.id, planId: plan.id, period: pd, dueDate: d(due), invoiceCount: studentIds.length, totalAmount: 350000 * studentIds.length, createdById: stafU } });
+      for (const sid of studentIds) {
+        const title = `SPP 2026/2027 · ${periodName(pd)}`;
+        const inv = await prisma.invoice.create({
+          data: { schoolId: school.id, number: num('TG'), studentId: sid, batchId: batch.id, title, period: pd, dueDate: d(due), total: 350000, createdById: stafU, issuedAt: d(`${pd}-01`), lines: { create: { feeItemId: spp.id, description: title, quantity: 1, unitPrice: 350000, discount: 0, lineTotal: 350000 } } },
+        });
+        await prisma.feeAssessment.create({ data: { planId: plan.id, studentId: sid, period: pd, amount: 350000, invoiceId: inv.id } });
+        invoices[`${sid}:${pd}`] = inv.id;
+      }
+    }
+    // Bulan lalu: semua lunas tunai kecuali siswa terakhir (lewat jatuh tempo).
+    for (const sid of studentIds.slice(0, -1)) {
+      const p = await prisma.payment.create({ data: { schoolId: school.id, number: num('KW'), studentId: sid, channel: 'CASH', source: 'STAFF', status: 'CONFIRMED', amount: 350000, paidOn: d(`${prevMonth}-08`), submittedById: stafU, confirmedById: stafU, confirmedAt: d(`${prevMonth}-08`), idempotencyKey: `seed-pay-${sid}` } });
+      await prisma.paymentAllocation.create({ data: { paymentId: p.id, invoiceId: invoices[`${sid}:${prevMonth}`]!, amount: 350000 } });
+      await prisma.invoice.update({ where: { id: invoices[`${sid}:${prevMonth}`]! }, data: { paid: 350000, status: 'PAID' } });
+    }
+    // Bulan ini: Andi transfer, menunggu verifikasi tata usaha.
+    await prisma.payment.create({ data: { schoolId: school.id, studentId: studentIds[0]!, channel: 'BANK_TRANSFER', source: 'GUARDIAN', status: 'PENDING', amount: 350000, paidOn: d(t0), externalRef: 'TRF-CONTOH-0001', payerName: 'Wali Contoh', preferredInvoiceId: invoices[`${studentIds[0]}:${month}`]!, submittedById: waliU, idempotencyKey: 'seed-transfer-1' } });
+    // Pengajuan keringanan 50% untuk Bunga, menunggu kepala sekolah.
+    await prisma.discountGrant.create({ data: { schoolId: school.id, studentId: studentIds[1]!, feeItemId: spp.id, kind: 'PERCENT', value: 50, validFrom: d(addDays(`${month}-01`, 31).slice(0, 7) + '-01'), reason: 'Orang tua terdampak PHK; surat keterangan dari kelurahan terlampir di arsip TU.', requestedById: stafU } });
+    await prisma.financeSequence.createMany({ data: [{ schoolId: school.id, kind: 'TG', year: yr, last: tg }, { schoolId: school.id, kind: 'KW', year: yr, last: kw }] });
+  }
+
   console.log(`Seed selesai: ${school.name}. Akun contoh memakai kata sandi dari prisma/seed.ts (DEV_PASSWORD).`);
 }
 

@@ -29,6 +29,7 @@ import { GradingModule } from './grading/grading.module.js';
 import { SecurityModule } from './security/security.module.js';
 import { CanteenModule } from './canteen/canteen.module.js';
 import { SafetyModule } from './safety/safety.module.js';
+import { FinanceModule } from './finance/finance.module.js';
 import { TransportModule } from './transport/transport.module.js';
 
 /**
@@ -61,6 +62,7 @@ import { TransportModule } from './transport/transport.module.js';
     SecurityModule,
     CanteenModule,
     SafetyModule,
+    FinanceModule,
     TransportModule,
   ],
   controllers: [HealthController],

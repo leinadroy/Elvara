@@ -101,7 +101,7 @@ Target angka ditetapkan bersama sekolah sebelum pilot. Metrik dihitung dari data
 
 Kanal bantuan dan SOP keselamatan **tetap disiapkan sekolah sejak awal**. R4 hanya menentukan kapan versi digital penuhnya diluncurkan, setelah alur respons nyata teruji. Kanal pelaporan keselamatan boleh dimajukan bila SOP petugas penerima dan eskalasi sudah siap.
 
-Bagian 7 merinci R0 dan R1. Rilis berikutnya dirinci di PRD lanjutan dengan dasar dokumen modul masing-masing: [R2 Akademik](prd-r2.md), [R3 Keuangan & Layanan](prd-r3.md), [R4a Keamanan Kampus](prd-r4a.md), [R4b Insiden, Kendaraan, dan Laporan](prd-r4b.md), [R3d Kantin dan Transportasi](prd-r3d.md), [R4d Keselamatan Siswa, UKS, dan Konseling](prd-r4d.md).
+Bagian 7 merinci R0 dan R1. Rilis berikutnya dirinci di PRD lanjutan dengan dasar dokumen modul masing-masing: [R2 Akademik](prd-r2.md), [R3 Keuangan & Layanan](prd-r3.md), [R3c Keuangan](prd-r3c.md), [R4a Keamanan Kampus](prd-r4a.md), [R4b Insiden, Kendaraan, dan Laporan](prd-r4b.md), [R3d Kantin dan Transportasi](prd-r3d.md), [R4d Keselamatan Siswa, UKS, dan Konseling](prd-r4d.md).
 
 ## 7. Kebutuhan fungsional (R0 + R1)
 
@@ -301,7 +301,7 @@ Rincian: [catatan induk, bagian A](smart_school_master_note.md).
 | D2 | Sumber data awal, format NIS/NIP, pemilik koreksi data | R0 | [__] |
 | D3 | Kebijakan hubungan wali ganda dan verifikasi identitas wali | R0 | [__] |
 | D4 | Aturan absensi: batas koreksi, persetujuan, keterlambatan, waktu notifikasi | R1 | Diputuskan: [ADR 0002](adr/0002-d4-aturan-absensi.md) |
-| D5 | Struktur biaya, gateway pembayaran, rekonsiliasi, pembatalan | R3 | [__] |
+| D5 | Struktur biaya, gateway pembayaran, rekonsiliasi, pembatalan | R3 | Diputuskan (pembayaran manual dulu): [ADR 0013](adr/0013-d5-keuangan-manual.md); gateway masih terbuka |
 | D6 | SOP keselamatan, petugas siaga, SLA respons, retensi catatan sensitif | R4 | [__] |
 | D7 | Perangkat yang benar-benar tersedia: QR/NFC, akses gerbang, CCTV, lokasi | R4 | [__] |
 | D8 | Kanal notifikasi, penyedia, biaya, preferensi penerima | R1 | Diputuskan (dalam aplikasi dulu): [ADR 0003](adr/0003-d8-kanal-notifikasi.md) |

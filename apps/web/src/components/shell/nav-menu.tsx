@@ -13,12 +13,13 @@ const GROUP_RANK: Record<MenuGroup, number> = {
   Keamanan: 3,
   "Kantin & antar-jemput": 4,
   "Keselamatan & UKS": 5,
-  Layanan: 6,
-  "Data induk": 7,
-  Sekolah: 8,
-  Pesan: 9,
-  Sistem: 10,
-  "Akun saya": 11,
+  Keuangan: 6,
+  Layanan: 7,
+  "Data induk": 8,
+  Sekolah: 9,
+  Pesan: 10,
+  Sistem: 11,
+  "Akun saya": 12,
 };
 const ORDER = (Object.keys(GROUP_RANK) as MenuGroup[]).sort((a, b) => GROUP_RANK[a] - GROUP_RANK[b]);
 

@@ -10,8 +10,8 @@ export interface DashboardMetric {
   label: string;
   /** null = belum ada data untuk dihitung (tampil "—"). */
   value: number | null;
-  /** Satuan tampilan, mis. "%" untuk persentase. */
-  unit?: '%';
+  /** Satuan tampilan: "%" untuk persentase, "Rp" untuk rupiah. */
+  unit?: '%' | 'Rp';
   definition: string;
   source: string;
   href?: string;

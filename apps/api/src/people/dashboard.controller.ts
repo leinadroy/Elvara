@@ -31,6 +31,7 @@ import { HealthService } from '../safety/health.service.js';
 import { SafetyAnalyticsService } from '../safety/safety-analytics.service.js';
 import { SafetyCasesService } from '../safety/safety-cases.service.js';
 import { SafetyReportsService } from '../safety/safety-reports.service.js';
+import { FinanceService } from '../finance/finance.service.js';
 @ApiTags('Beranda')
 @Controller('dashboard')
 export class DashboardController {
@@ -57,6 +58,7 @@ export class DashboardController {
     private readonly safetyReports: SafetyReportsService,
     private readonly safetyCases: SafetyCasesService,
     private readonly sos: EmergencyService,
+    private readonly finance: FinanceService,
     private readonly health: HealthService,
     private readonly counseling: CounselingService,
     private readonly safetyAnalytics: SafetyAnalyticsService,
@@ -190,7 +192,37 @@ export class DashboardController {
       this.logger.error('Angka beranda R4d gagal dihitung', err as Error);
       out.metricsUnavailable = true;
     }
+    // Angka R3c (PRD R3c FR-48.4): keuangan.
+    try {
+      metrics.push(...(await this.r3cMetrics(auth)));
+    } catch (err) {
+      this.logger.error('Angka beranda R3c gagal dihitung', err as Error);
+      out.metricsUnavailable = true;
+    }
     out.metrics = metrics;
+    return out;
+  }
+
+  private async r3cMetrics(auth: AuthContext): Promise<DashboardMetric[]> {
+    const out: DashboardMetric[] = [];
+    const role = auth.activeRole;
+    const p = auth.permissions;
+    const s = auth.schoolId;
+    const rp = (n: number) => `Rp${n.toLocaleString('id-ID')}`;
+    if (p.has('finance:manage') && (role === 'ADMIN' || role === 'STAFF')) {
+      const c = await this.finance.counts(s);
+      out.push({ key: 'finance_transfers_pending', label: 'Konfirmasi transfer menunggu', value: c.pending, warn: c.pending > 0, href: '/finance/payments?status=PENDING', definition: 'Konfirmasi transfer dari wali yang belum diverifikasi atau ditolak. Belum dihitung sebagai dana diterima.', source: 'payment' });
+      out.push({ key: 'finance_overdue', label: 'Tagihan lewat jatuh tempo', value: c.overdueCount, warn: c.overdueCount > 0, note: rp(c.overdueAmount), href: '/finance/invoices?overdue=1', definition: 'Tagihan belum lunas yang tanggal jatuh temponya sudah lewat (zona waktu sekolah).', source: 'invoice' });
+      if (c.unmatched) out.push({ key: 'finance_recon_open', label: 'Mutasi belum cocok', value: c.unmatched, warn: true, href: '/finance/reconciliation', definition: 'Baris mutasi rekening yang belum dicocokkan, nominalnya berbeda, atau terdeteksi ganda.', source: 'reconciliation_match' });
+    } else if (p.has('finance:approve')) {
+      const [n, c] = await Promise.all([this.finance.pendingApprovalCount(s), this.finance.counts(s)]);
+      out.push({ key: 'finance_approvals_pending', label: 'Persetujuan keuangan menunggu', value: n, warn: n > 0, href: '/finance/approvals', definition: 'Keringanan, pengurangan atau pembatalan tagihan, refund, dan pembatalan pembayaran yang belum diputuskan.', source: 'discount_grant, invoice_adjustment, refund, payment' });
+      out.push({ key: 'finance_outstanding', label: 'Piutang saat ini', value: c.outstanding, unit: 'Rp', note: `${c.overdueCount} tagihan lewat jatuh tempo (${rp(c.overdueAmount)})`, warn: c.overdueCount > 0, href: '/finance/reports', definition: 'Sisa semua tagihan yang belum lunas saat ini.', source: 'invoice' });
+    }
+    if (role === 'GUARDIAN') {
+      const g = await this.finance.guardianSummary(auth);
+      if (g) out.push({ key: 'finance_my_unpaid', label: 'Tagihan belum lunas', value: g.count, warn: g.overdue > 0, note: g.count ? `${rp(g.amount)}${g.overdue ? ` · ${g.overdue} lewat jatuh tempo` : ''}` : undefined, href: '/guardian/finance', definition: 'Tagihan sekolah anak Anda yang belum lunas. Data keuangan tampil untuk anak yang sudah dibuka sekolah.', source: 'invoice' });
+    }
     return out;
   }
 
