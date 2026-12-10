@@ -304,9 +304,9 @@ export const SecurityReportQuerySchema = z
   .refine((v) => v.to >= v.from, { path: ['to'], message: 'Tanggal akhir harus setelah tanggal awal.' })
   .refine((v) => (Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 <= 366, { path: ['to'], message: 'Periode laporan maksimal 1 tahun.' });
 
-export const SECURITY_EXPORT_KINDS = ['visits', 'exit-permits', 'vehicles', 'incidents'] as const;
+export const SECURITY_EXPORT_KINDS = ['visits', 'exit-permits', 'vehicles', 'incidents', 'access-events'] as const;
 export type SecurityExportKind = (typeof SECURITY_EXPORT_KINDS)[number];
-export const SECURITY_EXPORT_LABELS: Record<SecurityExportKind, string> = { visits: 'Kunjungan tamu', 'exit-permits': 'Izin keluar', vehicles: 'Kendaraan', incidents: 'Ringkasan insiden' };
+export const SECURITY_EXPORT_LABELS: Record<SecurityExportKind, string> = { visits: 'Kunjungan tamu', 'exit-permits': 'Izin keluar', vehicles: 'Kendaraan', incidents: 'Ringkasan insiden', 'access-events': 'Log gerbang' };
 
 export const SecurityExportSchema = z
   .object({

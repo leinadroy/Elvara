@@ -59,6 +59,10 @@ const MENU: MenuDef[] = [
   { href: "/security/exit-permits", label: "Pelepasan siswa", group: "Keamanan", icon: "exit", permission: "security:operate", keywords: "izin keluar jemput penjemput pulang awal satpam" },
   { href: "/security/incidents", label: "Insiden keamanan", group: "Keamanan", icon: "alert", anyPermission: ["security-incidents:report", "security-incidents:read", "security-incidents:manage"], keywords: "insiden kejadian lapor pencurian perkelahian penyusup kerusakan darurat" },
   { href: "/security/vehicles", label: "Kendaraan di pos", group: "Keamanan", icon: "car", permission: "security:operate", keywords: "kendaraan parkir mobil motor nomor polisi plat tamu vendor" },
+  { href: "/security/scan", label: "Pindai kartu", group: "Keamanan", icon: "door", permission: "security:operate", keywords: "pindai scan kartu akses qr gerbang masuk keluar tablet" },
+  { href: "/security/access-log", label: "Log gerbang", group: "Keamanan", icon: "log", anyPermission: ["access-log:read", "access:manage", "security:operate"], keywords: "log gerbang masuk keluar anomali di dalam kampus okupansi" },
+  { href: "/security/access-cards", label: "Kartu akses", group: "Keamanan", icon: "profile", permission: "access:manage", keywords: "kartu akses qr cetak terbitkan cabut hilang" },
+  { href: "/security/access-points", label: "Titik akses dan perangkat", group: "Keamanan", icon: "door", permission: "access:manage", keywords: "titik akses gerbang pintu perangkat pembaca kartu palang kunci" },
   { href: "/security/posts", label: "Pos jaga", group: "Keamanan", icon: "shield", permission: "security:operate", keywords: "pos petugas keamanan satpam bertugas jaga" },
   { href: "/security/parking", label: "Area parkir", group: "Keamanan", icon: "car", permission: "parking:manage", keywords: "parkir area kapasitas kendaraan pegawai" },
   { href: "/security/reports", label: "Laporan keamanan", group: "Keamanan", icon: "chart", permission: "security-reports:read", keywords: "laporan keamanan rekap tamu insiden kendaraan ekspor csv waktu respons" },
@@ -139,6 +143,7 @@ const MENU: MenuDef[] = [
   { href: "/messages/announcements", label: "Pengumuman", group: "Pesan", icon: "megaphone", keywords: "info berita sekolah" },
   { href: "/messages/notifications", label: "Notifikasi", group: "Pesan", icon: "bell", keywords: "pemberitahuan" },
   { href: "/me", label: "Profil saya", group: "Akun saya", icon: "profile", needsPerson: true, keywords: "data diri dokumen koreksi" },
+  { href: "/me/access-card", label: "Kartu akses saya", group: "Akun saya", icon: "profile", roles: ["STUDENT", "TEACHER", "STAFF", "CURRICULUM", "MANAGEMENT", "ADMIN", "SECURITY", "CANTEEN", "COUNSELOR", "HEALTH"], needsPerson: true, keywords: "kartu akses qr gerbang hilang" },
   { href: "/me/security", label: "Keamanan akun", group: "Akun saya", icon: "lock", keywords: "kata sandi password mfa autentikator" },
 ];
 

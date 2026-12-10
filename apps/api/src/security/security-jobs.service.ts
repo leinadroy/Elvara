@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
 import { JobStatusService } from '../common/job-status.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { AccessService } from './access.service.js';
 import { ExitPermitsService } from './exit-permits.service.js';
 import { IncidentsService } from './incidents.service.js';
 import { SecurityDutyService } from './security-duty.service.js';
@@ -24,6 +25,7 @@ export class SecurityJobsService {
     private readonly duty: SecurityDutyService,
     private readonly incidents: IncidentsService,
     private readonly vehicles: VehiclesService,
+    private readonly access: AccessService,
   ) {
     this.jobs.register(JOB, INTERVAL_MS);
   }
@@ -34,7 +36,8 @@ export class SecurityJobsService {
     const unstaffed = await this.duty.unstaffedPosts(schoolId, now);
     const incidents = await this.incidents.sweep(schoolId, now);
     const vehicles = await this.vehicles.sweep(schoolId, now);
-    return { ...visits, expiredPermits: permits.expired, guardNotices: permits.notified, unstaffed, ...incidents, ...vehicles };
+    const access = await this.access.sweep(schoolId, now);
+    return { ...visits, expiredPermits: permits.expired, guardNotices: permits.notified, unstaffed, ...incidents, ...vehicles, ...access };
   }
 
   @Interval(JOB, INTERVAL_MS)

@@ -95,6 +95,9 @@ export const PERMISSIONS = [
   'finance:read',
   'finance:manage',
   'finance:approve',
+  // R4c (ADR 0015)
+  'access:manage',
+  'access-log:read',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 

@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import type { SecurityBoard } from "@smart-school/contracts";
-import { ArrowRight, Plus } from "lucide-react";
+import type { AccessSummary, SecurityBoard } from "@smart-school/contracts";
+import { ArrowRight, Plus, ScanLine } from "lucide-react";
 import { ApiErrorState, LoadingBlock, PageHeader } from "@/components/page-states";
 import { IncidentCard } from "@/components/security/incident-bits";
 import { DutyNotice, PermitCard, VisitCard } from "@/components/security/security-bits";
@@ -38,7 +38,7 @@ function Section({ title, href, children }: { title: string; href: string; child
 async function Content() {
   const me = await getMe();
   if (ROLE_AREA[me.activeRole].area !== "security") redirect(homeFor(me.activeRole));
-  const res = await apiGet<SecurityBoard>("/security/board");
+  const [res, acc] = await Promise.all([apiGet<SecurityBoard>("/security/board"), apiGet<AccessSummary>("/security/access-summary")]);
   if (!res.ok) return <ApiErrorState status={res.status} error={res.error} />;
   const b = res.data;
   const exitsOpen = b.exits.filter((e) => e.status === "APPROVED");
@@ -46,6 +46,9 @@ async function Content() {
     <div className="mx-auto flex max-w-3xl flex-col gap-4">
       <Link href="/security/incidents/new" className="inline-flex h-14 items-center justify-center gap-2 rounded-2xl bg-primary px-5 text-lg font-semibold text-primary-foreground hover:bg-primary/90">
         <Plus className="size-6" aria-hidden="true" />Lapor insiden
+      </Link>
+      <Link href="/security/scan" className="inline-flex h-12 items-center justify-center gap-2 rounded-2xl border bg-card px-5 text-base font-medium hover:bg-muted">
+        <ScanLine className="size-5" aria-hidden="true" />Pindai kartu di gerbang
       </Link>
       <DutyNotice duty={b.duty} />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -56,6 +59,9 @@ async function Content() {
         <Tile label="Insiden terbuka" value={b.incidents.length} href="/security/incidents?status=OPEN" warn />
         <Tile label="Kendaraan di dalam" value={b.vehicles.inside} href="/security/vehicles" />
         <Tile label="Kendaraan belum keluar" value={b.vehicles.notExited} href="/security/vehicles#belum-keluar" warn />
+        {acc.ok && <Tile label="Lewat gerbang hari ini" value={acc.data.eventsToday} href="/security/access-log" />}
+        {acc.ok && <Tile label="Anomali gerbang" value={acc.data.openAnomalies} href="/security/access-log#anom" warn />}
+        {acc.ok && <Tile label="Perangkat gerbang offline" value={acc.data.offlineDevices} href="/security/access-log" warn />}
       </div>
       {b.incidents.length > 0 && (
         <Section title="Insiden terbuka" href="/security/incidents?status=OPEN">

@@ -11,3 +11,10 @@ export function formatDateTime(value: string | null | undefined): string {
   if (!value) return "—";
   return dateTimeFmt.format(new Date(value));
 }
+
+const timeFmt = new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false, timeZone: "Asia/Jakarta" });
+/** Jam:menit:detik WIB, untuk log gerbang. */
+export function formatTime(value: string | null | undefined): string {
+  if (!value) return "—";
+  return timeFmt.format(new Date(value)).replace(/\./g, ":");
+}

@@ -18,5 +18,6 @@ Keputusan produk dan arsitektur yang mengubah skema, API, atau aturan data dicat
 | [0012](0012-r4d-keselamatan-siswa.md) | D18 | Default keselamatan siswa (laporan rahasia, kasus, akses darurat), SOS, UKS, dan konseling (R4d) | Diterima (default sementara) |
 | [0013](0013-d5-keuangan-manual.md) | D5 | Keuangan dengan pembayaran manual: saldo lebih bayar, tanpa prorata, persetujuan kepala sekolah (R3c) | Diterima |
 | [0014](0014-r3d2-saldo-kantin-tagihan-antar-jemput.md) | D5 (R3d-2) | Saldo kantin prabayar, setoran ke kios, dan tagihan antar-jemput bulanan tanpa prorata (R3d-2) | Diterima |
+| [0015](0015-r4c-gerbang-kartu-akses.md) | D19 | Default gerbang dan kartu akses: kartu QR, pindai di tablet pos, API perangkat, anomali, perkiraan di dalam kampus (R4c-1) | Diterima (default sementara) |
 
 **Format:** konteks, keputusan, alasan, konsekuensi (termasuk tempatnya di kode), dan hal yang masih terbuka.

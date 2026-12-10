@@ -4,7 +4,7 @@ import { EXIT_PERMIT_STATUS_LABELS, EXIT_REASON_LABELS, VEHICLE_TYPE_LABELS, VIS
 import { formatDate, formatDateTime } from "@/lib/format";
 
 /** Status tidak hanya dengan warna: ikon dan teks selalu ada (PRD R4a kriteria 8). */
-function StatusPill({ tone, icon, children }: { tone: "ok" | "warn" | "muted" | "info"; icon: ReactNode; children: ReactNode }) {
+export function StatusPill({ tone, icon, children }: { tone: "ok" | "warn" | "muted" | "info"; icon: ReactNode; children: ReactNode }) {
   const cls = {
     ok: "border-emerald-600/40 bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200",
     warn: "border-primary/50 bg-accent text-accent-foreground",

@@ -35,12 +35,14 @@
  * rapor Andi menunggu persetujuan, rapor Bunga siap diajukan, rapor Citra masih kurang deskripsi IPA.
  */
 import 'dotenv/config';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient, type RoleKey } from '../src/generated/prisma/client.js';
 import { hashPassword } from '../src/auth/crypto.js';
+import { base32Encode, sealSecret } from '../src/auth/totp.js';
+import { validateEnv } from '../src/config/env.js';
 import { addDays, atTimeIn, isoDayOfWeek, todayIn } from '../src/common/school-time.js';
 
 const DEV_PASSWORD = process.env.SEED_PASSWORD ?? 'SmartSchool#2026';
@@ -1147,6 +1149,37 @@ async function main() {
       await prisma.canteenWalletEntry.create({ data: { schoolId: school.id, studentId: andi, kind: 'ORDER', amount: -paid.total, balanceAfter: balance, orderId: paid.id, createdById: paid.orderedById, createdAt: paid.createdAt } });
     }
     await prisma.canteenWallet.create({ data: { studentId: andi, schoolId: school.id, balance, dailyLimit: 25000 } });
+  }
+
+  // R4c-1 (ADR 0015): dua titik akses, satu perangkat, kartu QR untuk siswa dan pegawai aktif, contoh event hari ini.
+  if (!(await prisma.accessPoint.findFirst({ where: { schoolId: school.id } }))) {
+    const tz = school.timezone;
+    const t0 = todayIn(tz);
+    const secret = validateEnv(process.env).APP_SECRET;
+    const sha = (v: string) => createHash('sha256').update(v).digest('hex');
+    const [gA, gB] = await Promise.all(['A', 'B'].map((code) => prisma.building.findFirstOrThrow({ where: { schoolId: school.id, code } })));
+    const postA = await prisma.securityPost.findUniqueOrThrow({ where: { roomId: (await roomByCode('A-POS')).id } });
+    const guard = await prisma.user.findUniqueOrThrow({ where: { email: 'keamanan@smartschool.test' } });
+    const admin = await prisma.user.findUniqueOrThrow({ where: { email: 'admin@smartschool.test' } });
+    const main = await prisma.accessPoint.create({ data: { schoolId: school.id, buildingId: gA.id, code: 'A-GERBANG', name: 'Gerbang depan', direction: 'BOTH', opensAt: '05:30', closesAt: '18:00', postId: postA.id } });
+    const side = await prisma.accessPoint.create({ data: { schoolId: school.id, buildingId: gB.id, code: 'B-SAMPING', name: 'Pintu samping gedung B', direction: 'BOTH', opensAt: '06:00', closesAt: '16:00' } });
+    // Kunci perangkat contoh tidak disimpan di mana pun; admin menggantinya di menu Titik akses sebelum dipakai.
+    const reader = await prisma.accessDevice.create({ data: { schoolId: school.id, accessPointId: side.id, name: 'Pembaca kartu samping', kind: 'CARD_READER', deviceRef: 'CONTOH-001', secretHash: sha(randomBytes(32).toString('base64url')) } });
+    const holders = await prisma.person.findMany({ where: { schoolId: school.id, OR: [{ student: { status: 'ACTIVE' } }, { employee: { status: 'ACTIVE' } }] }, select: { id: true, student: { select: { id: true } } }, orderBy: { fullName: 'asc' } });
+    const cards = new Map<string, string>();
+    for (const h of holders) {
+      const token = base32Encode(randomBytes(16));
+      const c = await prisma.credential.create({ data: { schoolId: school.id, personId: h.id, tokenHash: sha(token), tokenSealed: sealSecret(token, secret), issuedById: admin.id } });
+      cards.set(h.id, c.id);
+    }
+    const students = holders.filter((h) => h.student).slice(0, 4);
+    const staff = holders.filter((h) => !h.student).slice(0, 2);
+    const ev = (personId: string, kind: 'STUDENT' | 'EMPLOYEE', time: string, extra: Partial<{ accessPointId: string; buildingId: string; source: 'TABLET' | 'DEVICE'; deviceId: string; externalEventId: string }> = {}) =>
+      prisma.accessEvent.create({ data: { schoolId: school.id, accessPointId: main.id, buildingId: gA.id, source: 'TABLET', recordedById: extra.source === 'DEVICE' ? null : guard.id, credentialId: cards.get(personId) ?? null, personId, subjectKind: kind, direction: 'IN', decision: 'GRANTED', occurredAt: atTimeIn(t0, time, tz), receivedAt: atTimeIn(t0, time, tz), ...extra } });
+    for (const [i, s] of students.entries()) await ev(s.id, 'STUDENT', `06:${String(40 + i * 3).padStart(2, '0')}`);
+    for (const [i, e] of staff.entries()) await ev(e.id, 'EMPLOYEE', `06:${String(30 + i * 5).padStart(2, '0')}`, { accessPointId: side.id, buildingId: gB.id, source: 'DEVICE', deviceId: reader.id, externalEventId: `seed-${i}` });
+    await prisma.accessEvent.create({ data: { schoolId: school.id, accessPointId: main.id, buildingId: gA.id, source: 'TABLET', recordedById: guard.id, direction: 'IN', decision: 'UNKNOWN', reason: 'Kartu tidak terdaftar.', occurredAt: atTimeIn(t0, '06:52', tz), receivedAt: atTimeIn(t0, '06:52', tz) } });
+    await prisma.accessAnomaly.create({ data: { schoolId: school.id, kind: 'CLOCK_SKEW', accessPointId: side.id, buildingId: gB.id, deviceId: reader.id, detail: 'Jam Pembaca kartu samping selisih 185 detik dari server.', dedupeKey: `cs:${reader.id}:${t0}` } });
   }
 
   console.log(`Seed selesai: ${school.name}. Akun contoh memakai kata sandi dari prisma/seed.ts (DEV_PASSWORD).`);

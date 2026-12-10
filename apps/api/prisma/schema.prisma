@@ -195,6 +195,7 @@ model Building {
   parkingAreas      ParkingArea[]
   vehicleVisits     VehicleVisit[]
   emergencyRequests EmergencyRequest[] @relation("EmergencyBuilding")
+  accessPoints      AccessPoint[]
 
   @@unique([schoolId, code])
   @@map("building")
@@ -343,6 +344,8 @@ model Person {
   updatedById String?   @db.Uuid
 
   user               User?
+  credentials        Credential[]
+  accessEvents       AccessEvent[]
   student            Student?
   employee           Employee?
   guardian           Guardian?
@@ -2435,12 +2438,13 @@ model SecurityPost {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  checkIns    Visit[]               @relation("VisitCheckInPost")
-  checkOuts   Visit[]               @relation("VisitCheckOutPost")
-  vehicleIns  VehicleVisit[]        @relation("VehicleEntryPost")
-  vehicleOuts VehicleVisit[]        @relation("VehicleExitPost")
-  exitPermits StudentExitPermit[]
-  releases    StudentReleaseEvent[]
+  checkIns     Visit[]               @relation("VisitCheckInPost")
+  checkOuts    Visit[]               @relation("VisitCheckOutPost")
+  vehicleIns   VehicleVisit[]        @relation("VehicleEntryPost")
+  vehicleOuts  VehicleVisit[]        @relation("VehicleExitPost")
+  exitPermits  StudentExitPermit[]
+  releases     StudentReleaseEvent[]
+  accessPoints AccessPoint[]
 
   @@index([schoolId])
   @@map("security_post")
@@ -2561,7 +2565,8 @@ model StudentExitPermit {
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
 
-  release StudentReleaseEvent?
+  release      StudentReleaseEvent?
+  accessEvents AccessEvent[]
 
   @@index([schoolId, permitDate, status])
   @@index([studentId, permitDate])
@@ -2826,6 +2831,212 @@ model VehicleVisit {
   @@index([vehicleId, entryAt])
   @@index([visitId])
   @@map("vehicle_visit")
+}
+
+// ───────────── R4c-1 Gerbang dan kartu akses (PRD R4c, ADR 0015) ─────────────
+
+enum AccessDirection {
+  IN
+  OUT
+  BOTH
+}
+
+/// Titik akses: gerbang atau pintu milik satu gedung. Jam buka–tutup HH:MM waktu sekolah, berlaku setiap hari.
+model AccessPoint {
+  id         String          @id @default(uuid()) @db.Uuid
+  schoolId   String          @db.Uuid
+  buildingId String          @db.Uuid
+  building   Building        @relation(fields: [buildingId], references: [id])
+  code       String
+  name       String
+  direction  AccessDirection @default(BOTH)
+  opensAt    String          @default("05:30")
+  closesAt   String          @default("18:00")
+  /// Pos jaga yang memindai di titik ini (tablet pos). Petugas yang bertugas di pos ini boleh memindai.
+  postId     String?         @db.Uuid
+  post       SecurityPost?   @relation(fields: [postId], references: [id])
+  isActive   Boolean         @default(true)
+  version    Int             @default(1)
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  devices AccessDevice[]
+  events  AccessEvent[]
+
+  @@unique([schoolId, code])
+  @@index([schoolId, buildingId])
+  @@map("access_point")
+}
+
+enum AccessDeviceKind {
+  CARD_READER
+  GATE_BARRIER
+  OTHER
+}
+
+/// Perangkat di titik akses. Kunci rahasia hanya disimpan sebagai hash; online bila sinyal terakhir < 5 menit.
+model AccessDevice {
+  id              String           @id @default(uuid()) @db.Uuid
+  schoolId        String           @db.Uuid
+  accessPointId   String           @db.Uuid
+  accessPoint     AccessPoint      @relation(fields: [accessPointId], references: [id])
+  name            String
+  kind            AccessDeviceKind @default(CARD_READER)
+  deviceRef       String?
+  secretHash      String
+  secretRotatedAt DateTime         @default(now())
+  lastSeenAt      DateTime?
+  /// Selisih jam perangkat terhadap server pada sinyal terakhir, detik (positif = perangkat lebih cepat).
+  clockSkewSec    Int?
+  isActive        Boolean          @default(true)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  events AccessEvent[]
+
+  @@index([schoolId, accessPointId])
+  @@map("access_device")
+}
+
+enum CredentialKind {
+  QR
+  NFC
+}
+
+enum CredentialStatus {
+  ACTIVE
+  LOST
+  REVOKED
+}
+
+/// Kartu akses. Token acak: hash SHA-256 untuk pencarian, terenkripsi (APP_SECRET) agar QR dapat ditampilkan ulang.
+/// Satu kartu ACTIVE per orang (indeks unik parsial di migrasi).
+model Credential {
+  id           String           @id @default(uuid()) @db.Uuid
+  schoolId     String           @db.Uuid
+  personId     String           @db.Uuid
+  person       Person           @relation(fields: [personId], references: [id])
+  kind         CredentialKind   @default(QR)
+  tokenHash    String           @unique
+  tokenSealed  String
+  status       CredentialStatus @default(ACTIVE)
+  validFrom    DateTime         @default(now())
+  validTo      DateTime?
+  issuedById   String?          @db.Uuid
+  revokedAt    DateTime?
+  revokedById  String?          @db.Uuid
+  revokeReason String?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  events AccessEvent[]
+
+  @@index([schoolId, status])
+  @@index([personId])
+  @@map("credential")
+}
+
+enum AccessEventSource {
+  TABLET
+  DEVICE
+  MANUAL
+}
+
+enum AccessDecision {
+  GRANTED
+  REVOKED
+  EXPIRED
+  UNKNOWN
+  OUT_OF_HOURS
+  CHECK
+}
+
+enum AccessSubjectKind {
+  STUDENT
+  EMPLOYEE
+}
+
+/// Event gerbang. Tidak diubah; keputusan petugas di access_event_decision. Disamarkan setelah 12 bulan.
+model AccessEvent {
+  id              String             @id @default(uuid()) @db.Uuid
+  schoolId        String             @db.Uuid
+  accessPointId   String             @db.Uuid
+  accessPoint     AccessPoint        @relation(fields: [accessPointId], references: [id])
+  buildingId      String             @db.Uuid
+  deviceId        String?            @db.Uuid
+  device          AccessDevice?      @relation(fields: [deviceId], references: [id])
+  externalEventId String?
+  credentialId    String?            @db.Uuid
+  credential      Credential?        @relation(fields: [credentialId], references: [id])
+  personId        String?            @db.Uuid
+  person          Person?            @relation(fields: [personId], references: [id])
+  subjectKind     AccessSubjectKind?
+  direction       AccessDirection
+  decision        AccessDecision
+  reason          String?
+  source          AccessEventSource
+  permitId        String?            @db.Uuid
+  permit          StudentExitPermit? @relation(fields: [permitId], references: [id])
+  occurredAt      DateTime
+  receivedAt      DateTime           @default(now())
+  recordedById    String?            @db.Uuid
+  anonymizedAt    DateTime?
+
+  review AccessEventDecision?
+
+  @@unique([deviceId, externalEventId])
+  @@index([schoolId, occurredAt])
+  @@index([accessPointId, occurredAt])
+  @@index([personId, occurredAt])
+  @@index([credentialId, occurredAt])
+  @@map("access_event")
+}
+
+enum AccessOutcome {
+  ALLOWED
+  DENIED
+}
+
+/// Keputusan petugas atas event yang hasilnya bukan GRANTED. Satu per event, tidak diubah.
+model AccessEventDecision {
+  id          String        @id @default(uuid()) @db.Uuid
+  eventId     String        @unique @db.Uuid
+  event       AccessEvent   @relation(fields: [eventId], references: [id])
+  outcome     AccessOutcome
+  note        String
+  decidedById String        @db.Uuid
+  decidedAt   DateTime      @default(now())
+
+  @@map("access_event_decision")
+}
+
+enum AccessAnomalyKind {
+  REPEATED_DENIAL
+  REVOKED_USED
+  EXIT_WITHOUT_ENTRY
+  LATE_SYNC
+  CLOCK_SKEW
+}
+
+/// Anomali gerbang untuk ditinjau petugas. `dedupeKey` mencegah anomali ganda untuk hal yang sama.
+model AccessAnomaly {
+  id            String            @id @default(uuid()) @db.Uuid
+  schoolId      String            @db.Uuid
+  kind          AccessAnomalyKind
+  accessPointId String?           @db.Uuid
+  buildingId    String?           @db.Uuid
+  deviceId      String?           @db.Uuid
+  eventId       String?           @db.Uuid
+  detail        String
+  dedupeKey     String
+  detectedAt    DateTime          @default(now())
+  resolvedAt    DateTime?
+  resolvedById  String?           @db.Uuid
+  resolveNote   String?
+
+  @@unique([schoolId, dedupeKey])
+  @@index([schoolId, resolvedAt])
+  @@map("access_anomaly")
 }
 
 // ───────────────────────── R3d-1: kantin dan antar-jemput (ADR 0011) ─────────────────────────

@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import {
+  ACCESS_DECISION_LABELS,
+  ACCESS_OUTCOME_LABELS,
+  ACCESS_SOURCE_LABELS,
+  ACCESS_SUBJECT_KIND_LABELS,
   EXIT_PERMIT_STATUS_LABELS,
   EXIT_REASON_LABELS,
   INCIDENT_CATEGORIES,
@@ -253,6 +257,16 @@ export class SecurityReportsService {
       });
       rows = [['Tanggal', 'Jam masuk', 'Jam keluar', 'Nomor polisi', 'Jenis', 'Kategori', 'Pengemudi', 'Gedung', 'Area parkir', 'Keperluan', 'Status', 'Belum keluar saat pos tutup'],
         ...vs.map((v) => [dt(v.entryAt)!.date, dt(v.entryAt)!.time, dt(v.exitAt)?.time ?? '', id ? v.vehicle.plate : maskPlate(v.vehicle.plate), VEHICLE_TYPE_LABELS[v.vehicle.type], VEHICLE_CATEGORY_LABELS[v.category], id ? v.driverName : '', v.building.name, v.parkingArea?.name ?? '', v.purpose, v.status === 'INSIDE' ? 'Di dalam' : 'Keluar', v.notExitedAt ? 'Ya' : ''])];
+    } else if (input.kind === 'access-events') {
+      const es = await this.prisma.accessEvent.findMany({
+        where: { schoolId: s, occurredAt: { gte: start, lt: end }, ...(input.buildingId ? { buildingId: input.buildingId } : {}) },
+        select: { occurredAt: true, direction: true, decision: true, reason: true, source: true, subjectKind: true, personId: true, anonymizedAt: true, person: { select: { fullName: true } }, accessPoint: { select: { code: true, name: true, building: { select: { name: true } } } }, review: { select: { outcome: true, note: true } } },
+        orderBy: { occurredAt: 'asc' },
+      });
+      rows = [['Tanggal', 'Jam', 'Gedung', 'Titik', 'Arah', 'Jenis', 'Orang', 'Keputusan', 'Alasan', 'Sumber', 'Keputusan petugas'],
+        ...es.map((e) => [dt(e.occurredAt)!.date, dt(e.occurredAt)!.time, e.accessPoint.building.name, `${e.accessPoint.code} ${e.accessPoint.name}`, e.direction === 'IN' ? 'Masuk' : 'Keluar', e.subjectKind ? ACCESS_SUBJECT_KIND_LABELS[e.subjectKind] : '',
+          e.anonymizedAt ? 'Dianonimkan' : !e.personId ? '' : id ? (e.person?.fullName ?? '') : `Orang-${short(e.personId)}`,
+          ACCESS_DECISION_LABELS[e.decision], e.reason ?? '', ACCESS_SOURCE_LABELS[e.source], e.review ? `${ACCESS_OUTCOME_LABELS[e.review.outcome]}: ${e.review.note}` : ''])];
     } else {
       const is = await this.prisma.securityIncident.findMany({
         where: { schoolId: s, occurredAt: { gte: start, lt: end }, ...(input.buildingId ? { buildingId: input.buildingId } : {}) },

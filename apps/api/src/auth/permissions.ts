@@ -66,9 +66,11 @@ export const ROLE_PERMISSIONS: Record<RoleKey, readonly Permission[]> = {
     'safety:settings',
     'finance:read',
     'finance:manage',
+    'access:manage',
+    'access-log:read',
   ],
   /** R4b: kepala sekolah membaca semua insiden dan laporan keamanan, boleh melapor dan mengekspor (ADR 0010). R3c: penyetuju keuangan (ADR 0013). */
-  MANAGEMENT: ['finance:read', 'finance:approve', 'school:read', 'academic-years:read', 'people:read', 'audit:read', 'classes:read', 'timetable:read', 'attendance:read', 'announcements:publish', 'work-shifts:read', 'grading:read', 'report-cards:approve', 'staff-attendance:read', 'leave:approve', 'room-bookings:request', 'maintenance:report', 'visits:register', 'security-incidents:read', 'security-incidents:report', 'security-reports:read', 'security-reports:export', 'vehicles:register', 'transport:read', 'safety:report', 'safety:oversee', 'sos:respond'],
+  MANAGEMENT: ['finance:read', 'finance:approve', 'access-log:read', 'school:read', 'academic-years:read', 'people:read', 'audit:read', 'classes:read', 'timetable:read', 'attendance:read', 'announcements:publish', 'work-shifts:read', 'grading:read', 'report-cards:approve', 'staff-attendance:read', 'leave:approve', 'room-bookings:request', 'maintenance:report', 'visits:register', 'security-incidents:read', 'security-incidents:report', 'security-reports:read', 'security-reports:export', 'vehicles:register', 'transport:read', 'safety:report', 'safety:oversee', 'sos:respond'],
   CURRICULUM: [
     'school:read',
     'academic-years:read',
