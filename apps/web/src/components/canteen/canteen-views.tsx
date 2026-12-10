@@ -39,7 +39,7 @@ export function OrderCard({ o, actions, showStudent = false }: { o: CanteenOrder
       </ul>
       <p className="text-sm">
         Total <strong>{rupiah(o.total)}</strong> ·{" "}
-        {o.paymentMethod === "WALLET" ? <strong className="text-emerald-700">lunas dengan saldo, jangan tagih tunai</strong> : "bayar tunai"}
+        {o.paymentMethod === "WALLET" ? (o.status === "CANCELLED" ? "dibayar dengan saldo, saldo dikembalikan" : <strong className="text-emerald-700">lunas dengan saldo, jangan tagih tunai</strong>) : "bayar tunai"}
         {o.byGuardian ? " · dipesan wali" : ""}
       </p>
       {o.cancelReason && <p className="text-sm text-muted-foreground">Alasan batal: {o.cancelReason}</p>}

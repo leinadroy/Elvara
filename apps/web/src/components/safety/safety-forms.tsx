@@ -110,7 +110,9 @@ export function SafetySettingsForm({ initial }: { initial: SafetySettingView }) 
 
 // ───────────── Buat laporan (FR-36.2) ─────────────
 
-export function NewReportForm({ help, isEmployee }: { help: SafetyHelp; isEmployee: boolean }) {
+export function NewReportForm({ help, isEmployee, isStudent = false }: { help: SafetyHelp; isEmployee: boolean; isStudent?: boolean }) {
+  /** Siswa disapa "kamu"; pegawai dan wali tetap "Anda". */
+  const you = isStudent ? "kamu" : "Anda";
   const router = useRouter();
   const form = useApiForm();
   const [key] = useState(newKey);
@@ -190,7 +192,7 @@ export function NewReportForm({ help, isEmployee }: { help: SafetyHelp; isEmploy
           {SAFETY_CATEGORIES.map((c) => <option key={c} value={c}>{SAFETY_CATEGORY_LABELS[c]}</option>)}
         </select>
       </Field>
-      <Field label="Ceritakan dengan kata-kata sendiri" required error={e.narrative?.[0]} hint="Tidak perlu bukti lengkap. Tulis yang Anda tahu: siapa, apa, sudah berapa lama.">
+      <Field label="Ceritakan dengan kata-kata sendiri" required error={e.narrative?.[0]} hint={`Tidak perlu bukti lengkap. Tulis yang ${you} tahu: siapa, apa, sudah berapa lama.`}>
         <textarea value={narrative} onChange={(x) => setNarrative(x.target.value)} className={areaCls} rows={6} maxLength={4000} />
       </Field>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -207,7 +209,7 @@ export function NewReportForm({ help, isEmployee }: { help: SafetyHelp; isEmploy
         </Field>
       )}
       <fieldset className="flex flex-col gap-2 text-sm">
-        <legend className="mb-1 font-medium">Siapa yang boleh tahu nama Anda? <span className="text-destructive">*</span></legend>
+        <legend className="mb-1 font-medium">Siapa yang boleh tahu nama {you}? <span className="text-destructive">*</span></legend>
         {SAFETY_IDENTITY_MODES.map((m) => (
           <label key={m} className={`flex min-h-12 cursor-pointer items-start gap-2 rounded-lg border p-3 ${identityMode === m ? "border-primary bg-accent" : ""}`}>
             <input type="radio" name="identity" checked={identityMode === m} onChange={() => setIdentity(m)} className="mt-0.5 size-5 accent-primary" />
@@ -215,10 +217,10 @@ export function NewReportForm({ help, isEmployee }: { help: SafetyHelp; isEmploy
           </label>
         ))}
         {e.identityMode && <span className="text-xs text-destructive">{e.identityMode[0]}</span>}
-        <span className="text-xs text-muted-foreground">Laporan selalu tercatat atas akun Anda agar konselor dapat membalas. Bila ada bahaya serius, petugas dapat perlu melibatkan pihak lain sesuai aturan sekolah.</span>
+        <span className="text-xs text-muted-foreground">Laporan selalu tercatat atas akun {you} agar konselor dapat membalas. Bila ada bahaya serius, petugas mungkin perlu melibatkan pihak lain sesuai aturan sekolah.</span>
       </fieldset>
       <fieldset className="flex flex-col gap-2 text-sm">
-        <legend className="mb-1 font-medium">Cara aman menghubungi Anda</legend>
+        <legend className="mb-1 font-medium">Cara aman menghubungi {you}</legend>
         {SAFETY_CONTACT_MODES.map((m) => (
           <label key={m} className="flex items-center gap-2">
             <input type="radio" name="contact" checked={contactMode === m} onChange={() => setContact(m)} className="size-5 accent-primary" />
@@ -228,7 +230,7 @@ export function NewReportForm({ help, isEmployee }: { help: SafetyHelp; isEmploy
       </fieldset>
       <div className="flex flex-col gap-2 text-sm">
         <span className="font-medium">Ada pegawai sekolah yang terlibat? (opsional)</span>
-        <span className="text-xs text-muted-foreground">Pegawai yang Anda pilih tidak akan menerima atau membaca laporan ini.</span>
+        <span className="text-xs text-muted-foreground">Pegawai yang {you} pilih tidak akan menerima atau membaca laporan ini.</span>
         {mentions.length > 0 && (
           <ul className="flex flex-wrap gap-2">
             {mentions.map((m) => (

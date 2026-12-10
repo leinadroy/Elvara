@@ -6,6 +6,7 @@ import { rupiah } from "@/components/finance/finance-views";
 import { ApiErrorState, LoadingBlock, PageHeader } from "@/components/page-states";
 import { Section } from "@/components/services/bits";
 import { apiGet } from "@/lib/api-server";
+import { formatDateTime } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Terbitkan tagihan" };
 
@@ -26,7 +27,7 @@ async function Content() {
           <ul className="flex flex-col divide-y rounded-lg border text-sm">
             {batches.data.map((b) => (
               <li key={b.id} className="flex flex-wrap justify-between gap-2 p-3">
-                <span>{b.plan?.name ?? b.label} · {b.periodLabel} · jatuh tempo {b.dueDate}<span className="block text-xs text-muted-foreground">{b.createdBy}, {b.createdAt.slice(0, 16).replace("T", " ")}</span></span>
+                <span>{b.plan?.name ?? b.label} · {b.periodLabel} · jatuh tempo {b.dueDate}<span className="block text-xs text-muted-foreground">{b.createdBy}, {formatDateTime(b.createdAt)}</span></span>
                 <span className="tabular-nums">{b.invoiceCount} tagihan · {rupiah(b.totalAmount)}</span>
               </li>
             ))}

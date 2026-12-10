@@ -17,6 +17,7 @@ import {
   type WalletView,
 } from "@smart-school/contracts";
 import { rupiah, StatusPill, type Tone } from "@/components/services/bits";
+import { formatDateTime } from "@/lib/format";
 
 export { rupiah };
 
@@ -181,7 +182,7 @@ export function WalletHistory({ wallet, paymentHref }: { wallet: WalletView; pay
         <tbody>
           {wallet.entries.map((e) => (
             <tr key={e.id} className="border-t">
-              <td className={`${td} tabular-nums`}>{e.createdAt.slice(0, 16).replace("T", " ")}</td>
+              <td className={`${td} tabular-nums`}>{formatDateTime(e.createdAt)}</td>
               <td className={td}>
                 {WALLET_ENTRY_LABELS[e.kind]}
                 <span className="block text-xs text-muted-foreground">
@@ -211,7 +212,7 @@ export function SettlementList({ rows, actions }: { rows: SettlementView[]; acti
             <span>
               <strong>{s.tenant.name}</strong> · pesanan s.d. {s.untilDate} · {s.orderCount} pesanan
               <span className="block text-xs text-muted-foreground">
-                Dibuat {s.createdBy}, {s.createdAt.slice(0, 10)}{s.note ? ` · ${s.note}` : ""}
+                Dibuat {s.createdBy}, {formatDateTime(s.createdAt)}{s.note ? ` · ${s.note}` : ""}
                 {s.status === "PAID" ? ` · dibayarkan ${s.paidOn}${s.paidRef ? ` (${s.paidRef})` : ""}${s.paidBy ? ` oleh ${s.paidBy}` : ""}` : ""}
               </span>
             </span>

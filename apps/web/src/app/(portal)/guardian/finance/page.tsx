@@ -5,6 +5,7 @@ import { ChildTabs, resolveChild } from "@/components/attendance/child-picker";
 import { TransferConfirmForm, WalletLimitForm } from "@/components/finance/finance-forms";
 import { Figure, InvoiceTable, PaymentTable, rupiah, WalletHistory } from "@/components/finance/finance-views";
 import { ApiErrorState, EmptyState, LoadingBlock, PageHeader } from "@/components/page-states";
+import { ScrollToHash } from "@/components/scroll-to-hash";
 import { Section } from "@/components/services/bits";
 import { apiGet, flatParams } from "@/lib/api-server";
 
@@ -63,6 +64,7 @@ async function Content({ searchParams }: PageProps<"/guardian/finance">) {
               </details>
               <h3 className="text-sm font-medium">Mutasi terbaru</h3>
               <WalletHistory wallet={d.wallet} />
+              <ScrollToHash />
             </Section>
             <Section title="Riwayat pembayaran">
               <PaymentTable rows={d.payments} hrefBase="/guardian/finance/payments" showStudent={false} guardian />

@@ -27,7 +27,7 @@ async function Content({ searchParams }: PageProps<"/safety/emergencies/new">) {
 export default function SosPage(props: PageProps<"/safety/emergencies/new">) {
   return (
     <>
-      <PageHeader title="Kirim SOS" description="Untuk keadaan mendesak di sekolah. Petugas melihat permintaan Anda dan tempat Anda berada." back={{ href: "/safety/help", label: "Bantuan" }} />
+      <PageHeader title="Kirim SOS" description="Untuk keadaan mendesak di sekolah. Petugas melihat permintaan ini beserta tempat pengirimnya berada." back={{ href: "/safety/help", label: "Bantuan" }} />
       <Suspense fallback={<LoadingBlock rows={4} />}><Content {...props} /></Suspense>
     </>
   );

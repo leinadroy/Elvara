@@ -12,7 +12,7 @@ async function Content() {
   if (!res.ok) return <ApiErrorState status={res.status} error={res.error} />;
   if (!res.data.canReport) return <DeniedState message="Peran Anda tidak dapat membuat laporan keselamatan." />;
   const isEmployee = me.activeRole !== "STUDENT" && me.activeRole !== "GUARDIAN";
-  return <div className="mx-auto max-w-2xl"><NewReportForm help={res.data} isEmployee={isEmployee} /></div>;
+  return <div className="mx-auto max-w-2xl"><NewReportForm help={res.data} isEmployee={isEmployee} isStudent={me.activeRole === "STUDENT"} /></div>;
 }
 
 export default function NewReportPage() {

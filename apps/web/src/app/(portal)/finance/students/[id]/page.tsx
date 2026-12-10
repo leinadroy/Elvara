@@ -5,6 +5,7 @@ import { ActionButton } from "@/components/actions";
 import { DiscountForm, RecordPaymentForm, SingleInvoiceForm, WalletLimitForm } from "@/components/finance/finance-forms";
 import { DiscountStatusPill, Figure, InvoiceTable, PaymentTable, RefundStatusPill, rupiah, WalletHistory } from "@/components/finance/finance-views";
 import { ApiErrorState, LoadingBlock, PageHeader } from "@/components/page-states";
+import { ScrollToHash } from "@/components/scroll-to-hash";
 import { Section } from "@/components/services/bits";
 import { apiGet, getMe } from "@/lib/api-server";
 
@@ -41,6 +42,7 @@ async function Content({ params }: PageProps<"/finance/students/[id]">) {
         </Section>
         <Section id="saldo-kantin" title={`Saldo kantin · ${rupiah(a.wallet.balance)}`} description={`Isi saldo dicatat lewat Catat pembayaran dengan pilihan "Isi saldo kantin". ${a.wallet.dailyLimit ? `Batas harian ${rupiah(a.wallet.dailyLimit)}.` : "Tanpa batas harian."}${a.wallet.pendingTopups ? ` ${rupiah(a.wallet.pendingTopups)} menunggu verifikasi.` : ""}`}>
           <WalletHistory wallet={a.wallet} paymentHref={(pid) => `/finance/payments/${pid}`} />
+          <ScrollToHash />
           {canManage && <details><summary className="cursor-pointer text-sm font-medium">Atur batas harian</summary><div className="mt-2"><WalletLimitForm studentId={a.student.id} dailyLimit={a.wallet.dailyLimit} /></div></details>}
         </Section>
         <Section title="Keringanan">

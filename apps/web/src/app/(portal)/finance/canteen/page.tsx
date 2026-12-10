@@ -6,6 +6,7 @@ import { Figure, Pager, rupiah } from "@/components/finance/finance-views";
 import { ListToolbar } from "@/components/list-toolbar";
 import { ApiErrorState, EmptyState, LinkButton, LoadingBlock, PageHeader } from "@/components/page-states";
 import { apiGet, flatParams, toQuery } from "@/lib/api-server";
+import { formatDateTime } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Saldo kantin" };
 
@@ -35,7 +36,7 @@ async function Content({ searchParams }: PageProps<"/finance/canteen">) {
                   <td className="px-2 py-1.5"><Link className="underline" href={`/finance/students/${w.student.id}#saldo-kantin`}>{w.student.fullName}</Link><span className="block text-xs text-muted-foreground">{w.student.nis} · {w.student.classCode ?? "—"}</span></td>
                   <td className="px-2 py-1.5 text-right tabular-nums">{rupiah(w.balance)}</td>
                   <td className="px-2 py-1.5 text-right tabular-nums">{w.dailyLimit ? rupiah(w.dailyLimit) : "—"}</td>
-                  <td className="px-2 py-1.5 tabular-nums">{w.updatedAt.slice(0, 16).replace("T", " ")}</td>
+                  <td className="px-2 py-1.5 tabular-nums">{formatDateTime(w.updatedAt)}</td>
                 </tr>
               ))}
             </tbody>
