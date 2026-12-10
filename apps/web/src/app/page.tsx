@@ -69,18 +69,18 @@ const ROLES: { kicker: string; title: string; text: string; points: string[]; im
 ];
 
 const MODULES: { icon: LucideIcon; title: string; text: string }[] = [
-  { icon: UsersRound, title: "Data induk", text: "Siswa, pegawai, wali, rombel, tahun ajaran, impor CSV." },
+  { icon: UsersRound, title: "Data induk", text: "Siswa, pegawai, wali, kelas, tahun ajaran, impor CSV." },
   { icon: ClipboardCheck, title: "Absensi", text: "Per sesi, rekap, dan notifikasi alpa ke wali." },
   { icon: GraduationCap, title: "Akademik & rapor", text: "Jadwal, tugas, penilaian, rapor digital." },
   { icon: Wallet, title: "Keuangan", text: "Tagihan, pembayaran, persetujuan, rekonsiliasi." },
   { icon: UtensilsCrossed, title: "Kantin", text: "Menu, pesanan per jam istirahat, saldo prabayar." },
   { icon: Bus, title: "Antar-jemput", text: "Rute, pendaftaran, manifest naik-turun." },
   { icon: UserCheck, title: "Tamu & izin keluar", text: "Pos jaga, kendaraan, insiden keamanan." },
-  { icon: HeartPulse, title: "Keselamatan & UKS", text: "Laporan rahasia, SOS, kunjungan UKS, konseling." },
+  { icon: HeartPulse, title: "Keselamatan & kesehatan", text: "Laporan rahasia, SOS, kunjungan ruang kesehatan, konseling." },
   { icon: BriefcaseBusiness, title: "Pegawai", text: "Jadwal tugas, kehadiran pegawai, cuti dan izin." },
   { icon: BookOpen, title: "Perpustakaan & fasilitas", text: "Katalog, peminjaman, ruang, aset, perbaikan." },
-  { icon: CalendarRange, title: "Ekstrakurikuler", text: "Pendaftaran, kegiatan, dan kehadiran ekskul." },
-  { icon: Megaphone, title: "Pengumuman", text: "Pesan ke peran atau rombel, dengan notifikasi." },
+  { icon: CalendarRange, title: "Ekstrakurikuler", text: "Pendaftaran, kegiatan, dan kehadiran ekstrakurikuler." },
+  { icon: Megaphone, title: "Pengumuman", text: "Pesan ke peran atau kelas, dengan notifikasi." },
 ];
 
 const TRUST: { icon: LucideIcon; title: string; text: string }[] = [
@@ -91,7 +91,7 @@ const TRUST: { icon: LucideIcon; title: string; text: string }[] = [
 ];
 
 const STEPS = [
-  { title: "Impor data", text: "Siswa, pegawai, wali, dan rombel dimasukkan dari file CSV, lalu diperiksa sebelum disimpan." },
+  { title: "Impor data", text: "Siswa, pegawai, wali, dan kelas dimasukkan dari file CSV, lalu diperiksa sebelum disimpan." },
   { title: "Undang warga sekolah", text: "Guru, staf, dan wali menerima tautan undangan untuk membuat akun sendiri." },
   { title: "Mulai bertahap", text: "Mulai dari absensi dan pengumuman, lalu nilai, keuangan, dan layanan lain saat sekolah siap." },
 ];
@@ -193,7 +193,7 @@ export default function Home() {
           <div className="flex max-w-2xl flex-col gap-3">
             <p className="text-sm font-semibold tracking-wide text-primary uppercase">Untuk siapa</p>
             <h2 id="peran-judul" className="text-3xl font-semibold tracking-tight text-balance">Beranda yang berbeda untuk setiap peran.</h2>
-            <p className="text-muted-foreground">Kepala sekolah, guru, wali kelas, tata usaha, orang tua, siswa, kantin, petugas pos, konselor, dan UKS masing-masing membuka beranda berisi pekerjaan hari ini.</p>
+            <p className="text-muted-foreground">Kepala sekolah, guru, wali kelas, tata usaha, orang tua, siswa, kantin, petugas pos, konselor, dan petugas ruang kesehatan masing-masing membuka beranda berisi pekerjaan hari ini.</p>
           </div>
           {ROLES.map((r, i) => (
             <article key={r.kicker} className="grid items-center gap-8 lg:grid-cols-2 lg:gap-14">

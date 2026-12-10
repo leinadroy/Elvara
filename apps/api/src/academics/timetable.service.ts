@@ -67,8 +67,8 @@ export class TimetableService {
       this.prisma.classGroup.findFirst({ where: { id: classGroupId, schoolId: auth.schoolId }, select: { id: true, code: true, academicYearId: true } }),
     ]);
     if (!term) throw new NotFoundException('Semester tidak ditemukan.');
-    if (!cls) throw new NotFoundException('Rombel tidak ditemukan.');
-    if (cls.academicYearId !== term.academicYearId) throw validationFailed('Rombel dan semester harus di tahun ajaran yang sama.', { classGroupId: ['Beda tahun ajaran.'] });
+    if (!cls) throw new NotFoundException('Kelas tidak ditemukan.');
+    if (cls.academicYearId !== term.academicYearId) throw validationFailed('Kelas dan semester harus di tahun ajaran yang sama.', { classGroupId: ['Beda tahun ajaran.'] });
     return { term, cls };
   }
 
@@ -143,7 +143,7 @@ export class TimetableService {
   /** Membuat draf baru. Bila sudah ada versi terbit, slotnya disalin agar perubahan dimulai dari jadwal yang berlaku. */
   async createDraft(auth: AuthContext, termId: string, classGroupId: string, meta: RequestMeta) {
     await this.findTermAndClass(auth, termId, classGroupId);
-    if (await this.prisma.timetableVersion.findFirst({ where: { termId, classGroupId, status: 'DRAFT' } })) throw conflict('Rombel ini sudah punya draf jadwal.');
+    if (await this.prisma.timetableVersion.findFirst({ where: { termId, classGroupId, status: 'DRAFT' } })) throw conflict('Kelas ini sudah punya draf jadwal.');
     const last = await this.prisma.timetableVersion.findFirst({ where: { termId, classGroupId }, orderBy: { versionNo: 'desc' } });
     const published = await this.prisma.timetableVersion.findFirst({ where: { termId, classGroupId, status: 'PUBLISHED' }, include: { slots: true } });
     const v = await this.prisma.$transaction(async (tx) => {
@@ -175,7 +175,7 @@ export class TimetableService {
     const v = await this.draftOrThrow(auth, versionId);
     const ta = await this.prisma.teachingAssignment.findFirst({ where: { id: input.teachingAssignmentId, schoolId: auth.schoolId } });
     if (!ta || ta.termId !== v.termId || ta.classGroupId !== v.classGroupId) {
-      throw validationFailed('Penugasan harus untuk rombel dan semester jadwal ini.', { teachingAssignmentId: ['Penugasan tidak cocok.'] });
+      throw validationFailed('Penugasan harus untuk kelas dan semester jadwal ini.', { teachingAssignmentId: ['Penugasan tidak cocok.'] });
     }
     if (input.roomId && !(await this.prisma.room.findFirst({ where: { id: input.roomId, floor: { building: { schoolId: auth.schoolId } } } }))) {
       throw validationFailed('Ruang tidak ditemukan.', { roomId: ['Ruang tidak ditemukan.'] });
@@ -317,7 +317,7 @@ export class TimetableService {
       }
       if (input.roomId) {
         if (!(await this.prisma.room.findFirst({ where: { id: input.roomId, floor: { building: { schoolId: auth.schoolId } } } }))) fe.roomId = ['Ruang tidak ditemukan.'];
-        else if (await this.prisma.timetableSlot.findFirst({ where: { ...busy, roomId: input.roomId, id: { not: slotId } } })) fe.roomId = ['Ruang dipakai rombel lain pada jam ini.'];
+        else if (await this.prisma.timetableSlot.findFirst({ where: { ...busy, roomId: input.roomId, id: { not: slotId } } })) fe.roomId = ['Ruang dipakai kelas lain pada jam ini.'];
       }
     }
     if (Object.keys(fe).length) throw validationFailed('Periksa kembali isian yang ditandai.', fe);

@@ -140,7 +140,7 @@ export const AttendanceCorrectionQuerySchema = z.object({
 
 export const RecapQuerySchema = z
   .object({
-    classGroupId: z.uuid({ error: 'Pilih rombel.' }),
+    classGroupId: z.uuid({ error: 'Pilih kelas.' }),
     from: isoDate,
     to: isoDate,
   })

@@ -192,11 +192,11 @@ export class SecurityReportsService {
       title: 'Waktu respons insiden',
       source: 'Dihitung dari waktu insiden dilaporkan. Tanpa insiden bertanda rujukan.',
       figures: [
-        fig('response.median', 'Median sampai ditriase', fmtMinutes(median(triagedAll.map((i) => (i.triagedAt!.getTime() - i.createdAt.getTime()) / 60000))), 'Nilai tengah selisih waktu dilaporkan dan triase pertama.'),
-        fig('response.within', 'Ditriase dalam target', triagedAll.length ? `${Math.round((triagedAll.filter((i) => i.triagedAt! <= i.triageDueAt).length / triagedAll.length) * 100)}%` : '—', 'Persentase insiden yang ditriase sebelum batas target tingkatnya (ADR 0010).'),
-        fig('response.overdue', 'Belum ditriase lewat target', general.filter((i) => (i.status === 'REPORTED' || i.status === 'REOPENED') && i.triageDueAt < new Date()).length, 'Insiden dilaporkan/dibuka kembali yang belum ditriase dan sudah lewat target.', incHref('&overdue=1')),
+        fig('response.median', 'Median sampai dipilah', fmtMinutes(median(triagedAll.map((i) => (i.triagedAt!.getTime() - i.createdAt.getTime()) / 60000))), 'Nilai tengah selisih waktu dilaporkan dan pemilahan pertama.'),
+        fig('response.within', 'Dipilah dalam target', triagedAll.length ? `${Math.round((triagedAll.filter((i) => i.triagedAt! <= i.triageDueAt).length / triagedAll.length) * 100)}%` : '—', 'Persentase insiden yang dipilah sebelum batas target tingkatnya (ADR 0010).'),
+        fig('response.overdue', 'Belum dipilah lewat target', general.filter((i) => (i.status === 'REPORTED' || i.status === 'REOPENED') && i.triageDueAt < new Date()).length, 'Insiden dilaporkan/dibuka kembali yang belum dipilah dan sudah lewat target.', incHref('&overdue=1')),
       ],
-      table: { caption: 'Per tingkat', columns: ['Tingkat', 'Target', 'Ditriase', 'Median triase', 'Dalam target', 'Median sampai selesai'], rows: responseRows },
+      table: { caption: 'Per tingkat', columns: ['Tingkat', 'Target', 'Dipilah', 'Median pemilahan', 'Dalam target', 'Median sampai selesai'], rows: responseRows },
     };
 
     // ── Gerbang dan alarm (R4c, FR-55.3). Alarm uji tidak dihitung.
@@ -304,7 +304,7 @@ export class SecurityReportsService {
         select: { incidentNo: true, occurredAt: true, category: true, level: true, status: true, referral: true, title: true, createdAt: true, triagedAt: true, resolvedAt: true, locationNote: true, building: { select: { name: true } }, room: { select: { code: true, name: true } } },
         orderBy: { occurredAt: 'asc' },
       });
-      rows = [['Nomor', 'Tanggal', 'Jam', 'Kategori', 'Tingkat', 'Status', 'Lokasi', 'Judul', 'Menit sampai ditriase', 'Selesai'],
+      rows = [['Nomor', 'Tanggal', 'Jam', 'Kategori', 'Tingkat', 'Status', 'Lokasi', 'Judul', 'Menit sampai dipilah', 'Selesai'],
         ...is.map((i) => i.referral
           ? [i.incidentNo, dt(i.occurredAt)!.date, '', INCIDENT_CATEGORY_LABELS[i.category], '', '', '', 'Bertanda rujukan (dibatasi)', '', '']
           : [i.incidentNo, dt(i.occurredAt)!.date, dt(i.occurredAt)!.time, INCIDENT_CATEGORY_LABELS[i.category], INCIDENT_LEVEL_LABELS[i.level], INCIDENT_STATUS_LABELS[i.status], incidentLocation(i), id ? i.title : '', i.triagedAt ? Math.round((i.triagedAt.getTime() - i.createdAt.getTime()) / 60000) : '', dt(i.resolvedAt)?.date ?? ''])];

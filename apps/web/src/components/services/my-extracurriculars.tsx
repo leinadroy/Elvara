@@ -15,8 +15,8 @@ export async function MyExtracurricularList({ studentId, canAct }: { studentId?:
   const { open, mine } = res.data;
   return (
     <div className="flex flex-col gap-4">
-      <Section title={canAct ? "Ekskul saya" : "Ekskul anak"} description="Kehadiran latihan dicatat pembina, terpisah dari absensi kelas.">
-        {!mine.length ? <p className="text-sm text-muted-foreground">Belum terdaftar di ekskul mana pun tahun ajaran ini.</p> : (
+      <Section title={canAct ? "Ekstrakurikuler saya" : "Ekstrakurikuler anak"} description="Kehadiran latihan dicatat pembina, terpisah dari absensi kelas.">
+        {!mine.length ? <p className="text-sm text-muted-foreground">Belum terdaftar di ekstrakurikuler mana pun tahun ajaran ini.</p> : (
           <ul className="divide-y text-sm">
             {mine.map((m) => (
               <li key={m.memberId} className="flex flex-wrap items-center justify-between gap-2 py-2">
@@ -45,7 +45,7 @@ export async function MyExtracurricularList({ studentId, canAct }: { studentId?:
       </Section>
       {canAct && (
         <Section title="Pendaftaran dibuka" description="Pendaftaran diputuskan pembina. Bila penuh, Anda masuk daftar tunggu dan naik otomatis saat ada tempat.">
-          {!open.length ? <EmptyState title="Belum ada ekskul yang membuka pendaftaran" /> : (
+          {!open.length ? <EmptyState title="Belum ada ekstrakurikuler yang membuka pendaftaran" /> : (
             <ul className="grid gap-3 md:grid-cols-2">
               {open.map((x) => (
                 <li key={x.id} className="flex flex-col gap-1 rounded-2xl border p-4 text-sm">

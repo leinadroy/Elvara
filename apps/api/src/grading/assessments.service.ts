@@ -207,7 +207,7 @@ export class AssessmentsService {
         where: { schoolId: auth.schoolId, termId: assignment.termId, subjectId: assignment.subjectId, gradeLevelId: assignment.classGroup.gradeLevelId, status: 'PUBLISHED' },
         select: { id: true },
       });
-      if (!published) throw conflict('Skema nilai untuk mapel, tingkat, dan semester ini belum terbit.');
+      if (!published) throw conflict('Skema nilai untuk mata pelajaran, tingkat, dan semester ini belum terbit.');
       throw validationFailed('Komponen nilai tidak berlaku untuk kelas ini.', { componentId: ['Pilih komponen dari skema yang sedang terbit.'] });
     }
     const assessedOn = input.assessedOn ? toDbDate(input.assessedOn) : null;
@@ -339,11 +339,11 @@ export class AssessmentsService {
       const students = new Map(roster.map((row) => [row.studentId, row.student]));
       // FR-13.6: isian massal melaporkan galat untuk setiap baris, bukan hanya baris pertama.
       const invalid = inputs.flatMap((input, index) => (students.has(input.studentId) ? [] : [index]));
-      if (invalid.length && inputs.length === 1) throw new NotFoundException('Siswa tidak ditemukan dalam rombel pada tanggal penilaian.');
+      if (invalid.length && inputs.length === 1) throw new NotFoundException('Siswa tidak ditemukan dalam kelas pada tanggal penilaian.');
       if (invalid.length) {
         throw validationFailed(
-          `${invalid.length} baris berisi siswa yang tidak ada dalam rombel pada tanggal penilaian: baris ${invalid.map((i) => i + 1).join(', ')}. Tidak ada nilai yang disimpan.`,
-          Object.fromEntries(invalid.map((i) => [`rows.${i}.studentId`, [`Baris ${i + 1}: siswa tidak ditemukan dalam rombel pada tanggal penilaian.`]])),
+          `${invalid.length} baris berisi siswa yang tidak ada dalam kelas pada tanggal penilaian: baris ${invalid.map((i) => i + 1).join(', ')}. Tidak ada nilai yang disimpan.`,
+          Object.fromEntries(invalid.map((i) => [`rows.${i}.studentId`, [`Baris ${i + 1}: siswa tidak ditemukan dalam kelas pada tanggal penilaian.`]])),
         );
       }
       const existing = await tx.gradeEntry.findMany({ where: { assessmentId: id, studentId: { in: ids } } });

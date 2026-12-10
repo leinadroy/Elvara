@@ -17,7 +17,7 @@ async function Content() {
   if (!result.ok) return <ApiErrorState status={result.status} error={result.error} />;
   if (!result.data) return <EmptyState title="Belum ada semester berjalan" />;
   const { term, groups, generatedAt } = result.data;
-  if (!groups.length) return <EmptyState title="Belum ada rombel" />;
+  if (!groups.length) return <EmptyState title="Belum ada kelas" />;
   return <div className="grid gap-3">
     <p className="text-sm text-muted-foreground">{term.name} · status rapor peserta aktif tiap rombel · dihitung {formatDateTime(generatedAt)}</p>
     <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -33,7 +33,7 @@ async function Content() {
 
 export default function ReportProgressPage() {
   return <>
-    <PageHeader title="Progres rapor" description="Rapor setiap rombel untuk dibaca kurikulum dan pimpinan. Penyusunan oleh wali kelas; persetujuan oleh kepala sekolah." />
+    <PageHeader title="Progres rapor" description="Rapor setiap kelas untuk dibaca kurikulum dan pimpinan. Penyusunan oleh wali kelas; persetujuan oleh kepala sekolah." />
     <Suspense fallback={<LoadingBlock rows={4} />}><Content /></Suspense>
   </>;
 }

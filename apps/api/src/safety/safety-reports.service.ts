@@ -229,7 +229,7 @@ export class SafetyReportsService {
       ids.filter((u) => u !== r.reporterUserId).map((recipientId) => ({
         recipientId,
         title: `${r.dangerNow ? 'MENDESAK: laporan keselamatan' : 'Laporan keselamatan baru'} ${r.reportNo}`,
-        body: `${SAFETY_CATEGORY_LABELS[r.category]}.${r.dangerNow ? ` Pelapor menyatakan ada bahaya sekarang; target triase ${SAFETY_TRIAGE_FAST_MINUTES} menit.` : ''}${toManagement ? ' Diteruskan ke kepala sekolah karena semua konselor disebut dalam laporan.' : ''} Buka antrean triase.`,
+        body: `${SAFETY_CATEGORY_LABELS[r.category]}.${r.dangerNow ? ` Pelapor menyatakan ada bahaya sekarang; target pemilahan ${SAFETY_TRIAGE_FAST_MINUTES} menit.` : ''}${toManagement ? ' Diteruskan ke kepala sekolah karena semua konselor disebut dalam laporan.' : ''} Buka antrean pemilahan.`,
         link: `/safety/triage/${r.id}`,
       })));
   }
@@ -392,7 +392,7 @@ export class SafetyReportsService {
   async triage(auth: AuthContext, id: string, input: z.infer<typeof SafetyTriageSchema>, meta: RequestMeta) {
     const r = await this.prisma.safetyReport.findFirst({ where: { id, schoolId: auth.schoolId } });
     if (!r || r.reporterUserId === auth.userId || !(await this.canTriage(auth, id))) throw new NotFoundException(NOT_FOUND);
-    if (r.status !== 'RECEIVED') throw conflict('Laporan ini sudah ditriase.');
+    if (r.status !== 'RECEIVED') throw conflict('Laporan ini sudah dipilah.');
     if (r.version !== input.version) throw conflict(STALE);
     const now = new Date();
     if (input.decision === 'OPEN_CASE') {
@@ -437,8 +437,8 @@ export class SafetyReportsService {
       const mgmt = (await activeUsersWithRoles(this.prisma, schoolId, ['MANAGEMENT'])).filter((u) => !excluded.has(u.id) && !counselors.includes(u.id)).map((u) => u.id);
       const claimed = await this.prisma.safetyReport.updateMany({ where: { id: r.id, overdueNotifiedAt: null }, data: { overdueNotifiedAt: now } });
       if (!claimed.count) continue;
-      const title = `Laporan ${r.reportNo} belum ditriase`;
-      const body = `Target triase${r.dangerNow ? ' (bahaya sekarang)' : ''} sudah lewat. Pastikan ada konselor yang menanganinya.`;
+      const title = `Laporan ${r.reportNo} belum dipilah`;
+      const body = `Target pemilahan${r.dangerNow ? ' (bahaya sekarang)' : ''} sudah lewat. Pastikan ada konselor yang menanganinya.`;
       // Kepala sekolah tidak membaca isi laporan kecuali laporan diteruskan kepadanya: tautan ke ringkasan.
       const toMgmtQueue = !counselors.length;
       await this.notifications.emit(null, { schoolId, sourceEventId: `safety_report.overdue:${r.id}`, eventType: 'safety_report.overdue' }, [

@@ -166,7 +166,7 @@ export class ClassesService {
 
   private async findClass(auth: AuthContext, id: string) {
     const c = await this.prisma.classGroup.findFirst({ where: { id, schoolId: auth.schoolId }, include: CLASS_INCLUDE });
-    if (!c) throw new NotFoundException('Rombel tidak ditemukan.');
+    if (!c) throw new NotFoundException('Kelas tidak ditemukan.');
     return c;
   }
 
@@ -214,7 +214,7 @@ export class ClassesService {
     if (year.status === 'CLOSED') throw conflict('Tahun ajaran sudah ditutup.');
     await this.validateRefs(auth, input);
     if (await this.prisma.classGroup.findUnique({ where: { academicYearId_code: { academicYearId: year.id, code: input.code } } })) {
-      throw conflict('Kode rombel sudah dipakai di tahun ajaran ini.', { code: ['Kode rombel sudah dipakai.'] });
+      throw conflict('Kode kelas sudah dipakai di tahun ajaran ini.', { code: ['Kode kelas sudah dipakai.'] });
     }
     const c = await this.prisma.classGroup.create({ data: { ...input, schoolId: auth.schoolId } });
     await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'class_group.create', entityType: 'class_group', entityId: c.id, requestId: meta.requestId, metadata: { code: c.code, academicYearId: year.id } });
@@ -225,7 +225,7 @@ export class ClassesService {
     const c = await this.findClass(auth, id);
     await this.validateRefs(auth, input);
     if (input.code && input.code !== c.code && (await this.prisma.classGroup.findUnique({ where: { academicYearId_code: { academicYearId: c.academicYearId, code: input.code } } }))) {
-      throw conflict('Kode rombel sudah dipakai di tahun ajaran ini.', { code: ['Kode rombel sudah dipakai.'] });
+      throw conflict('Kode kelas sudah dipakai di tahun ajaran ini.', { code: ['Kode kelas sudah dipakai.'] });
     }
     if (input.capacity !== undefined) {
       const count = (await this.activeCounts([id], await this.today(auth))).get(id) ?? 0;
@@ -243,7 +243,7 @@ export class ClassesService {
     const t = await this.prisma.employee.findFirst({ where: { id: input.employeeId, schoolId: auth.schoolId } });
     if (!t || !t.isTeacher || t.status !== 'ACTIVE') throw validationFailed('Wali kelas harus guru yang aktif.', { employeeId: ['Pilih guru aktif.'] });
     const open = c.homeroomAssignments.find((h) => !h.validTo);
-    if (open?.employeeId === input.employeeId) throw conflict('Guru ini sudah menjadi wali kelas rombel ini.');
+    if (open?.employeeId === input.employeeId) throw conflict('Guru ini sudah menjadi wali kelas untuk kelas ini.');
     if (open && input.validFrom <= fromDbDate(open.validFrom)) {
       throw validationFailed('Tanggal mulai harus setelah tanggal mulai wali kelas sebelumnya.', { validFrom: [`Setelah ${longDate(open.validFrom)}.`] });
     }
@@ -293,7 +293,7 @@ export class ClassesService {
   async enroll(auth: AuthContext, classGroupId: string, studentIds: string[], validFrom: string, meta: RequestMeta): Promise<EnrollResult> {
     const c = await this.findClass(auth, classGroupId);
     if (validFrom < fromDbDate(c.academicYear.startDate) || validFrom > fromDbDate(c.academicYear.endDate)) {
-      throw validationFailed('Tanggal mulai harus di dalam tahun ajaran rombel.', { validFrom: ['Di luar tahun ajaran.'] });
+      throw validationFailed('Tanggal mulai harus di dalam tahun ajaran kelas.', { validFrom: ['Di luar tahun ajaran.'] });
     }
     const unique = [...new Set(studentIds)];
     const students = await this.prisma.student.findMany({ where: { id: { in: unique }, schoolId: auth.schoolId }, include: { person: { select: { fullName: true } } } });
@@ -349,8 +349,8 @@ export class ClassesService {
     if (e.validTo) throw conflict('Penempatan ini sudah berakhir.');
     if (date <= fromDbDate(e.validFrom)) throw validationFailed('Tanggal pindah harus setelah tanggal mulai penempatan.', { date: ['Terlalu awal.'] });
     const target = await this.findClass(auth, toClassGroupId);
-    if (target.academicYearId !== e.classGroup.academicYearId) throw validationFailed('Rombel tujuan harus di tahun ajaran yang sama.', { toClassGroupId: ['Beda tahun ajaran.'] });
-    if (target.id === e.classGroupId) throw validationFailed('Rombel tujuan sama dengan rombel saat ini.', { toClassGroupId: ['Pilih rombel lain.'] });
+    if (target.academicYearId !== e.classGroup.academicYearId) throw validationFailed('Kelas tujuan harus di tahun ajaran yang sama.', { toClassGroupId: ['Beda tahun ajaran.'] });
+    if (target.id === e.classGroupId) throw validationFailed('Kelas tujuan sama dengan kelas saat ini.', { toClassGroupId: ['Pilih kelas lain.'] });
     await this.prisma.$transaction(async (tx) => {
       const count = await tx.enrollment.count({ where: { classGroupId: target.id, ...activeOn(date) } });
       if (count >= target.capacity) throw conflict(`Kapasitas ${target.code} (${target.capacity}) penuh.`);

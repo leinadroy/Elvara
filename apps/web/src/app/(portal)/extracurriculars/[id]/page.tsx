@@ -13,7 +13,7 @@ import { formatDate, formatDateTime } from "@/lib/format";
 import { AchievementList } from "@/components/services/achievement-list";
 import { AchievementForm } from "@/components/services/ekskul-extra";
 
-export const metadata: Metadata = { title: "Ekskul" };
+export const metadata: Metadata = { title: "Ekstrakurikuler" };
 
 const memberTone = (s: MemberStatus): Tone => (s === "ACCEPTED" ? "ok" : s === "APPLIED" ? "module" : s === "WAITLISTED" ? "warn" : "muted");
 
@@ -112,7 +112,7 @@ async function Content({ params }: PageProps<"/extracurriculars/[id]">) {
 
       {coordinator && options?.ok && (
         <>
-          <Section title="Pembina" description="Pembina hanya melihat ekskul yang ditugaskan kepadanya.">
+          <Section title="Pembina" description="Pembina hanya melihat ekstrakurikuler yang ditugaskan kepadanya.">
             {x.coaches.length > 0 && (
               <ul className="flex flex-wrap gap-2 text-sm">
                 {x.coaches.map((c) => (
@@ -125,7 +125,7 @@ async function Content({ params }: PageProps<"/extracurriculars/[id]">) {
             )}
             <CoachForm id={x.id} employees={options.data.employees.filter((e) => !x.coaches.some((c) => c.id === e.id)).map((e) => ({ value: e.id, label: `${e.fullName} · ${e.position}` }))} />
           </Section>
-          <Section title="Ubah data ekskul">
+          <Section title="Ubah data ekstrakurikuler">
             <ExtracurricularForm current={x} rooms={options.data.rooms.map((r) => ({ value: r.id, label: `${r.code} · ${r.name}` }))} />
           </Section>
         </>
@@ -137,7 +137,7 @@ async function Content({ params }: PageProps<"/extracurriculars/[id]">) {
 export default function ExtracurricularPage(props: PageProps<"/extracurriculars/[id]">) {
   return (
     <>
-      <PageHeader title="Ekskul" back={{ href: "/extracurriculars", label: "Ekstrakurikuler" }} />
+      <PageHeader title="Ekstrakurikuler" back={{ href: "/extracurriculars", label: "Ekstrakurikuler" }} />
       <Suspense fallback={<LoadingBlock rows={8} />}><Content {...props} /></Suspense>
     </>
   );

@@ -45,7 +45,7 @@ export function ComposeAnnouncement({ classes, buildings }: { classes: { value: 
             <SelectField name="audienceKind" label="Penerima" required defaultValue="ALL" options={toOptions(AUDIENCE_LABELS).filter((o) => (o.value !== "CLASS_GROUP" || classes.length) && (o.value !== "BUILDING" || buildings.length))}
               errors={errors}
             />
-            {audience === "CLASS_GROUP" && <SelectField name="classGroupId" label="Rombel" required placeholder="Pilih rombel…" options={classes} errors={errors} />}
+            {audience === "CLASS_GROUP" && <SelectField name="classGroupId" label="Kelas" required placeholder="Pilih kelas…" options={classes} errors={errors} />}
             {audience === "BUILDING" && <SelectField name="buildingId" label="Gedung" required placeholder="Pilih gedung…" options={buildings} errors={errors} />}
             {audience === "ROLE" && <SelectField name="audienceRole" label="Peran" required placeholder="Pilih peran…" options={toOptions(ROLE_LABELS)} errors={errors} />}
             <TextField name="publishAt" label="Terbit pada (opsional)" type="datetime-local" description="Kosongkan untuk terbit sekarang." errors={errors} />

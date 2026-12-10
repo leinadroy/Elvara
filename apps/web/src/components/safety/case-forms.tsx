@@ -207,7 +207,7 @@ export function GuardianNoticeForm({ caseId, student, recipients }: { caseId: st
         send("POST", `/safety/cases/${caseId}/guardians`, { message }, () => setOpen(false));
       }}
     >
-      <Field label={`Pesan untuk wali (${recipients} akun)`} hint="Sekali per kasus. Tulis sendiri tanpa isi laporan atau nama pelapor; ajak wali menghubungi BK.">
+      <Field label={`Pesan untuk wali (${recipients} akun)`} hint="Sekali per kasus. Tulis sendiri tanpa isi laporan atau nama pelapor; ajak wali menghubungi guru bimbingan konseling.">
         <textarea value={message} onChange={(e) => setMessage(e.target.value)} className={areaCls} rows={3} maxLength={600} />
       </Field>
       <ErrorText error={error} />

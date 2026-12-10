@@ -176,7 +176,7 @@ export const IssueCardsSchema = z
     /** Terbitkan ulang kartu yang sudah aktif (kartu lama dicabut). Bawaan: hanya yang belum punya kartu aktif. */
     reissue: z.boolean().default(false),
   })
-  .refine((v) => v.target !== 'CLASS' || !!v.classGroupId, { path: ['classGroupId'], message: 'Pilih rombel.' })
+  .refine((v) => v.target !== 'CLASS' || !!v.classGroupId, { path: ['classGroupId'], message: 'Pilih kelas.' })
   .refine((v) => v.target !== 'PEOPLE' || v.personIds.length > 0, { path: ['personIds'], message: 'Pilih minimal satu orang.' });
 export type IssueCardsInput = z.infer<typeof IssueCardsSchema>;
 

@@ -40,7 +40,7 @@ async function Content({ params }: PageProps<"/safety/cases/[id]">) {
           { label: "Siswa", value: r.student ? `${r.student.name}${r.student.classCode ? ` (${r.student.classCode})` : ""}` : "—" },
           { label: "Pegawai disebut", value: r.mentions.length ? r.mentions.join(", ") : "—" },
           ...(r.incidentNo ? [{ label: "Dari insiden", value: r.incidentNo }] : []),
-          { label: "Catatan triase", value: r.triageNote ?? "—" },
+          { label: "Catatan pemilahan", value: r.triageNote ?? "—" },
           { label: "Dilaporkan", value: formatDateTime(r.createdAt) },
         ]} />
       </Section>

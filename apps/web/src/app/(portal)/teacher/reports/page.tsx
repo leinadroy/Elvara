@@ -6,7 +6,7 @@ import { apiGet, flatParams } from "@/lib/api-server";
 import { SubmitReport } from "./submit-report";
 import { BulkSubmitReports } from "@/components/grading/report-bulk";
 
-export const metadata: Metadata = { title: "Rapor rombel" };
+export const metadata: Metadata = { title: "Rapor kelas" };
 
 type Option = { classGroupId: string; termId: string; label: string };
 type Preview = { students: {
@@ -27,13 +27,13 @@ async function Reports({ searchParams }: PageProps<"/teacher/reports">) {
   const query = flatParams(await searchParams);
   const options = await apiGet<Option[]>("/report-cards/homeroom-options");
   if (!options.ok) return <ApiErrorState status={options.status} error={options.error} />;
-  if (!options.data.length) return <EmptyState title="Belum ada rombel binaan dengan semester berjalan" />;
+  if (!options.data.length) return <EmptyState title="Belum ada kelas binaan dengan semester berjalan" />;
   const selected = query.scope ? options.data.find((option) => optionKey(option) === query.scope) : options.data[0];
   const result = selected ? await apiGet<Preview>(`/report-cards/preview?classGroupId=${selected.classGroupId}&termId=${selected.termId}`) : null;
   return <div className="grid gap-4">
     <Picker key={selected ? optionKey(selected) : "invalid"} action={base}
-      fields={[{ name: "scope", label: "Rombel dan semester", value: selected && optionKey(selected), options: options.data.map((option) => ({ value: optionKey(option), label: option.label })) }]} />
-    {!result || !selected ? <EmptyState title="Pilih rombel dan semester yang tersedia" />
+      fields={[{ name: "scope", label: "Kelas dan semester", value: selected && optionKey(selected), options: options.data.map((option) => ({ value: optionKey(option), label: option.label })) }]} />
+    {!result || !selected ? <EmptyState title="Pilih kelas dan semester yang tersedia" />
       : !result.ok ? <ApiErrorState status={result.status} error={result.error} />
       : !result.data.students.length ? <EmptyState title="Belum ada siswa dalam daftar rapor" />
       : <>
@@ -49,7 +49,7 @@ async function Reports({ searchParams }: PageProps<"/teacher/reports">) {
             <p className="text-muted-foreground">NIS {student.nis}</p>
             <p>Hadir {PRESENT} · Izin {EXCUSED} · Sakit {SICK} · Alpa {ABSENT} · Terlambat {LATE}</p>
             {student.returnNote && <p className="whitespace-pre-wrap">Catatan peninjau: {student.returnNote}</p>}
-            {!student.subjects.length && <p>Belum ada mata pelajaran untuk rombel ini.</p>}
+            {!student.subjects.length && <p>Belum ada mata pelajaran untuk kelas ini.</p>}
             <ul className="divide-y">
               {student.subjects.map((subject) => <li key={subject.id} className="py-2">
                 <p className="font-medium">{subject.name} · {subject.score ?? "—"}</p>
@@ -69,5 +69,5 @@ async function Reports({ searchParams }: PageProps<"/teacher/reports">) {
 }
 
 export default function TeacherReportsPage(props: PageProps<"/teacher/reports">) {
-  return <><PageHeader title="Rapor rombel" /><Suspense fallback={<LoadingBlock rows={4} />}><Reports {...props} /></Suspense></>;
+  return <><PageHeader title="Rapor kelas" /><Suspense fallback={<LoadingBlock rows={4} />}><Reports {...props} /></Suspense></>;
 }

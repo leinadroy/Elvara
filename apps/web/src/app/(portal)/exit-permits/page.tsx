@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Izin keluar siswa" };
 export default function Page() {
   return (
     <>
-      <PageHeader title="Izin keluar siswa" description="Ajukan atas nama siswa rombel binaan, putuskan izin dari wali, dan pantau pelepasan di pos." />
+      <PageHeader title="Izin keluar siswa" description="Ajukan atas nama siswa kelas binaan, putuskan izin dari wali, dan pantau pelepasan di pos." />
       <Suspense fallback={<LoadingBlock rows={6} />}><PermitsPage mode="staff" /></Suspense>
     </>
   );

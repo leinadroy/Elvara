@@ -186,15 +186,15 @@ export function IssueCardsForm({ classes }: { classes: Opt[] }) {
         <label htmlFor={tId} className="flex flex-col gap-1 text-sm">
           Untuk
           <select id={tId} value={target} onChange={(e) => setTarget(e.target.value as typeof target)} className={inputCls}>
-            <option value="CLASS">Siswa satu rombel</option>
+            <option value="CLASS">Siswa satu kelas</option>
             <option value="ALL_EMPLOYEES">Semua pegawai aktif</option>
           </select>
         </label>
         {target === "CLASS" && (
           <label htmlFor={cId} className="flex flex-col gap-1 text-sm">
-            Rombel
+            Kelas
             <select id={cId} required value={classGroupId} onChange={(e) => setClassGroupId(e.target.value)} className={inputCls}>
-              <option value="">Pilih rombel</option>
+              <option value="">Pilih kelas</option>
               {classes.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
             </select>
           </label>

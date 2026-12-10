@@ -34,7 +34,7 @@ export async function PersonalAttendanceView({ studentId }: { studentId?: string
               <TableRow>
                 <TableHead>Tanggal</TableHead>
                 <TableHead>Pelajaran</TableHead>
-                <TableHead>Rombel</TableHead>
+                <TableHead>Kelas</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Catatan</TableHead>
               </TableRow>
@@ -63,13 +63,13 @@ export async function ClassTimetableView({ studentId }: { studentId?: string }) 
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
   const res = await apiGet<PortalClassTimetable>(`/me/class-timetable${studentId ? `?studentId=${studentId}` : ""}`);
   if (!res.ok) return <ApiErrorState status={res.status} error={res.error} />;
-  if (!res.data.classGroup) return <EmptyState title="Belum ditempatkan di rombel" description="Jadwal tampil setelah siswa ditempatkan di rombel oleh bagian akademik." />;
-  if (!res.data.slots.length) return <EmptyState title="Jadwal belum diterbitkan" description={`Rombel ${res.data.classGroup.code}. Jadwal tampil setelah bagian kurikulum menerbitkannya.`} />;
+  if (!res.data.classGroup) return <EmptyState title="Belum ditempatkan di kelas" description="Jadwal tampil setelah siswa ditempatkan di kelas oleh bagian akademik." />;
+  if (!res.data.slots.length) return <EmptyState title="Jadwal belum diterbitkan" description={`Kelas ${res.data.classGroup.code}. Jadwal tampil setelah bagian kurikulum menerbitkannya.`} />;
   const t = res.data;
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm text-muted-foreground">
-        Rombel {t.classGroup!.code}
+        Kelas {t.classGroup!.code}
         {t.term && ` · ${t.term.name}`}
         {t.versionNo && ` · versi ${t.versionNo}`}
         {t.effectiveFrom && `, berlaku ${formatDate(t.effectiveFrom)}`}

@@ -34,9 +34,9 @@ async function Content({ searchParams }: PageProps<"/safety/analytics">) {
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Stat label="Laporan" v={<Count v={a.reports.total} />} />
         <Stat label="Kasus terbuka" v={<Count v={a.cases.open} />} note={`Selesai: ${a.cases.closed}`} />
-        <Stat label="Median waktu triase" v={a.cases.medianTriageMinutes === null ? "—" : `${a.cases.medianTriageMinutes} mnt`} note={a.cases.triagedInTarget === null ? "Data belum cukup" : `${a.cases.triagedInTarget}% sesuai target`} />
+        <Stat label="Median waktu pemilahan" v={a.cases.medianTriageMinutes === null ? "—" : `${a.cases.medianTriageMinutes} mnt`} note={a.cases.triagedInTarget === null ? "Data belum cukup" : `${a.cases.triagedInTarget}% sesuai target`} />
         <Stat label="SOS" v={<Count v={a.sos.total} />} note={`Median diakui: ${a.sos.medianAckSeconds === null ? "—" : `${a.sos.medianAckSeconds} dtk`} · dieskalasi ${a.sos.unacknowledgedEscalations}`} />
-        <Stat label="Kunjungan UKS" v={<Count v={a.health.visits} />} note={`Dipulangkan ${a.health.sentHome} · dirujuk ${a.health.referred}`} />
+        <Stat label="Kunjungan ruang kesehatan" v={<Count v={a.health.visits} />} note={`Dipulangkan ${a.health.sentHome} · dirujuk ${a.health.referred}`} />
         <Stat label="Permintaan konseling" v={<Count v={a.counseling.requests} />} note={`Selesai ${a.counseling.done}`} />
         <Stat label="Di luar lingkup" v={<Count v={a.reports.outOfScope} />} />
       </div>

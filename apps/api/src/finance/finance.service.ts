@@ -360,7 +360,7 @@ export class FinanceService {
     const { today } = await this.clock(auth.schoolId);
     const where = this.invoiceWhere(auth, q, today);
     const rows = await this.prisma.invoice.findMany({ where, select: invoiceRowSelect(today), orderBy: [{ dueDate: 'asc' }, { number: 'asc' }], take: 5000 });
-    const out = [['Nomor', 'NIS', 'Nama siswa', 'Rombel', 'Tagihan', 'Periode', 'Terbit', 'Jatuh tempo', 'Status', 'Total', 'Pengurangan', 'Dibayar', 'Sisa', 'Lewat jatuh tempo']];
+    const out = [['Nomor', 'NIS', 'Nama siswa', 'Kelas', 'Tagihan', 'Periode', 'Terbit', 'Jatuh tempo', 'Status', 'Total', 'Pengurangan', 'Dibayar', 'Sisa', 'Lewat jatuh tempo']];
     for (const r of rows.map((x) => invoiceRow(x, today))) {
       out.push([r.number, r.student.nis, r.student.fullName, r.student.classCode ?? '', r.title, periodLabel(r.period), r.issuedAt.slice(0, 10), r.dueDate, r.status, String(r.total), String(r.reduction), String(r.paid), String(r.balance), r.overdue ? 'ya' : '']);
     }

@@ -13,8 +13,8 @@ export const ROLE_LABELS: Record<RoleKey, string> = {
   GUARDIAN: 'Orang tua / wali',
   SECURITY: 'Keamanan',
   CANTEEN: 'Kantin',
-  COUNSELOR: 'Konselor (BK)',
-  HEALTH: 'UKS',
+  COUNSELOR: 'Konselor',
+  HEALTH: 'Ruang kesehatan',
 };
 
 /** Izin R0. Peta peran → izin ada di API (src/auth/permissions.ts); web hanya memakai daftar ini untuk menampilkan menu. */

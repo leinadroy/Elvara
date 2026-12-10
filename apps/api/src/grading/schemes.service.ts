@@ -90,7 +90,7 @@ export class SchemesService {
     if (!(await this.prisma.gradeLevel.findFirst({ where: { id: input.gradeLevelId, schoolId: auth.schoolId } }))) fe.gradeLevelId = ['Tingkat tidak ditemukan.'];
     if (Object.keys(fe).length) throw validationFailed('Periksa kembali isian yang ditandai.', fe);
     const where = { termId: input.termId, subjectId: input.subjectId, gradeLevelId: input.gradeLevelId };
-    if (await this.prisma.gradeSchemeVersion.findFirst({ where: { ...where, status: 'DRAFT' } })) throw conflict('Sudah ada draf skema untuk mapel dan tingkat ini. Ubah draf yang ada.');
+    if (await this.prisma.gradeSchemeVersion.findFirst({ where: { ...where, status: 'DRAFT' } })) throw conflict('Sudah ada draf skema untuk mata pelajaran dan tingkat ini. Ubah draf yang ada.');
     const last = await this.prisma.gradeSchemeVersion.findFirst({ where, orderBy: { versionNo: 'desc' }, select: { versionNo: true } });
     const row = await this.prisma.gradeSchemeVersion.create({
       data: {
@@ -171,7 +171,7 @@ export class SchemesService {
     if (!(await this.prisma.gradeLevel.findFirst({ where: { id: input.gradeLevelId, schoolId: auth.schoolId } }))) fe.gradeLevelId = ['Tingkat tidak ditemukan.'];
     if (Object.keys(fe).length) throw validationFailed('Periksa kembali isian yang ditandai.', fe);
     const clash = await this.prisma.learningOutcome.findFirst({ where: { subjectId: input.subjectId, gradeLevelId: input.gradeLevelId, code: input.code, id: id ? { not: id } : undefined } });
-    if (clash) throw conflict('Kode capaian sudah dipakai untuk mapel dan tingkat ini.', { code: ['Kode sudah dipakai.'] });
+    if (clash) throw conflict('Kode capaian sudah dipakai untuk mata pelajaran dan tingkat ini.', { code: ['Kode sudah dipakai.'] });
     if (id && !(await this.prisma.learningOutcome.findFirst({ where: { id, schoolId: auth.schoolId } }))) throw new NotFoundException('Capaian tidak ditemukan.');
     const row = id ? await this.prisma.learningOutcome.update({ where: { id }, data: input }) : await this.prisma.learningOutcome.create({ data: { ...input, schoolId: auth.schoolId } });
     await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: id ? 'learning_outcome.update' : 'learning_outcome.create', entityType: 'learning_outcome', entityId: row.id, requestId: meta.requestId, metadata: input });

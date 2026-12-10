@@ -39,7 +39,7 @@ export const INCIDENT_STATUSES = ['REPORTED', 'TRIAGED', 'IN_PROGRESS', 'RESOLVE
 export type IncidentStatus = (typeof INCIDENT_STATUSES)[number];
 export const INCIDENT_STATUS_LABELS: Record<IncidentStatus, string> = {
   REPORTED: 'Dilaporkan',
-  TRIAGED: 'Ditriase',
+  TRIAGED: 'Dipilah',
   IN_PROGRESS: 'Ditangani',
   RESOLVED: 'Selesai',
   REOPENED: 'Dibuka kembali',

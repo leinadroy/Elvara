@@ -37,7 +37,7 @@ async function Content() {
                   <tr className="border-b text-left text-xs text-muted-foreground">
                     <th className="px-3 py-2 font-medium">Tanggal</th>
                     <th className="px-3 py-2 font-medium">Jam</th>
-                    <th className="px-3 py-2 font-medium">Rombel · mapel</th>
+                    <th className="px-3 py-2 font-medium">Kelas · mata pelajaran</th>
                     <th className="px-3 py-2 font-medium">Pengganti</th>
                   </tr>
                 </thead>

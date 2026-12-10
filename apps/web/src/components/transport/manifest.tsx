@@ -174,7 +174,7 @@ function RiderRow({ r, view, error, canOperate, direction, onTap }: { r: RiderVi
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex min-w-0 flex-col">
           <span className="text-lg font-semibold">{r.student.fullName}</span>
-          <span className="text-sm text-muted-foreground">{r.student.classGroup ?? "Rombel —"}{r.boardedAt ? ` · naik ${hhmm(r.boardedAt)}` : ""}{r.alightedAt ? ` · turun ${hhmm(r.alightedAt)}` : ""}{r.handoverTo ? ` · diserahkan ke ${r.handoverTo}` : ""}</span>
+          <span className="text-sm text-muted-foreground">{r.student.classGroup ?? "Kelas —"}{r.boardedAt ? ` · naik ${hhmm(r.boardedAt)}` : ""}{r.alightedAt ? ` · turun ${hhmm(r.alightedAt)}` : ""}{r.handoverTo ? ` · diserahkan ke ${r.handoverTo}` : ""}</span>
           {needHandover && <span className="text-sm font-medium text-primary">Wajib diserahkan ke penjemput berhak</span>}
           {r.note && <span className="text-sm">Catatan wali: {r.note}</span>}
           {r.flags.map((f) => <span key={f} className="text-sm font-medium">⚑ {f}</span>)}

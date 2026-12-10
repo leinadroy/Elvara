@@ -79,7 +79,7 @@ export class AchievementsService {
   /** Daftar untuk koordinator (semua) atau pembina (ekskul yang dibina). */
   async list(auth: AuthContext, q: { status?: AchievementStatus; extracurricularId?: string }): Promise<AchievementView[]> {
     const me = await this.me(auth);
-    if (!this.isCoordinator(auth) && !me) throw new ForbiddenException('Hanya koordinator atau pembina ekskul.');
+    if (!this.isCoordinator(auth) && !me) throw new ForbiddenException('Hanya koordinator atau pembina ekstrakurikuler.');
     const rows = await this.prisma.achievement.findMany({
       where: {
         schoolId: auth.schoolId, status: q.status, extracurricularId: q.extracurricularId,
@@ -102,7 +102,7 @@ export class AchievementsService {
       studentId = s.id;
       status = 'SUBMITTED';
       if (input.extracurricularId && !(await this.prisma.extracurricularMember.findFirst({ where: { extracurricularId: input.extracurricularId, studentId, status: 'ACCEPTED' } }))) {
-        throw validationFailed('Pilih ekskul yang Anda ikuti.', { extracurricularId: ['Bukan ekskul Anda.'] });
+        throw validationFailed('Pilih ekstrakurikuler yang Anda ikuti.', { extracurricularId: ['Bukan ekstrakurikuler Anda.'] });
       }
     } else {
       if (!input.studentId) throw validationFailed('Pilih siswa.', { studentId: ['Siswa wajib.'] });
@@ -111,11 +111,11 @@ export class AchievementsService {
       if (!this.isCoordinator(auth)) {
         // Pembina: hanya untuk peserta ekskul yang dibinanya.
         const ok = me && input.extracurricularId && (await this.prisma.extracurricularMember.findFirst({ where: { extracurricularId: input.extracurricularId, studentId, status: 'ACCEPTED', extracurricular: { coaches: { some: { employeeId: me } } } } }));
-        if (!ok) throw new ForbiddenException('Pembina mencatat prestasi peserta ekskul yang dibinanya.');
+        if (!ok) throw new ForbiddenException('Pembina mencatat prestasi peserta ekstrakurikuler yang dibinanya.');
       }
       status = 'VERIFIED';
     }
-    if (input.extracurricularId && !(await this.prisma.extracurricular.findFirst({ where: { id: input.extracurricularId, schoolId: auth.schoolId } }))) throw validationFailed('Ekskul tidak ditemukan.', { extracurricularId: ['Pilih ekskul.'] });
+    if (input.extracurricularId && !(await this.prisma.extracurricular.findFirst({ where: { id: input.extracurricularId, schoolId: auth.schoolId } }))) throw validationFailed('Ekstrakurikuler tidak ditemukan.', { extracurricularId: ['Pilih ekstrakurikuler.'] });
     const a = await this.prisma.achievement.create({
       data: {
         schoolId: auth.schoolId, studentId, extracurricularId: input.extracurricularId ?? null, title: input.title, level: input.level, result: input.result, organizer: input.organizer,
@@ -165,7 +165,7 @@ export class AchievementsService {
 
   async verify(auth: AuthContext, id: string, input: z.infer<typeof VerifyAchievementSchema>, meta: RequestMeta) {
     const { r, view } = await this.load(auth, id);
-    if (!view.can.verify) throw r.status !== 'SUBMITTED' ? conflict('Prestasi sudah diverifikasi atau ditolak.') : new ForbiddenException('Hanya koordinator atau pembina ekskul terkait yang memverifikasi.');
+    if (!view.can.verify) throw r.status !== 'SUBMITTED' ? conflict('Prestasi sudah diverifikasi atau ditolak.') : new ForbiddenException('Hanya koordinator atau pembina ekstrakurikuler terkait yang memverifikasi.');
     const to: AchievementStatus = input.approve ? 'VERIFIED' : 'REJECTED';
     await this.prisma.$transaction(async (tx) => {
       const n = await tx.achievement.updateMany({ where: { id, status: 'SUBMITTED' }, data: { status: to, verifiedById: auth.userId, verifiedAt: new Date(), verifyNote: input.note } });

@@ -29,7 +29,7 @@ function Components({ s }: { s: GradeSchemeView }) {
 async function SchemesTab({ termId, canManage }: { termId: string; canManage: boolean }) {
   const res = await apiGet<GradeSchemeRow[]>(`/grade-schemes?termId=${termId}`);
   if (!res.ok) return <ApiErrorState status={res.status} error={res.error} />;
-  if (!res.data.length) return <EmptyState title="Belum ada mapel yang diajarkan semester ini" description="Skema nilai disusun per mapel dan tingkat yang punya penugasan mengajar." />;
+  if (!res.data.length) return <EmptyState title="Belum ada mata pelajaran yang diajarkan semester ini" description="Skema nilai disusun per mata pelajaran dan tingkat yang punya penugasan mengajar." />;
   return (
     <ul className="flex flex-col gap-3">
       {res.data.map((r) => (
@@ -158,7 +158,7 @@ async function Content({ searchParams }: PageProps<"/academics/grading">) {
 export default function GradingPage(props: PageProps<"/academics/grading">) {
   return (
     <>
-      <PageHeader title="Skema nilai" description="Komponen dan bobot nilai per mapel dan tingkat untuk satu semester, serta capaian pembelajaran untuk deskripsi rapor." />
+      <PageHeader title="Skema nilai" description="Komponen dan bobot nilai per mata pelajaran dan tingkat untuk satu semester, serta capaian pembelajaran untuk deskripsi rapor." />
       <Suspense fallback={<LoadingBlock rows={6} />}>
         <Content {...props} />
       </Suspense>

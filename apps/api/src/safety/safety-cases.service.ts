@@ -393,7 +393,7 @@ export class SafetyCasesService {
       await this.event(tx, id, auth.userId, `Wali ${student.person.fullName} diberi tahu (${recipients.length} akun). Pesan: ${message}`);
       await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'safety_case.guardians_notified', entityType: 'safety_case', entityId: id, requestId: meta.requestId, metadata: { recipients: recipients.length } }, tx);
       await this.notifications.emit(tx, { schoolId: auth.schoolId, sourceEventId: `safety_case.guardians:${id}`, eventType: 'safety_case.guardians' },
-        recipients.map((u) => ({ recipientId: u, title: `Pemberitahuan dari BK tentang ${student.person.fullName}`, body: message, link: null })));
+        recipients.map((u) => ({ recipientId: u, title: `Pemberitahuan dari guru bimbingan konseling tentang ${student.person.fullName}`, body: message, link: null })));
     });
     return { recipients: recipients.length };
   }

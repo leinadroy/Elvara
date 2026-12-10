@@ -42,7 +42,7 @@ export function SlotForm({ versionId, assignments, rooms, periods, defaultRoomId
       }}
       fields={(e) => (
         <>
-          <SelectField name="teachingAssignmentId" label="Mapel & guru" required placeholder="Pilih…" options={assignments} errors={e} />
+          <SelectField name="teachingAssignmentId" label="Mata pelajaran & guru" required placeholder="Pilih…" options={assignments} errors={e} />
           <SelectField name="weekday" label="Hari" required defaultValue="1" options={WEEKDAYS} errors={e} />
           <SelectField name="roomId" label="Ruang" defaultValue={defaultRoomId} placeholder="Tanpa ruang" options={rooms} errors={e} />
           <div />

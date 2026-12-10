@@ -8,7 +8,7 @@ import { TriageForm } from "@/components/safety/safety-forms";
 import { apiGet } from "@/lib/api-server";
 import { formatDateTime } from "@/lib/format";
 
-export const metadata: Metadata = { title: "Triase laporan" };
+export const metadata: Metadata = { title: "Pilah laporan" };
 
 async function Content({ params }: PageProps<"/safety/triage/[id]">) {
   const { id } = await params;
@@ -42,7 +42,7 @@ async function Content({ params }: PageProps<"/safety/triage/[id]">) {
       </Section>
       <Section title="Lampiran"><Attachments items={r.attachments} /></Section>
       {r.status === "RECEIVED" ? (
-        <Section title="Triase"><TriageForm r={r} /></Section>
+        <Section title="Pemilahan"><TriageForm r={r} /></Section>
       ) : r.caseId ? (
         <p className="text-sm">Laporan ini sudah dibuka sebagai kasus. <Link href={`/safety/cases/${r.caseId}`} className="text-primary underline">Buka kasus</Link></p>
       ) : (
@@ -55,7 +55,7 @@ async function Content({ params }: PageProps<"/safety/triage/[id]">) {
 export default function TriageDetailPage(props: PageProps<"/safety/triage/[id]">) {
   return (
     <>
-      <PageHeader title="Triase laporan" back={{ href: "/safety/triage", label: "Antrean triase" }} />
+      <PageHeader title="Pilah laporan" back={{ href: "/safety/triage", label: "Antrean laporan" }} />
       <Suspense fallback={<LoadingBlock rows={6} />}><Content {...props} /></Suspense>
     </>
   );

@@ -23,7 +23,7 @@ async function SchoolContext({ schoolName }: { schoolName: string }) {
   return (
     <div className="hidden min-w-0 flex-col border-l pl-3 leading-tight lg:flex">
       <span className="truncate text-sm font-medium">{schoolName}</span>
-      <span className="truncate text-xs text-muted-foreground">{y ? `TA ${y.name}${term ? ` · ${term}` : " · di luar semester"}` : "Belum ada tahun ajaran aktif"}</span>
+      <span className="truncate text-xs text-muted-foreground">{y ? `Tahun ajaran ${y.name}${term ? ` · ${term}` : " · di luar semester"}` : "Belum ada tahun ajaran aktif"}</span>
     </div>
   );
 }

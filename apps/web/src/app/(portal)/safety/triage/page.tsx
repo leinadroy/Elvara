@@ -8,7 +8,7 @@ import { AutoRefresh } from "@/components/safety/safety-forms";
 import { apiGet } from "@/lib/api-server";
 import { formatDateTime } from "@/lib/format";
 
-export const metadata: Metadata = { title: "Antrean triase" };
+export const metadata: Metadata = { title: "Antrean laporan" };
 
 function age(iso: string) {
   const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
@@ -45,7 +45,7 @@ async function Content() {
 export default function TriagePage() {
   return (
     <>
-      <PageHeader title="Antrean triase" description="Laporan keselamatan yang belum ditriase. Target: 15 menit bila ada bahaya sekarang, selain itu 1 hari sekolah." />
+      <PageHeader title="Antrean laporan" description="Laporan keselamatan yang belum dipilah. Target: 15 menit bila ada bahaya sekarang, selain itu 1 hari sekolah." />
       <Suspense fallback={<LoadingBlock rows={4} />}><Content /></Suspense>
     </>
   );

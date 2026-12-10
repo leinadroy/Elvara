@@ -363,7 +363,7 @@ export class AccessService {
     let personIds: string[];
     if (input.target === 'CLASS') {
       const cg = await this.prisma.classGroup.findFirst({ where: { id: input.classGroupId!, schoolId: auth.schoolId }, select: { id: true } });
-      if (!cg) throw validationFailed('Rombel tidak ditemukan.', { classGroupId: ['Rombel tidak ditemukan.'] });
+      if (!cg) throw validationFailed('Kelas tidak ditemukan.', { classGroupId: ['Kelas tidak ditemukan.'] });
       const rows = await this.prisma.enrollment.findMany({ where: { classGroupId: cg.id, ...validOn(today), student: { status: 'ACTIVE' } }, select: { student: { select: { personId: true } } } });
       personIds = rows.map((r) => r.student.personId);
     } else if (input.target === 'ALL_EMPLOYEES') {
@@ -412,7 +412,7 @@ export class AccessService {
     if (q.personId) where.personId = q.personId;
     else if (q.classGroupId) where.person = { student: { status: 'ACTIVE', enrollments: { some: { classGroupId: q.classGroupId, ...validOn(today) } } } };
     else if (q.kind === 'EMPLOYEE') where.person = { employee: { status: 'ACTIVE' } };
-    else throw validationFailed('Pilih rombel, pegawai, atau satu orang.');
+    else throw validationFailed('Pilih kelas, pegawai, atau satu orang.');
     const rows = await this.prisma.credential.findMany({ where, select: { id: true, personId: true, tokenSealed: true, createdAt: true }, take: 500 });
     const subj = await this.subjects(this.prisma, auth.schoolId, rows.map((r) => r.personId), today);
     await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'access_card.print', entityType: 'credential', requestId: meta.requestId, metadata: { ...q, cards: rows.length } });

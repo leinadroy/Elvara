@@ -35,8 +35,8 @@ async function Queue({ searchParams }: PageProps<"/academics/report-review">) {
     {!published && (() => {
       const groups = new Map<string, QueueItem[]>();
       for (const report of result.data) groups.set(report.classGroup.code, [...(groups.get(report.classGroup.code) ?? []), report]);
-      return <section aria-label="Setujui per rombel" className="grid gap-3 rounded-lg border bg-card p-4 text-sm">
-        <p className="text-muted-foreground">Periksa contoh rapor lewat nama siswa bila perlu, lalu setujui per rombel. Rapor revisi tetap disetujui satu per satu dengan alasan.</p>
+      return <section aria-label="Setujui per kelas" className="grid gap-3 rounded-lg border bg-card p-4 text-sm">
+        <p className="text-muted-foreground">Periksa contoh rapor lewat nama siswa bila perlu, lalu setujui per kelas. Rapor revisi tetap disetujui satu per satu dengan alasan.</p>
         <ul className="grid gap-3 sm:grid-cols-2">
           {[...groups].sort(([a], [b]) => a.localeCompare(b, "id")).map(([code, reports]) => {
             const firstTime = reports.filter((report) => report.currentVersionNo === 0);

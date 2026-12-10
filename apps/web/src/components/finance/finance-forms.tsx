@@ -243,7 +243,7 @@ export function BillingWizard({ plans }: { plans: { id: string; name: string; fr
               <table className="w-full text-sm">
                 <caption className="sr-only">Pratinjau tagihan</caption>
                 <thead className="sticky top-0 bg-muted text-left">
-                  <tr><th className="px-2 py-2">Siswa</th><th className="px-2 py-2">Rombel</th><th className="px-2 py-2 text-right">Tarif</th><th className="px-2 py-2 text-right">Keringanan</th><th className="px-2 py-2 text-right">Tagihan</th></tr>
+                  <tr><th className="px-2 py-2">Siswa</th><th className="px-2 py-2">Kelas</th><th className="px-2 py-2 text-right">Tarif</th><th className="px-2 py-2 text-right">Keringanan</th><th className="px-2 py-2 text-right">Tagihan</th></tr>
                 </thead>
                 <tbody>
                   {preview.rows.map((r) => (

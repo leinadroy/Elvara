@@ -56,7 +56,7 @@ export const SAFETY_CONTACT_MODES = ['APP_ONLY', 'CALL_OK'] as const;
 export type SafetyContactMode = (typeof SAFETY_CONTACT_MODES)[number];
 export const SAFETY_CONTACT_LABELS: Record<SafetyContactMode, string> = {
   APP_ONLY: 'Hubungi saya hanya lewat aplikasi',
-  CALL_OK: 'Boleh memanggil saya ke ruang BK',
+  CALL_OK: 'Boleh memanggil saya ke ruang bimbingan konseling',
 };
 
 /** Status yang dilihat pelapor: lebih sederhana dari status internal. */
@@ -102,7 +102,7 @@ export const HEALTH_COMPLAINT_LABELS: Record<HealthComplaint, string> = { ILLNES
 
 export const HEALTH_OUTCOMES = ['BACK_TO_CLASS', 'REST', 'SENT_HOME', 'REFERRED'] as const;
 export type HealthOutcome = (typeof HEALTH_OUTCOMES)[number];
-export const HEALTH_OUTCOME_LABELS: Record<HealthOutcome, string> = { BACK_TO_CLASS: 'Kembali ke kelas', REST: 'Istirahat di UKS', SENT_HOME: 'Dipulangkan', REFERRED: 'Dirujuk' };
+export const HEALTH_OUTCOME_LABELS: Record<HealthOutcome, string> = { BACK_TO_CLASS: 'Kembali ke kelas', REST: 'Istirahat di ruang kesehatan', SENT_HOME: 'Dipulangkan', REFERRED: 'Dirujuk' };
 /** Hasil yang otomatis diberitahukan ke wali (D18). */
 export const HEALTH_NOTIFY_OUTCOMES: readonly HealthOutcome[] = ['SENT_HOME', 'REFERRED'];
 

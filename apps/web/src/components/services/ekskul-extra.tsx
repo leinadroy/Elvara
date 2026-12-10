@@ -61,7 +61,7 @@ export function AchievementForm({ ekskul, students, defaultEkskulId }: { ekskul:
       fields={(e) => (
         <>
           {students && <SelectField name="studentId" label="Siswa" required placeholder="Pilih peserta…" options={students} errors={e} />}
-          <SelectField name="extracurricularId" label="Ekskul" placeholder="Tidak terkait ekskul" defaultValue={defaultEkskulId} options={ekskul} errors={e} />
+          <SelectField name="extracurricularId" label="Ekstrakurikuler" placeholder="Tidak terkait ekstrakurikuler" defaultValue={defaultEkskulId} options={ekskul} errors={e} />
           <TextField name="title" label="Lomba/kegiatan" required errors={e} placeholder="mis. Lomba Pidato Bahasa Inggris" />
           <TextField name="result" label="Hasil" required errors={e} placeholder="mis. Juara 1" />
           <SelectField name="level" label="Tingkat" required defaultValue="SCHOOL" options={Object.entries(ACHIEVEMENT_LEVEL_LABELS).map(([value, label]) => ({ value, label }))} errors={e} />

@@ -105,7 +105,7 @@ export const EnrollStudentsSchema = z.object({
 });
 
 export const MoveEnrollmentSchema = z.object({
-  toClassGroupId: z.uuid({ error: 'Pilih rombel tujuan.' }),
+  toClassGroupId: z.uuid({ error: 'Pilih kelas tujuan.' }),
   date: isoDate,
   reason: z.string().trim().min(3).max(200),
 });
@@ -141,7 +141,7 @@ export const TEACHING_ROLES = ['MAIN', 'ASSISTANT'] as const;
 export const TeachingAssignmentSchema = z.object({
   termId: z.uuid(),
   subjectId: z.uuid({ error: 'Pilih mata pelajaran.' }),
-  classGroupId: z.uuid({ error: 'Pilih rombel.' }),
+  classGroupId: z.uuid({ error: 'Pilih kelas.' }),
   employeeId: z.uuid({ error: 'Pilih guru.' }),
   teachingRole: z.enum(TEACHING_ROLES).default('MAIN'),
   weeklyPeriods: z.coerce.number().int().min(0).max(40).default(2),
@@ -187,7 +187,7 @@ export const WEEKDAY_LABELS: Record<number, string> = { 1: 'Senin', 2: 'Selasa',
 
 export const TimetableSlotSchema = z
   .object({
-    teachingAssignmentId: z.uuid({ error: 'Pilih penugasan (mapel & guru).' }),
+    teachingAssignmentId: z.uuid({ error: 'Pilih penugasan (mata pelajaran & guru).' }),
     weekday: z.coerce.number().int().min(1).max(7),
     startTime: time,
     endTime: time,

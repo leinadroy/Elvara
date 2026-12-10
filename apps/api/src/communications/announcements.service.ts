@@ -124,7 +124,7 @@ export class AnnouncementsService {
   async create(auth: AuthContext, input: z.infer<typeof CreateAnnouncementSchema>, meta: RequestMeta) {
     if (input.audienceKind === 'CLASS_GROUP') {
       if (!input.classGroupId || !(await this.prisma.classGroup.findFirst({ where: { id: input.classGroupId, schoolId: auth.schoolId } }))) {
-        throw validationFailed('Rombel tidak ditemukan.', { classGroupId: ['Pilih rombel.'] });
+        throw validationFailed('Kelas tidak ditemukan.', { classGroupId: ['Pilih kelas.'] });
       }
     }
     if (input.audienceKind === 'BUILDING' && (!input.buildingId || !(await this.prisma.building.findFirst({ where: { id: input.buildingId, schoolId: auth.schoolId } })))) {

@@ -68,7 +68,7 @@ async function Content({ searchParams }: PageProps<"/teacher/attendance/correcti
 export default function AttendanceCorrectionsPage(props: PageProps<"/teacher/attendance/corrections">) {
   return (
     <>
-      <PageHeader title="Koreksi absensi" description="Wali kelas memutuskan koreksi untuk rombel binaannya; admin untuk semua rombel. Koreksi yang Anda ajukan sendiri diputuskan admin." />
+      <PageHeader title="Koreksi absensi" description="Wali kelas memutuskan koreksi untuk kelas binaannya; admin untuk semua kelas. Koreksi yang Anda ajukan sendiri diputuskan admin." />
       <Suspense fallback={<LoadingBlock rows={4} />}>
         <Content {...props} />
       </Suspense>

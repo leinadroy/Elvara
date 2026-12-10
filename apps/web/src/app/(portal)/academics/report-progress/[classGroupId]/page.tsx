@@ -5,7 +5,7 @@ import { ApiErrorState, EmptyState, LoadingBlock, PageHeader } from "@/component
 import { apiGet, flatParams } from "@/lib/api-server";
 import { formatDateTime } from "@/lib/format";
 
-export const metadata: Metadata = { title: "Rapor rombel" };
+export const metadata: Metadata = { title: "Rapor kelas" };
 
 const STATUS_LABELS: Record<string, string> = { DRAFT: "Draf", SUBMITTED: "Diajukan", RETURNED: "Dikembalikan", PUBLISHED: "Terbit" };
 const ISSUE_LABELS: Record<string, string> = { GRADE_INCOMPLETE: "nilai akhir belum lengkap", GRADE_AMBIGUOUS: "lebih dari satu nilai akhir", DESCRIPTION_MISSING: "deskripsi belum diisi" };
@@ -23,13 +23,13 @@ type ClassView = {
 async function Content({ params, searchParams }: PageProps<"/academics/report-progress/[classGroupId]">) {
   const { classGroupId } = await params;
   const termId = flatParams(await searchParams).termId;
-  if (!termId) return <EmptyState title="Pilih rombel dari halaman Progres rapor" />;
+  if (!termId) return <EmptyState title="Pilih kelas dari halaman Progres rapor" />;
   const result = await apiGet<ClassView>(`/report-cards/class-view?classGroupId=${encodeURIComponent(classGroupId)}&termId=${encodeURIComponent(termId)}`);
   if (!result.ok) return <ApiErrorState status={result.status} error={result.error} />;
   const { classGroup, term, students } = result.data;
   return <>
     <PageHeader title={`Rapor ${classGroup.code}`} description={`${term.name} · hanya baca. Isi rapor draf mengikuti data terkini; rapor terbit dapat diunduh per versi.`} back={{ href: "/academics/report-progress", label: "Progres rapor" }} />
-    {!students.length ? <EmptyState title="Belum ada siswa dalam rombel ini" /> : <div className="grid gap-2">
+    {!students.length ? <EmptyState title="Belum ada siswa dalam kelas ini" /> : <div className="grid gap-2">
       {students.map((s) => {
         const issues = s.subjects.flatMap((subject) => subject.issues.map((issue) => `${subject.name}: ${ISSUE_LABELS[issue] ?? issue}`));
         return <details key={s.studentId} className="rounded-lg border bg-card p-4 text-sm">

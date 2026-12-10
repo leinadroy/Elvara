@@ -16,15 +16,15 @@ export function ClassRecord({ c, readOnly, grades, programs, rooms, tabs }: { c:
     <RecordForm
       mode="edit"
       backHref="/academics/classes"
-      backLabel="Daftar rombel"
-      title={`Rombel ${c.code}`}
+      backLabel="Daftar kelas"
+      title={`Kelas ${c.code}`}
       subtitle={`${c.academicYear.name} · ${c.gradeLevel.name} · ${c.activeCount}/${c.capacity} siswa · Wali kelas: ${c.homeroom?.fullName ?? "belum ada"}`}
       schema={UpdateClassGroupSchema}
       readOnly={readOnly}
       submit={(v) => apiSend("PATCH", `/class-groups/${c.id}`, v)}
       fields={(e) => (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <TextField name="code" label="Kode rombel" required defaultValue={c.code} errors={e} />
+          <TextField name="code" label="Kode kelas" required defaultValue={c.code} errors={e} />
           <SelectField name="gradeLevelId" label="Tingkat" required defaultValue={c.gradeLevel.id} options={grades} errors={e} />
           <SelectField name="programId" label="Program" defaultValue={c.program?.id} placeholder="Tanpa program" options={programs} errors={e} />
           <SelectField name="mainRoomId" label="Ruang utama" defaultValue={c.mainRoom?.id} placeholder="Belum ditentukan" options={rooms} errors={e} />
@@ -106,7 +106,7 @@ export function EnrollPanel({ classId, today }: { classId: string; today: string
       {list === null ? (
         <p className="text-sm text-muted-foreground">Memuat siswa…</p>
       ) : list.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Tidak ada siswa aktif tanpa rombel pada tanggal ini.</p>
+        <p className="text-sm text-muted-foreground">Tidak ada siswa aktif tanpa kelas pada tanggal ini.</p>
       ) : (
         <ul className="grid max-h-72 gap-1 overflow-y-auto rounded-lg border p-2 sm:grid-cols-2">
           {list.map((s) => (
@@ -191,7 +191,7 @@ export function EnrollmentActions({ e, classes, today }: { e: EnrollmentView; cl
         fields={(err) =>
           mode === "move" ? (
             <>
-              <SelectField name="toClassGroupId" label="Ke rombel" required placeholder="Pilih…" options={classes} errors={err} />
+              <SelectField name="toClassGroupId" label="Ke kelas" required placeholder="Pilih…" options={classes} errors={err} />
               <TextField name="date" label="Tanggal pindah" type="date" required defaultValue={today} errors={err} />
               <TextField name="reason" label="Alasan" required errors={err} />
             </>

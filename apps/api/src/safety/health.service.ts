@@ -84,7 +84,7 @@ export class HealthService {
     const s = await this.prisma.student.findFirst({ where: { id: input.studentId, schoolId: auth.schoolId }, select: { id: true } });
     if (!s) throw validationFailed('Siswa tidak ditemukan.', { studentId: ['Pilih siswa dari daftar.'] });
     const open = await this.prisma.healthVisit.findFirst({ where: { studentId: s.id, leftAt: null }, select: { id: true } });
-    if (open) throw conflict('Siswa ini masih tercatat di UKS. Selesaikan kunjungan sebelumnya dulu.');
+    if (open) throw conflict('Siswa ini masih tercatat di ruang kesehatan. Selesaikan kunjungan sebelumnya dulu.');
     const now = new Date();
     const tz = await schoolTz(this.prisma, auth.schoolId);
     const arrivedAt = input.arrivedTime ? atTimeIn(localParts(now, tz).date, input.arrivedTime, tz) : now;
@@ -127,10 +127,10 @@ export class HealthService {
         const body =
           input.outcome === 'SENT_HOME' ? `${name} perlu dijemput dari sekolah. Silakan hubungi sekolah untuk mengatur penjemputan.`
           : input.outcome === 'REFERRED' ? `${name} dirujuk ke ${input.referralTarget}. Silakan hubungi sekolah untuk informasi lebih lanjut.`
-          : `${name} berkunjung ke UKS hari ini; hasil: ${HEALTH_OUTCOME_LABELS[input.outcome].toLowerCase()}.`;
+          : `${name} berkunjung ke ruang kesehatan hari ini; hasil: ${HEALTH_OUTCOME_LABELS[input.outcome].toLowerCase()}.`;
         // Tanpa keluhan atau tindakan (D18).
         await this.notifications.emit(tx, { schoolId: auth.schoolId, sourceEventId: `health_visit.guardians:${id}`, eventType: 'health_visit.guardians' },
-          recipients.map((recipientId) => ({ recipientId, title: `UKS: ${name} ${HEALTH_OUTCOME_LABELS[input.outcome].toLowerCase()}`, body, link: null })));
+          recipients.map((recipientId) => ({ recipientId, title: `Ruang kesehatan: ${name} ${HEALTH_OUTCOME_LABELS[input.outcome].toLowerCase()}`, body, link: null })));
       }
     });
     return { guardianRecipients: recipients.length };

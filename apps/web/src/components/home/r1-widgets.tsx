@@ -88,7 +88,7 @@ async function TodayClassWidget({ studentId, title }: { studentId?: string; titl
   const changeOf = (slotId: string) => res.data.changes.find((c) => c.timetableSlotId === slotId && c.date === todayIso);
   return (
     <Card title={`${title} · ${WEEKDAY_LABELS[weekday]}`} action={<Link href={studentId ? `/guardian/timetable?studentId=${studentId}` : "/student/timetable"} className="text-xs underline">Seminggu</Link>}>
-      {res.data.classGroup && <p className="text-xs text-muted-foreground">Rombel {res.data.classGroup.code}</p>}
+      {res.data.classGroup && <p className="text-xs text-muted-foreground">Kelas {res.data.classGroup.code}</p>}
       {today.length ? (
         <ul className="flex flex-col gap-1.5 text-sm">
           {today.map((s) => {
@@ -197,9 +197,9 @@ function AcademicsWidget() {
     <Card title="Akademik" className="lg:col-span-2">
       <ul className="grid gap-2 text-sm sm:grid-cols-3">
         {[
-          ["/academics/classes", "Rombel & wali kelas", "Penempatan siswa, kapasitas, riwayat wali kelas"],
+          ["/academics/classes", "Kelas & wali kelas", "Penempatan siswa, kapasitas, riwayat wali kelas"],
           ["/academics/timetable", "Jadwal pelajaran", "Susun draf, periksa benturan, terbitkan"],
-          ["/academics/setup", "Pengaturan", "Tingkat, program, mapel, jam pelajaran, penugasan guru"],
+          ["/academics/setup", "Pengaturan", "Tingkat, program, mata pelajaran, jam pelajaran, penugasan guru"],
         ].map(([href, label, note]) => (
           <li key={href}>
             <Link href={href!} className="flex h-full flex-col gap-1 rounded-xl border p-3 hover:border-[var(--module)]">

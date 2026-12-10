@@ -79,7 +79,7 @@ describe('R2 skema nilai & capaian (E11)', () => {
     const a = await setupClass(app, fx, s, '7A', [2]);
     const cur = a.cur;
     const before = (await cur.get(api('/dashboard/summary')).expect(200)).body.metrics.find((m: { key: string }) => m.key === 'grade_schemes_missing');
-    expect(before).toMatchObject({ value: 1, note: 'dari 1 mapel × tingkat' });
+    expect(before).toMatchObject({ value: 1, note: 'dari 1 mata pelajaran × tingkat' });
 
     const list0 = await cur.get(api(`/grade-schemes?termId=${s.termId}`)).expect(200);
     expect(list0.body).toEqual([expect.objectContaining({ subject: expect.objectContaining({ code: 'MTK' }), taught: true, published: null, draft: null })]);

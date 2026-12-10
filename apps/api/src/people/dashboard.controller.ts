@@ -263,7 +263,7 @@ export class DashboardController {
       const [queue, cases, sos, counseling] = await Promise.all([this.safetyReports.queue(auth), this.safetyCases.counts(auth), this.sos.counts(auth), this.counseling.counts(auth)]);
       const overdue = queue.filter((q) => q.overdue).length;
       const danger = queue.filter((q) => q.dangerNow).length;
-      out.push({ key: 'safety_triage_queue', label: 'Laporan perlu triase', value: queue.length, warn: queue.length > 0, note: [danger ? `${danger} bahaya sekarang` : null, overdue ? `${overdue} lewat target` : null].filter(Boolean).join(' · ') || undefined, href: '/safety/triage', definition: 'Laporan keselamatan yang belum ditriase dan tidak menyebut Anda. Target: 15 menit bila ada bahaya sekarang, selain itu 1 hari sekolah.', source: 'safety_report' });
+      out.push({ key: 'safety_triage_queue', label: 'Laporan perlu dipilah', value: queue.length, warn: queue.length > 0, note: [danger ? `${danger} bahaya sekarang` : null, overdue ? `${overdue} lewat target` : null].filter(Boolean).join(' · ') || undefined, href: '/safety/triage', definition: 'Laporan keselamatan yang belum dipilah dan tidak menyebut Anda. Target: 15 menit bila ada bahaya sekarang, selain itu 1 hari sekolah.', source: 'safety_report' });
       out.push({ key: 'safety_my_cases', label: 'Kasus saya', value: cases.mine, note: cases.overdueTasks ? `${cases.overdueTasks} tugas lewat tenggat` : undefined, warn: cases.overdueTasks > 0, href: '/safety/cases', definition: 'Kasus keselamatan yang belum selesai dengan Anda sebagai penanggung jawab. Catatan: tugas kasus atas nama Anda yang lewat tenggat.', source: 'safety_case, safety_case_task' });
       out.push({ key: 'sos_active', label: 'SOS aktif', value: sos.active, warn: sos.unacknowledged > 0, note: sos.unacknowledged ? `${sos.unacknowledged} belum diakui` : undefined, href: '/safety/emergencies', definition: 'Permintaan SOS (termasuk latihan) yang belum ditutup petugas.', source: 'emergency_request' });
       out.push({ key: 'counseling_today', label: 'Janji konseling hari ini', value: counseling.today, href: '/safety/counseling/appointments', definition: 'Janji konseling terjadwal atas nama Anda hari ini.', source: 'counseling_appointment' });
@@ -276,13 +276,13 @@ export class DashboardController {
     // FR-41.6 UKS.
     if (role === 'HEALTH' && p.has('health:record')) {
       const h = await this.health.counts(auth);
-      out.push({ key: 'health_in_uks', label: 'Siswa di UKS sekarang', value: h.inUks, warn: h.inUks > 0, href: '/health/visits', definition: 'Kunjungan UKS yang belum diselesaikan (belum ada hasil dan waktu keluar).', source: 'health_visit' });
-      out.push({ key: 'health_visits_today', label: 'Kunjungan UKS hari ini', value: h.today, href: '/health/visits', definition: 'Kunjungan UKS yang datang hari ini, zona waktu sekolah.', source: 'health_visit' });
+      out.push({ key: 'health_in_uks', label: 'Siswa di ruang kesehatan sekarang', value: h.inUks, warn: h.inUks > 0, href: '/health/visits', definition: 'Kunjungan ruang kesehatan yang belum diselesaikan (belum ada hasil dan waktu keluar).', source: 'health_visit' });
+      out.push({ key: 'health_visits_today', label: 'Kunjungan ruang kesehatan hari ini', value: h.today, href: '/health/visits', definition: 'Kunjungan ruang kesehatan yang datang hari ini, zona waktu sekolah.', source: 'health_visit' });
     }
     // FR-41.7 kepala sekolah: angka saja.
     if (role === 'MANAGEMENT' && p.has('safety:oversee')) {
       const m = await this.safetyAnalytics.managementCounts(auth.schoolId);
-      out.push({ key: 'safety_reports_overdue', label: 'Laporan keselamatan lewat target', value: m.overdueReports, warn: m.overdueReports > 0, href: '/safety/oversight', definition: 'Laporan keselamatan yang belum ditriase setelah target (15 menit bila bahaya sekarang, selain itu 1 hari sekolah). Isi laporan tidak ditampilkan.', source: 'safety_report' });
+      out.push({ key: 'safety_reports_overdue', label: 'Laporan keselamatan lewat target', value: m.overdueReports, warn: m.overdueReports > 0, href: '/safety/oversight', definition: 'Laporan keselamatan yang belum dipilah setelah target (15 menit bila bahaya sekarang, selain itu 1 hari sekolah). Isi laporan tidak ditampilkan.', source: 'safety_report' });
       out.push({ key: 'sos_unacknowledged', label: 'SOS belum diakui', value: m.unackedSos, warn: m.unackedSos > 0, href: '/safety/emergencies', definition: 'Permintaan SOS yang belum diakui petugas. Lebih dari 2 menit dieskalasi ke kepala sekolah dan admin.', source: 'emergency_request' });
     }
     // Petugas keamanan menerima SOS.
@@ -360,7 +360,7 @@ export class DashboardController {
     const p = auth.permissions;
     // FR-30.3 wali kelas dan admin.
     if (p.has('exit-permits:approve') && (role === 'TEACHER' || role === 'ADMIN')) {
-      out.push({ key: 'exit_permits_pending', label: 'Izin keluar menunggu keputusan', value: await this.exitPermits.pendingCount(auth), warn: true, href: '/exit-permits', definition: 'Izin keluar siswa (rombel binaan Anda, atau semua siswa untuk admin) yang diajukan atau perlu tinjauan, untuk hari ini dan sesudahnya, selain pengajuan Anda sendiri.', source: 'student_exit_permit' });
+      out.push({ key: 'exit_permits_pending', label: 'Izin keluar menunggu keputusan', value: await this.exitPermits.pendingCount(auth), warn: true, href: '/exit-permits', definition: 'Izin keluar siswa (kelas binaan Anda, atau semua siswa untuk admin) yang diajukan atau perlu tinjauan, untuk hari ini dan sesudahnya, selain pengajuan Anda sendiri.', source: 'student_exit_permit' });
     }
     // FR-30.2 koordinator.
     if (p.has('security:coordinate') && role === 'ADMIN') {
@@ -370,7 +370,7 @@ export class DashboardController {
     if (p.has('security-incidents:manage') && role === 'ADMIN') {
       const c = await this.incidents.counts(auth);
       const v = await this.vehicles.counts(auth);
-      out.push({ key: 'incidents_untriaged', label: 'Insiden belum ditriase', value: c.untriaged, note: c.overdue ? `${c.overdue} lewat target` : undefined, warn: true, href: '/security/incidents?status=REPORTED', definition: 'Insiden berstatus dilaporkan atau dibuka kembali yang belum ditriase koordinator. Target: tinggi/darurat 15 menit, sedang 1 hari sekolah, rendah 3 hari sekolah.', source: 'security_incident' });
+      out.push({ key: 'incidents_untriaged', label: 'Insiden belum dipilah', value: c.untriaged, note: c.overdue ? `${c.overdue} lewat target` : undefined, warn: true, href: '/security/incidents?status=REPORTED', definition: 'Insiden berstatus dilaporkan atau dibuka kembali yang belum dipilah koordinator. Target: tinggi/darurat 15 menit, sedang 1 hari sekolah, rendah 3 hari sekolah.', source: 'security_incident' });
       out.push({ key: 'incidents_urgent_open', label: 'Insiden tinggi/darurat terbuka', value: c.urgentOpen, warn: true, href: '/security/incidents?status=OPEN&level=EMERGENCY', definition: 'Insiden tingkat tinggi atau darurat yang belum selesai.', source: 'security_incident' });
       out.push({ key: 'vehicles_inside', label: 'Kendaraan tamu/vendor di dalam', value: v.inside, note: v.notExited ? `${v.notExited} belum keluar saat pos tutup` : undefined, href: '/security/vehicles', definition: 'Kendaraan tamu, vendor, dan lainnya yang dicatat masuk dan belum dicatat keluar, semua gedung.', source: 'vehicle_visit' });
     } else if (p.has('security-incidents:read') && role === 'MANAGEMENT') {
@@ -416,7 +416,7 @@ export class DashboardController {
     }
     if (role === 'TEACHER' || role === 'CURRICULUM' || role === 'ADMIN') {
       const pending = await this.ex.pendingForMe(auth);
-      if (pending || role === 'CURRICULUM') out.push({ key: 'extracurricular_pending', label: 'Pendaftar ekskul menunggu', value: pending, warn: true, href: '/extracurriculars', definition: 'Pendaftaran siswa yang belum diterima atau ditolak pada ekskul yang Anda koordinasi atau bina.', source: 'extracurricular_member' });
+      if (pending || role === 'CURRICULUM') out.push({ key: 'extracurricular_pending', label: 'Pendaftar ekstrakurikuler menunggu', value: pending, warn: true, href: '/extracurriculars', definition: 'Pendaftaran siswa yang belum diterima atau ditolak pada ekstrakurikuler yang Anda koordinasi atau bina.', source: 'extracurricular_member' });
     }
     // FR-25.3 peminjam.
     if (role === 'STUDENT' || role === 'TEACHER' || role === 'STAFF') {

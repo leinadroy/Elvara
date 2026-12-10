@@ -87,7 +87,7 @@ async function Content() {
           <div>
             <h2 className="font-semibold">Sesi tambahan (wali kelas)</h2>
             <p className="text-sm text-muted-foreground">
-              Untuk kegiatan di luar jadwal rombel binaan Anda ({t.homeroomClasses.map((c) => c.code).join(", ")}). Koreksi absensi rombel ini menunggu keputusan Anda di menu Koreksi absensi.
+              Untuk kegiatan di luar jadwal kelas binaan Anda ({t.homeroomClasses.map((c) => c.code).join(", ")}). Koreksi absensi kelas ini menunggu keputusan Anda di menu Koreksi absensi.
             </p>
           </div>
           <AdHocSessionForm classes={t.homeroomClasses} today={t.date} />

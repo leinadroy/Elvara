@@ -21,7 +21,7 @@ function Item({ a, manage, canEdit = false }: { a: AnnouncementView; manage: boo
           <h2 className="text-lg font-semibold">{a.title}</h2>
           <p className="text-xs text-muted-foreground">
             {formatDateTime(a.publishAt)} · {a.author ?? "Sekolah"} · {a.audienceKind === "CLASS_GROUP" && a.classGroup
-              ? `Rombel ${a.classGroup.code}`
+              ? `Kelas ${a.classGroup.code}`
               : a.audienceKind === "BUILDING" && a.building
                 ? `Gedung ${a.building.name}`
                 : a.audienceKind === "ROLE" && a.audienceRole

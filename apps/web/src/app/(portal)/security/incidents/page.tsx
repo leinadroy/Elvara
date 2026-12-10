@@ -52,7 +52,7 @@ async function Content({ searchParams }: PageProps<"/security/incidents">) {
         </label>
         <label className="flex flex-col gap-1"><span className="font-medium">Dari tanggal</span><input type="date" name="from" defaultValue={sp.from ?? ""} className={sel} /></label>
         <label className="flex flex-col gap-1"><span className="font-medium">Sampai tanggal</span><input type="date" name="to" defaultValue={sp.to ?? ""} className={sel} /></label>
-        <label className="col-span-2 flex items-center gap-2 self-end sm:col-span-1"><input type="checkbox" name="overdue" value="1" defaultChecked={sp.overdue === "1"} className="size-5 accent-primary" />Lewat target triase</label>
+        <label className="col-span-2 flex items-center gap-2 self-end sm:col-span-1"><input type="checkbox" name="overdue" value="1" defaultChecked={sp.overdue === "1"} className="size-5 accent-primary" />Lewat target pemilahan</label>
         <div className="col-span-2 flex items-end gap-2 sm:col-span-1">
           <button type="submit" className="h-11 rounded-lg bg-primary px-4 text-primary-foreground">Terapkan</button>
           {filtered && <Link href="/security/incidents" className="text-sm text-primary underline">Hapus filter</Link>}

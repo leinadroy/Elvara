@@ -8,7 +8,7 @@ import { CloseVisitForm, NewVisitForm } from "@/components/safety/care-forms";
 import { apiGet, flatParams } from "@/lib/api-server";
 import { formatDate } from "@/lib/format";
 
-export const metadata: Metadata = { title: "Kunjungan UKS" };
+export const metadata: Metadata = { title: "Kunjungan ruang kesehatan" };
 
 const time = new Intl.DateTimeFormat("id-ID", { timeStyle: "short", timeZone: "Asia/Jakarta" });
 const who = (v: HealthVisitView) => `${v.student.name}${v.student.classCode ? ` (${v.student.classCode})` : ""}`;
@@ -21,8 +21,8 @@ async function Content({ searchParams }: PageProps<"/health/visits">) {
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
       <Section title="Catat kunjungan"><NewVisitForm /></Section>
-      <Section title={`Di UKS sekarang (${d.inUks.length})`}>
-        {!d.inUks.length ? <p className="text-sm text-muted-foreground">Tidak ada siswa di UKS.</p> : (
+      <Section title={`Di ruang kesehatan sekarang (${d.inUks.length})`}>
+        {!d.inUks.length ? <p className="text-sm text-muted-foreground">Tidak ada siswa di ruang kesehatan.</p> : (
           <ul className="flex flex-col gap-3">
             {d.inUks.map((v) => (
               <li key={v.id} className="flex flex-col gap-2 rounded-lg border p-3">
@@ -53,7 +53,7 @@ async function Content({ searchParams }: PageProps<"/health/visits">) {
 export default function HealthVisitsPage(props: PageProps<"/health/visits">) {
   return (
     <>
-      <PageHeader title="Kunjungan UKS" description="Keluhan dan tindakan hanya terbaca petugas UKS. Wali otomatis diberi tahu bila siswa dipulangkan atau dirujuk." />
+      <PageHeader title="Kunjungan ruang kesehatan" description="Keluhan dan tindakan hanya terbaca petugas ruang kesehatan. Wali otomatis diberi tahu bila siswa dipulangkan atau dirujuk." />
       <Suspense fallback={<LoadingBlock rows={4} />}><Content {...props} /></Suspense>
     </>
   );

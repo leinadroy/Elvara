@@ -90,7 +90,7 @@ export function SafetySettingsForm({ initial }: { initial: SafetySettingView }) 
       }}
     >
       <FormErrorSummary error={form.error} fieldErrors={form.fieldErrors} />
-      <Field label="Nomor bantuan sekolah" required={sosEnabled} error={form.fieldErrors.helpContacts?.[0]} hint="Tampil di halaman Bantuan, bukti laporan mendesak, dan saat SOS belum diakui. Satu baris per nomor, mis. 'Ruang BK: 0812-…'.">
+      <Field label="Nomor bantuan sekolah" required={sosEnabled} error={form.fieldErrors.helpContacts?.[0]} hint="Tampil di halaman Bantuan, bukti laporan mendesak, dan saat SOS belum diakui. Satu baris per nomor, mis. 'Ruang bimbingan konseling: 0812-…'.">
         <textarea value={helpContacts} onChange={(e) => setContacts(e.target.value)} className={areaCls} rows={4} maxLength={600} />
       </Field>
       <label className="flex items-start gap-3 rounded-lg border p-3 text-sm">
@@ -324,7 +324,7 @@ export function TriageForm({ r }: { r: SafetyReportForTriage }) {
         </div>
         {e.urgency && <span className="text-xs text-destructive">{e.urgency[0]}</span>}
       </fieldset>
-      <Field label="Catatan triase (opsional)" hint="Terlihat oleh tim kasus."><textarea value={triageNote} onChange={(x) => setNote(x.target.value)} className={areaCls} rows={3} maxLength={1000} /></Field>
+      <Field label="Catatan pemilahan (opsional)" hint="Terlihat oleh tim kasus."><textarea value={triageNote} onChange={(x) => setNote(x.target.value)} className={areaCls} rows={3} maxLength={1000} /></Field>
       <fieldset className="flex flex-col gap-2 text-sm">
         <legend className="mb-1 font-medium">Keputusan</legend>
         <label className="flex items-center gap-2"><input type="radio" checked={decision === "OPEN_CASE"} onChange={() => setDecision("OPEN_CASE")} className="size-5 accent-primary" />Buka kasus</label>

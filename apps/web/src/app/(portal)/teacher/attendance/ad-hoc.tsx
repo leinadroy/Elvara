@@ -32,7 +32,7 @@ export function AdHocSessionForm({ classes, today }: { classes: { id: string; co
       }}
     >
       <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-        Rombel
+        Kelas
         <select value={classGroupId} onChange={(e) => setClassGroupId(e.target.value)} className={`${selectClass} sm:w-32`}>
           {classes.map((c) => (
             <option key={c.id} value={c.id}>

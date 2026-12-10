@@ -12,7 +12,7 @@ const GROUP_RANK: Record<MenuGroup, number> = {
   Akademik: 2,
   Keamanan: 3,
   "Kantin & antar-jemput": 4,
-  "Keselamatan & UKS": 5,
+  "Keselamatan & kesehatan": 5,
   Keuangan: 6,
   Layanan: 7,
   "Data induk": 8,

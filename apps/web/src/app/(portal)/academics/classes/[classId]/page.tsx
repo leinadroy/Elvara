@@ -13,7 +13,7 @@ import { formatDate } from "@/lib/format";
 import { AssignmentEdit, AssignmentForm } from "../../setup/forms";
 import { ClassRecord, EnrollmentActions, EnrollPanel, HomeroomForm } from "./class-record";
 
-export const metadata: Metadata = { title: "Rombel" };
+export const metadata: Metadata = { title: "Kelas" };
 
 const ENROLLMENT_STATUS = { ACTIVE: "Aktif", MOVED: "Pindah", ENDED: "Berakhir" } as const;
 
@@ -73,7 +73,7 @@ async function Content({ params, searchParams }: PageProps<"/academics/classes/[
             </Table>
           </div>
         ) : (
-          <EmptyState title="Belum ada siswa di rombel ini" />
+          <EmptyState title="Belum ada siswa di kelas ini" />
         )}
         {manage && (
           <section className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
@@ -119,7 +119,7 @@ async function Content({ params, searchParams }: PageProps<"/academics/classes/[
         <p className="text-sm text-muted-foreground">
           {term.name} ·{" "}
           <Link href={`/academics/timetable?termId=${term.id}&classGroupId=${c.id}`} className="underline">
-            Buka jadwal rombel ini
+            Buka jadwal kelas ini
           </Link>
         </p>
         {ta.data.length ? (

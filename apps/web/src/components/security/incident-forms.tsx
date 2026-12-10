@@ -164,7 +164,7 @@ export function ReportIncidentForm({ locations, defaultBuildingId }: { locations
                 <input type="radio" name="level" value={l} checked={d.level === l} onChange={() => set("level", l)} className="size-5 accent-primary" />
                 {INCIDENT_LEVEL_LABELS[l]}
               </span>
-              <span className="text-xs text-muted-foreground">Triase {INCIDENT_TRIAGE_TARGET_LABELS[l]}</span>
+              <span className="text-xs text-muted-foreground">Dipilah dalam {INCIDENT_TRIAGE_TARGET_LABELS[l]}</span>
             </label>
           ))}
         </div>
@@ -245,7 +245,7 @@ export function IncidentActions({ d, handlers, rooms }: { d: IncidentDetail; han
     <div className="flex flex-col gap-4">
       <ErrorText error={error} />
       {d.can.triage && handlers && (
-        <Panel title={d.status === "REPORTED" || d.status === "REOPENED" ? "Triase" : "Ubah tingkat atau penangan"}>
+        <Panel title={d.status === "REPORTED" || d.status === "REOPENED" ? "Pemilahan" : "Ubah tingkat atau penangan"}>
           <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); send("POST", `/security/incidents/${d.id}/triage`, { version: v, level, handlerUserId: handler, note: triageNote.trim() || null }, () => setTriageNote("")); }}>
             <div className="grid gap-3 sm:grid-cols-2">
               <label htmlFor={ids.level} className="flex flex-col gap-1 text-sm font-medium">Tingkat akhir
@@ -261,10 +261,10 @@ export function IncidentActions({ d, handlers, rooms }: { d: IncidentDetail; han
                 </select>
               </label>
             </div>
-            <label className="flex flex-col gap-1 text-sm font-medium">Catatan triase (opsional)
+            <label className="flex flex-col gap-1 text-sm font-medium">Catatan pemilahan (opsional)
               <input value={triageNote} onChange={(e) => setTriageNote(e.target.value)} maxLength={1000} className={inputCls} />
             </label>
-            <Button type="submit" disabled={pending || !handler} className="self-start">Simpan triase</Button>
+            <Button type="submit" disabled={pending || !handler} className="self-start">Simpan pemilahan</Button>
             <p className="text-xs text-muted-foreground">Penangan diberi tahu lewat notifikasi. Penangan yang bukan petugas keamanan hanya melihat insiden yang ditugaskan kepadanya.</p>
           </form>
         </Panel>

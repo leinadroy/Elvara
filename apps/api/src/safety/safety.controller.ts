@@ -139,7 +139,7 @@ export class SafetyController {
 
   @Get('safety/triage')
   triageQueue(@CurrentAuth() auth: AuthContext) {
-    if (!auth.permissions.has('safety:triage') && !auth.permissions.has('safety:oversee')) throw new ForbiddenException('Antrean triase untuk konselor.');
+    if (!auth.permissions.has('safety:triage') && !auth.permissions.has('safety:oversee')) throw new ForbiddenException('Antrean laporan untuk konselor.');
     return this.reports.queue(auth);
   }
 

@@ -168,7 +168,7 @@ async function main() {
   await account(guardian.personId, 'wali@smartschool.test', ['GUARDIAN']);
 
   // ───────────── R1: kurikulum, siswa, struktur kelas, jadwal ─────────────
-  await employee('P-004', 'Wakasek Kurikulum', 'Wakil Kepala Sekolah Kurikulum', true, 'kurikulum@smartschool.test', ['CURRICULUM', 'TEACHER']);
+  await employee('P-004', 'Wakil Kurikulum Contoh', 'Wakil Kepala Sekolah Kurikulum', true, 'kurikulum@smartschool.test', ['CURRICULUM', 'TEACHER']);
   const andi = await prisma.student.findUniqueOrThrow({ where: { id: studentIds[0]! } });
   await prisma.person.update({ where: { id: andi.personId }, data: { email: 'siswa@smartschool.test' } });
   await account(andi.personId, 'siswa@smartschool.test', ['STUDENT']);
@@ -1011,8 +1011,8 @@ async function main() {
   }
 
   // R4d (ADR 0012): konselor, UKS, pengaturan keselamatan, laporan/kasus, kunjungan UKS, konseling.
-  await employee('P-008', 'Konselor Contoh', 'Guru BK', true, 'bk@smartschool.test', ['COUNSELOR']);
-  await employee('P-009', 'Petugas UKS Contoh', 'Petugas UKS', false, 'uks@smartschool.test', ['HEALTH']);
+  await employee('P-008', 'Konselor Contoh', 'Guru bimbingan konseling', true, 'bk@smartschool.test', ['COUNSELOR']);
+  await employee('P-009', 'Petugas Kesehatan Contoh', 'Petugas ruang kesehatan', false, 'uks@smartschool.test', ['HEALTH']);
   if (!(await prisma.safetyReport.findFirst({ where: { schoolId: school.id } }))) {
     const tz = school.timezone;
     const t0 = todayIn(tz);
@@ -1026,7 +1026,7 @@ async function main() {
     while (isoDayOfWeek(nextDay) > 5) nextDay = addDays(nextDay, 1);
     await prisma.safetySetting.upsert({
       where: { schoolId: school.id },
-      create: { schoolId: school.id, sosEnabled: false, helpContacts: 'Ruang BK (Gedung A lantai 1): 0812-0000-1111\nPos Gerbang Utama: 0812-0000-2222\nDarurat umum: 112', updatedById: admin.id },
+      create: { schoolId: school.id, sosEnabled: false, helpContacts: 'Ruang bimbingan konseling (Gedung A lantai 1): 0812-0000-1111\nPos Gerbang Utama: 0812-0000-2222\nDarurat umum: 112', updatedById: admin.id },
       update: {},
     });
     // 1) Di antrean triase: siswa melapor perundungan, nama dirahasiakan dari tim.

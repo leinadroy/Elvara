@@ -5,7 +5,7 @@ import { LoadingBlock, PageHeader } from "@/components/page-states";
 import { MyExtracurricularList } from "@/components/services/my-extracurriculars";
 import { flatParams } from "@/lib/api-server";
 
-export const metadata: Metadata = { title: "Ekskul anak" };
+export const metadata: Metadata = { title: "Ekstrakurikuler anak" };
 
 async function Content({ searchParams }: PageProps<"/guardian/extracurriculars">) {
   const requested = flatParams(await searchParams).studentId;
@@ -22,7 +22,7 @@ async function Content({ searchParams }: PageProps<"/guardian/extracurriculars">
 export default function GuardianExtracurricularsPage(props: PageProps<"/guardian/extracurriculars">) {
   return (
     <>
-      <PageHeader title="Ekskul anak" description="Status pendaftaran dan kehadiran latihan ekstrakurikuler anak." />
+      <PageHeader title="Ekstrakurikuler anak" description="Status pendaftaran dan kehadiran latihan ekstrakurikuler anak." />
       <Suspense fallback={<LoadingBlock rows={4} />}><Content {...props} /></Suspense>
     </>
   );

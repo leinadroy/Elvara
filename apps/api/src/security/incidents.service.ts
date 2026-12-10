@@ -344,7 +344,7 @@ export class IncidentsService {
   async resolve(auth: AuthContext, id: string, version: number, summary: string, meta: RequestMeta) {
     const { r } = await this.load(auth, id);
     this.assertVersion(r, version);
-    if (r.status !== 'TRIAGED' && r.status !== 'IN_PROGRESS') throw conflict('Hanya insiden yang sudah ditriase atau sedang ditangani yang dapat diselesaikan.');
+    if (r.status !== 'TRIAGED' && r.status !== 'IN_PROGRESS') throw conflict('Hanya insiden yang sudah dipilah atau sedang ditangani yang dapat diselesaikan.');
     await this.prisma.$transaction(async (tx) => {
       await this.bump(tx, id, version, { status: 'RESOLVED', resolutionSummary: summary, resolvedAt: new Date() });
       await tx.securityIncidentEvent.create({ data: { incidentId: id, actorId: auth.userId, action: 'RESOLVED', fromStatus: r.status, toStatus: 'RESOLVED', note: summary } });
@@ -594,7 +594,7 @@ export class IncidentsService {
     const ids = await this.duty.coordinators(this.prisma, schoolId);
     for (const r of rows) {
       await this.notifications.emit(null, { schoolId, sourceEventId: `security_incident.triage_overdue:${r.id}:${r.triageDueAt.getTime()}`, eventType: 'security_incident.triage_overdue' },
-        ids.map((recipientId) => ({ recipientId, title: `Insiden ${r.incidentNo} belum ditriase`, body: `${INCIDENT_CATEGORY_LABELS[r.category]} (${INCIDENT_LEVEL_LABELS[r.level]}), ${incidentLocation(r)}. Target triase sudah lewat.`, link: `/security/incidents/${r.id}` })));
+        ids.map((recipientId) => ({ recipientId, title: `Insiden ${r.incidentNo} belum dipilah`, body: `${INCIDENT_CATEGORY_LABELS[r.category]} (${INCIDENT_LEVEL_LABELS[r.level]}), ${incidentLocation(r)}. Target pemilahan sudah lewat.`, link: `/security/incidents/${r.id}` })));
       await this.prisma.securityIncident.update({ where: { id: r.id }, data: { triageOverdueNotifiedAt: now } });
     }
     return { triageOverdue: rows.length };

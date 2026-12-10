@@ -226,15 +226,15 @@ export class AttendanceService {
       };
     } else {
       const cls = await this.prisma.classGroup.findFirst({ where: { id: input.classGroupId, schoolId: auth.schoolId } });
-      if (!cls) throw new NotFoundException('Rombel tidak ditemukan.');
+      if (!cls) throw new NotFoundException('Kelas tidak ditemukan.');
       if (!emp) throw new ForbiddenException('Sesi tambahan dibuka oleh pegawai sekolah.');
-      if (!manager && !(await this.isHomeroomOf(emp.id, cls.id, input.date))) throw new ForbiddenException('Sesi tambahan hanya untuk wali kelas rombel ini atau admin.');
+      if (!manager && !(await this.isHomeroomOf(emp.id, cls.id, input.date))) throw new ForbiddenException('Sesi tambahan hanya untuk wali kelas untuk kelas ini atau admin.');
       classGroupId = cls.id;
       data = { schoolId: auth.schoolId, classGroupId, sessionDate: toDbDate(input.date), kind: 'AD_HOC', reason: input.reason, takenById: emp.id };
     }
 
     const enrollments = await this.prisma.enrollment.findMany({ where: { classGroupId, ...activeOn(input.date) }, select: { id: true, studentId: true } });
-    if (!enrollments.length) throw conflict('Belum ada siswa yang ditempatkan di rombel ini pada tanggal tersebut.');
+    if (!enrollments.length) throw conflict('Belum ada siswa yang ditempatkan di kelas ini pada tanggal tersebut.');
     const s = await this.prisma.$transaction(async (tx) => {
       const created = await tx.studentAttendanceSession.create({
         data: { ...data, records: { create: enrollments.map((e) => ({ studentId: e.studentId, enrollmentId: e.id })) } },
@@ -524,11 +524,11 @@ export class AttendanceService {
 
   async recap(auth: AuthContext, classGroupId: string, from: string, to: string): Promise<AttendanceRecap> {
     const cls = await this.prisma.classGroup.findFirst({ where: { id: classGroupId, schoolId: auth.schoolId }, select: { id: true, code: true } });
-    if (!cls) throw new NotFoundException('Rombel tidak ditemukan.');
+    if (!cls) throw new NotFoundException('Kelas tidak ditemukan.');
     if (!auth.permissions.has('attendance:read')) {
       const emp = await this.scope.employee(auth);
       const today = todayIn(await this.tz(auth.schoolId));
-      if (!(await this.isHomeroomOf(emp?.id, classGroupId, today))) throw new ForbiddenException('Rekap hanya untuk wali kelas rombel ini atau pimpinan.');
+      if (!(await this.isHomeroomOf(emp?.id, classGroupId, today))) throw new ForbiddenException('Rekap hanya untuk wali kelas untuk kelas ini atau pimpinan.');
     }
     if (addDays(from, 366) < to) throw validationFailed('Rentang rekap maksimal satu tahun.', { to: ['Terlalu panjang.'] });
     const sessions = await this.prisma.studentAttendanceSession.findMany({

@@ -8,7 +8,7 @@ import { CloseVisitForm, VisitNotesForm } from "@/components/safety/care-forms";
 import { apiGet } from "@/lib/api-server";
 import { formatDateTime } from "@/lib/format";
 
-export const metadata: Metadata = { title: "Rincian kunjungan UKS" };
+export const metadata: Metadata = { title: "Rincian kunjungan ruang kesehatan" };
 
 type Detail = HealthVisitView & { history: { id: string; arrivedAt: string; complaint: HealthComplaint; outcome: HealthOutcome | null }[] };
 
@@ -24,7 +24,7 @@ async function Content({ params }: PageProps<"/health/visits/[id]">) {
         <DefinitionList items={[
           { label: "Datang", value: formatDateTime(v.arrivedAt) },
           { label: "Keluhan", value: HEALTH_COMPLAINT_LABELS[v.complaint] },
-          { label: "Hasil", value: v.outcome ? `${HEALTH_OUTCOME_LABELS[v.outcome]}${v.referralTarget ? ` ke ${v.referralTarget}` : ""}` : "Masih di UKS" },
+          { label: "Hasil", value: v.outcome ? `${HEALTH_OUTCOME_LABELS[v.outcome]}${v.referralTarget ? ` ke ${v.referralTarget}` : ""}` : "Masih di ruang kesehatan" },
           { label: "Keluar", value: formatDateTime(v.leftAt) },
           { label: "Wali", value: v.guardianNotifiedAt ? `Diberi tahu ${formatDateTime(v.guardianNotifiedAt)}` : `Belum diberi tahu (${v.guardianAccounts} akun wali)` },
           { label: "Dicatat oleh", value: v.recordedBy },
@@ -44,7 +44,7 @@ async function Content({ params }: PageProps<"/health/visits/[id]">) {
 export default function HealthVisitPage(props: PageProps<"/health/visits/[id]">) {
   return (
     <>
-      <PageHeader title="Rincian kunjungan UKS" back={{ href: "/health/visits", label: "Kunjungan UKS" }} />
+      <PageHeader title="Rincian kunjungan ruang kesehatan" back={{ href: "/health/visits", label: "Kunjungan ruang kesehatan" }} />
       <Suspense fallback={<LoadingBlock rows={6} />}><Content {...props} /></Suspense>
     </>
   );

@@ -36,7 +36,7 @@ import { TimetableService } from './timetable.service.js';
 const CandidatesQuery = z.object({ date: isoDate, q: z.string().trim().max(100).optional() });
 const AssignmentQuery = z.object({ termId: z.uuid().optional(), classGroupId: z.uuid().optional(), employeeId: z.uuid().optional() });
 const UpdateAssignmentSchema = z.object({ employeeId: z.uuid().optional(), weeklyPeriods: z.coerce.number().int().min(0).max(40).optional() });
-const TermClassSchema = z.object({ termId: z.uuid({ error: 'Pilih semester.' }), classGroupId: z.uuid({ error: 'Pilih rombel.' }) });
+const TermClassSchema = z.object({ termId: z.uuid({ error: 'Pilih semester.' }), classGroupId: z.uuid({ error: 'Pilih kelas.' }) });
 const PortalQuery = z.object({ studentId: z.uuid().optional() });
 
 @ApiTags('Akademik')

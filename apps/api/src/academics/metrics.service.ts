@@ -54,7 +54,7 @@ export class MetricsService {
         value: unplaced,
         warn: true,
         href: '/academics/classes',
-        definition: 'Siswa berstatus aktif yang tidak punya penempatan rombel yang berlaku hari ini di tahun ajaran aktif.',
+        definition: 'Siswa berstatus aktif yang tidak punya penempatan kelas yang berlaku hari ini di tahun ajaran aktif.',
         source: 'student, enrollment, class_group',
       });
     }
@@ -99,11 +99,11 @@ export class MetricsService {
         out.push(
           {
             key: 'classes_without_timetable',
-            label: 'Rombel tanpa jadwal terbit',
+            label: 'Kelas tanpa jadwal terbit',
             value: classes.filter((c) => !c.timetableVersions.length).length,
             warn: true,
             href: '/academics/timetable',
-            definition: `Rombel aktif di tahun ajaran aktif yang belum punya versi jadwal terbit untuk ${term.name}.`,
+            definition: `Kelas aktif di tahun ajaran aktif yang belum punya versi jadwal terbit untuk ${term.name}.`,
             source: 'class_group, timetable_version',
           },
           {
@@ -112,7 +112,7 @@ export class MetricsService {
             value: drafts.length,
             note: conflicts ? `${conflicts} benturan` : 'Tanpa benturan',
             href: '/academics/timetable',
-            definition: `Versi jadwal berstatus draf untuk ${term.name}. Catatan menunjukkan jumlah benturan guru/rombel/ruang yang akan menolak penerbitan.`,
+            definition: `Versi jadwal berstatus draf untuk ${term.name}. Catatan menunjukkan jumlah benturan guru/kelas/ruang yang akan menolak penerbitan.`,
             source: 'timetable_version, timetable_slot',
           },
           {
@@ -136,10 +136,10 @@ export class MetricsService {
           key: 'grade_schemes_missing',
           label: 'Skema nilai belum terbit',
           value: [...pairs].filter((k) => !done.has(k)).length,
-          note: `dari ${pairs.size} mapel × tingkat`,
+          note: `dari ${pairs.size} mata pelajaran × tingkat`,
           warn: true,
           href: '/academics/grading',
-          definition: `Kombinasi mapel × tingkat yang diajarkan pada ${term.name} tetapi belum punya skema nilai terbit; guru belum bisa membuat penilaian untuknya.`,
+          definition: `Kombinasi mata pelajaran × tingkat yang diajarkan pada ${term.name} tetapi belum punya skema nilai terbit; guru belum bisa membuat penilaian untuknya.`,
           source: 'teaching_assignment, grade_scheme_version',
         });
       } else {
@@ -182,9 +182,9 @@ export class MetricsService {
             label: `Kehadiran ${h.classGroup.code} (${RATE_DAYS} hari)`,
             value: rate,
             unit: '%',
-            note: rate === null ? 'Belum ada catatan terisi' : 'Rombel binaan',
+            note: rate === null ? 'Belum ada catatan terisi' : 'Kelas binaan',
             href: `/academics/attendance-recap?classGroupId=${h.classGroup.id}`,
-            definition: `(Hadir + Terlambat) dibagi catatan terisi pada sesi rombel ${h.classGroup.code} yang tidak dibatalkan, ${RATE_DAYS} hari terakhir.`,
+            definition: `(Hadir + Terlambat) dibagi catatan terisi pada sesi kelas ${h.classGroup.code} yang tidak dibatalkan, ${RATE_DAYS} hari terakhir.`,
             source: 'student_attendance_record, student_attendance_session',
           });
         }

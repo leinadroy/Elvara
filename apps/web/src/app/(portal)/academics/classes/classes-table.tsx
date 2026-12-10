@@ -10,7 +10,7 @@ const col = columnHelper<ClassGroupListItem>();
 const columns = col.columns([
   col.accessor("code", {
     id: "code",
-    header: "Rombel",
+    header: "Kelas",
     cell: (info) => (
       <Link href={`/academics/classes/${info.row.original.id}`} className="font-semibold hover:underline">
         {info.getValue()}
@@ -46,7 +46,7 @@ export function ClassesTable({ data, searchParams }: { data: ClassGroupListItem[
       searchParams={searchParams}
       sortable={{ code: "code", grade: "grade", students: "students", homeroom: "homeroom" }}
       mobileHidden={["program", "room", "status"]}
-      caption="Daftar rombel"
+      caption="Daftar kelas"
     />
   );
 }
@@ -58,12 +58,12 @@ export function NewClassForm({ academicYearId, grades, programs, rooms }: { acad
     <InlineForm<{ id: string }>
       path="/class-groups"
       schema={ClassGroupSchema}
-      submitLabel="Tambah rombel"
+      submitLabel="Tambah kelas"
       transform={(v) => ({ ...v, academicYearId })}
       className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5"
       fields={(e) => (
         <>
-          <TextField name="code" label="Kode rombel" required errors={e} description="mis. 7A" />
+          <TextField name="code" label="Kode kelas" required errors={e} description="mis. 7A" />
           <SelectField name="gradeLevelId" label="Tingkat" required placeholder="Pilih…" options={grades} errors={e} />
           <SelectField name="programId" label="Program" placeholder="Tanpa program" options={programs} errors={e} />
           <SelectField name="mainRoomId" label="Ruang utama" placeholder="Belum ditentukan" options={rooms} errors={e} />

@@ -15,7 +15,7 @@ export const MODULES: Record<ModuleKey, { label: string; infographic: string }> 
   kantin: { label: "Kantin & layanan", infographic: "15" },
   transportasi: { label: "Antar-jemput", infographic: "16" },
   keselamatan: { label: "Keselamatan siswa", infographic: "06" },
-  uks: { label: "UKS & konseling", infographic: "17" },
+  uks: { label: "Ruang kesehatan & konseling", infographic: "17" },
   keuangan: { label: "Keuangan", infographic: "10" },
   command: { label: "Command center", infographic: "21" },
 };

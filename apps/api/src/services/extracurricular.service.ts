@@ -104,9 +104,9 @@ export class ExtracurricularService {
   /** Memastikan pengguna koordinator atau pembina ekskul ini. */
   private async manageable(auth: AuthContext, id: string) {
     const row = await this.prisma.extracurricular.findFirst({ where: { id, schoolId: auth.schoolId }, include: EX_INCLUDE });
-    if (!row) throw new NotFoundException('Ekskul tidak ditemukan.');
+    if (!row) throw new NotFoundException('Ekstrakurikuler tidak ditemukan.');
     const me = await this.myEmployeeId(auth);
-    if (!this.isCoordinator(auth) && !(me && row.coaches.some((c) => c.employeeId === me))) throw new NotFoundException('Ekskul tidak ditemukan.');
+    if (!this.isCoordinator(auth) && !(me && row.coaches.some((c) => c.employeeId === me))) throw new NotFoundException('Ekstrakurikuler tidak ditemukan.');
     return { row, me };
   }
 
@@ -151,20 +151,20 @@ export class ExtracurricularService {
       await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'extracurricular.create', entityType: 'extracurricular', entityId: row.id, requestId: meta.requestId, metadata: { code: input.code } });
       return { id: row.id };
     } catch (err) {
-      if (isUniqueViolation(err)) throw conflict('Kode ekskul sudah dipakai tahun ajaran ini.', { code: ['Kode sudah ada.'] });
+      if (isUniqueViolation(err)) throw conflict('Kode ekstrakurikuler sudah dipakai tahun ajaran ini.', { code: ['Kode sudah ada.'] });
       throw err;
     }
   }
 
   async update(auth: AuthContext, id: string, input: z.infer<typeof ExtracurricularSchema>, meta: RequestMeta) {
     const { row } = await this.manageable(auth, id);
-    if (!this.isCoordinator(auth)) throw new ForbiddenException('Hanya koordinator yang mengubah data ekskul.');
+    if (!this.isCoordinator(auth)) throw new ForbiddenException('Hanya koordinator yang mengubah data ekstrakurikuler.');
     const accepted = (await this.counts([id]))(id).accepted;
     if (input.capacity < accepted) throw validationFailed(`Kapasitas tidak boleh di bawah jumlah peserta diterima (${accepted}).`, { capacity: ['Terlalu kecil.'] });
     try {
       await this.prisma.extracurricular.update({ where: { id: row.id }, data: { ...input, roomId: input.roomId ?? null } });
     } catch (err) {
-      if (isUniqueViolation(err)) throw conflict('Kode ekskul sudah dipakai tahun ajaran ini.', { code: ['Kode sudah ada.'] });
+      if (isUniqueViolation(err)) throw conflict('Kode ekstrakurikuler sudah dipakai tahun ajaran ini.', { code: ['Kode sudah ada.'] });
       throw err;
     }
     await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'extracurricular.update', entityType: 'extracurricular', entityId: id, requestId: meta.requestId, metadata: input });
@@ -172,20 +172,20 @@ export class ExtracurricularService {
   }
 
   async setStatus(auth: AuthContext, id: string, status: ExtracurricularStatus, meta: RequestMeta) {
-    if (!this.isCoordinator(auth)) throw new ForbiddenException('Hanya koordinator yang membuka atau menutup ekskul.');
+    if (!this.isCoordinator(auth)) throw new ForbiddenException('Hanya koordinator yang membuka atau menutup ekstrakurikuler.');
     const n = await this.prisma.extracurricular.updateMany({ where: { id, schoolId: auth.schoolId }, data: { status } });
-    if (!n.count) throw new NotFoundException('Ekskul tidak ditemukan.');
+    if (!n.count) throw new NotFoundException('Ekstrakurikuler tidak ditemukan.');
     await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'extracurricular.status', entityType: 'extracurricular', entityId: id, requestId: meta.requestId, metadata: { status } });
   }
 
   async addCoach(auth: AuthContext, id: string, employeeId: string, meta: RequestMeta) {
     if (!this.isCoordinator(auth)) throw new ForbiddenException('Hanya koordinator yang menugaskan pembina.');
-    if (!(await this.prisma.extracurricular.findFirst({ where: { id, schoolId: auth.schoolId } }))) throw new NotFoundException('Ekskul tidak ditemukan.');
+    if (!(await this.prisma.extracurricular.findFirst({ where: { id, schoolId: auth.schoolId } }))) throw new NotFoundException('Ekstrakurikuler tidak ditemukan.');
     if (!(await this.prisma.employee.findFirst({ where: { id: employeeId, schoolId: auth.schoolId, status: 'ACTIVE' } }))) throw validationFailed('Pembina harus pegawai aktif.', { employeeId: ['Pilih pegawai aktif.'] });
     try {
       await this.prisma.extracurricularCoach.create({ data: { extracurricularId: id, employeeId } });
     } catch (err) {
-      if (isUniqueViolation(err)) throw conflict('Pegawai ini sudah menjadi pembina ekskul ini.');
+      if (isUniqueViolation(err)) throw conflict('Pegawai ini sudah menjadi pembina ekstrakurikuler ini.');
       throw err;
     }
     await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'extracurricular.coach_add', entityType: 'extracurricular', entityId: id, requestId: meta.requestId, metadata: { employeeId } });
@@ -221,12 +221,12 @@ export class ExtracurricularService {
 
   async apply(auth: AuthContext, id: string, meta: RequestMeta) {
     const student = await this.scope.student(auth);
-    if (!student || auth.activeRole !== 'STUDENT') throw new ForbiddenException('Pendaftaran ekskul dilakukan siswa.');
+    if (!student || auth.activeRole !== 'STUDENT') throw new ForbiddenException('Pendaftaran ekstrakurikuler dilakukan siswa.');
     const ex = await this.prisma.extracurricular.findFirst({ where: { id, schoolId: auth.schoolId }, include: { coaches: { select: { employee: { select: { person: { select: { user: { select: { id: true } } } } } } } } } });
-    if (!ex) throw new NotFoundException('Ekskul tidak ditemukan.');
-    if (ex.status !== 'OPEN') throw conflict('Pendaftaran ekskul ini tidak dibuka.');
+    if (!ex) throw new NotFoundException('Ekstrakurikuler tidak ditemukan.');
+    if (ex.status !== 'OPEN') throw conflict('Pendaftaran ekstrakurikuler ini tidak dibuka.');
     const year = await this.yearOf(auth.schoolId);
-    if (!year || year.id !== ex.academicYearId) throw conflict('Ekskul ini bukan untuk tahun ajaran berjalan.');
+    if (!year || year.id !== ex.academicYearId) throw conflict('Ekstrakurikuler ini bukan untuk tahun ajaran berjalan.');
     try {
       const m = await this.prisma.$transaction(async (tx) => {
         const row = await tx.extracurricularMember.create({ data: { extracurricularId: id, studentId: student.id, consentStatus: ex.requiresConsent ? 'PENDING' : 'NOT_REQUIRED' } });
@@ -238,7 +238,7 @@ export class ExtracurricularService {
           });
           const uids = guardians.map((g) => g.guardian.person.user?.id).filter((u): u is string => !!u);
           await this.notifications.emit(tx, { schoolId: auth.schoolId, sourceEventId: `extracurricular.consent_needed:${row.id}`, eventType: 'extracurricular.consent_needed' },
-            uids.map((u) => ({ recipientId: u, title: `Persetujuan ekskul ${ex.name}`, body: 'Anak Anda mendaftar ekskul yang memerlukan persetujuan wali.', link: '/guardian/extracurriculars' })));
+            uids.map((u) => ({ recipientId: u, title: `Persetujuan ekstrakurikuler ${ex.name}`, body: 'Anak Anda mendaftar ekstrakurikuler yang memerlukan persetujuan wali.', link: '/guardian/extracurriculars' })));
         }
         await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'extracurricular.apply', entityType: 'extracurricular_member', entityId: row.id, requestId: meta.requestId, metadata: { extracurricularId: id } }, tx);
         const coachUsers = ex.coaches.map((c) => c.employee.person.user?.id).filter((u): u is string => !!u);
@@ -248,7 +248,7 @@ export class ExtracurricularService {
       });
       return { id: m.id };
     } catch (err) {
-      if (isUniqueViolation(err)) throw conflict('Anda sudah terdaftar di ekskul ini.');
+      if (isUniqueViolation(err)) throw conflict('Anda sudah terdaftar di ekstrakurikuler ini.');
       throw err;
     }
   }

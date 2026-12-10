@@ -24,7 +24,7 @@ export const metadata: Metadata = { title: "Rincian insiden" };
 
 const EVENT_LABELS: Record<string, string> = {
   REPORTED: "Dilaporkan",
-  TRIAGED: "Ditriase",
+  TRIAGED: "Dipilah",
   NOTE: "Catatan tindakan",
   RESOLVED: "Diselesaikan",
   REOPENED: "Dibuka kembali",
@@ -85,7 +85,7 @@ async function Content({ params, searchParams }: PageProps<"/security/incidents/
             <div><dt className="inline text-muted-foreground">Kejadian: </dt><dd className="inline">{formatDateTime(d.occurredAt)}</dd></div>
             <div><dt className="inline text-muted-foreground">Dilaporkan: </dt><dd className="inline">{formatDateTime(d.reportedAt)} · {d.reporter}</dd></div>
             <div><dt className="inline text-muted-foreground">Penangan: </dt><dd className="inline">{d.handler?.name ?? "Belum ditugaskan"}</dd></div>
-            <div><dt className="inline text-muted-foreground">Target triase: </dt><dd className="inline">{INCIDENT_TRIAGE_TARGET_LABELS[d.level]}, sampai {formatDateTime(d.triageDueAt)}{d.triagedAt ? ` · ditriase ${formatDateTime(d.triagedAt)}` : ""}</dd></div>
+            <div><dt className="inline text-muted-foreground">Target pemilahan: </dt><dd className="inline">{INCIDENT_TRIAGE_TARGET_LABELS[d.level]}, sampai {formatDateTime(d.triageDueAt)}{d.triagedAt ? ` · dipilah ${formatDateTime(d.triagedAt)}` : ""}</dd></div>
             {d.alarm && <div className="sm:col-span-2"><dt className="inline text-muted-foreground">Dari alarm: </dt><dd className="inline"><Link href="/security/alarms?status=CLOSED" className="text-primary underline">{ALARM_KIND_LABELS[d.alarm.kind as AlarmKind]}, {formatDateTime(d.alarm.occurredAt)}</Link></dd></div>}
             {d.can.footage && <div className="sm:col-span-2"><Link href={`/security/footage-requests?incident=${d.id}`} className="text-primary underline">Minta rekaman CCTV untuk insiden ini</Link></div>}
             {d.maintenanceTicket && <div className="sm:col-span-2"><dt className="inline text-muted-foreground">Tiket perbaikan: </dt><dd className="inline"><Link href={`/maintenance/tickets/${d.maintenanceTicket.id}`} className="text-primary underline">{d.maintenanceTicket.ticketNo}</Link></dd></div>}

@@ -72,17 +72,17 @@ export class CurriculumService {
     const fe: Record<string, string[]> = {};
     if (!term) fe.termId = ['Semester tidak ditemukan.'];
     if (!subject) fe.subjectId = ['Mata pelajaran tidak ditemukan atau nonaktif.'];
-    if (!cls) fe.classGroupId = ['Rombel tidak ditemukan.'];
+    if (!cls) fe.classGroupId = ['Kelas tidak ditemukan.'];
     if (!teacher) fe.employeeId = ['Guru tidak ditemukan atau tidak aktif.'];
-    if (term && cls && term.academicYearId !== cls.academicYearId) fe.classGroupId = ['Rombel dan semester harus di tahun ajaran yang sama.'];
+    if (term && cls && term.academicYearId !== cls.academicYearId) fe.classGroupId = ['Kelas dan semester harus di tahun ajaran yang sama.'];
     if (Object.keys(fe).length) throw validationFailed('Periksa kembali isian yang ditandai.', fe);
     const exists = await this.prisma.teachingAssignment.findUnique({
       where: { termId_classGroupId_subjectId_employeeId: { termId: input.termId, classGroupId: input.classGroupId, subjectId: input.subjectId, employeeId: input.employeeId } },
     });
-    if (exists) throw conflict('Guru ini sudah ditugaskan untuk mapel tersebut di rombel ini.', { employeeId: ['Sudah ditugaskan.'] });
+    if (exists) throw conflict('Guru ini sudah ditugaskan untuk mata pelajaran tersebut di kelas ini.', { employeeId: ['Sudah ditugaskan.'] });
     if (input.teachingRole === 'MAIN') {
       const main = await this.prisma.teachingAssignment.findFirst({ where: { termId: input.termId, classGroupId: input.classGroupId, subjectId: input.subjectId, teachingRole: 'MAIN' } });
-      if (main) throw conflict('Mapel ini sudah punya guru utama di rombel tersebut. Tambahkan sebagai pendamping atau ganti gurunya.', { teachingRole: ['Sudah ada guru utama.'] });
+      if (main) throw conflict('Mata pelajaran ini sudah punya guru utama di kelas tersebut. Tambahkan sebagai pendamping atau ganti gurunya.', { teachingRole: ['Sudah ada guru utama.'] });
     }
     const a = await this.prisma.teachingAssignment.create({ data: { ...input, schoolId: auth.schoolId } });
     await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'teaching_assignment.create', entityType: 'teaching_assignment', entityId: a.id, requestId: meta.requestId, metadata: input });

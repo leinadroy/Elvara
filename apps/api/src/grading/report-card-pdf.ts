@@ -24,7 +24,7 @@ export function renderReportCard(snapshot: ReportSnapshot): Promise<Buffer> {
     if (snapshot.school.address) doc.text(snapshot.school.address);
     doc.moveDown().font('Helvetica-Bold').fontSize(15).text('Rapor hasil belajar');
     doc.font('Helvetica').fontSize(11).text(`${snapshot.student.fullName}   |   NIS ${snapshot.student.nis}`);
-    doc.text(`Rombel ${snapshot.classGroup.code}   |   ${snapshot.term.name}`);
+    doc.text(`Kelas ${snapshot.classGroup.code}   |   ${snapshot.term.name}`);
     doc.text(`Versi ${snapshot.versionNo}   |   Terbit ${snapshot.publishedOn}`).moveDown();
     for (const subject of snapshot.student.subjects) {
       if (doc.y > 690) doc.addPage();

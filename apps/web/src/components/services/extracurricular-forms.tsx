@@ -27,7 +27,7 @@ export function ExtracurricularForm({ rooms, current }: { rooms: Opt[]; current?
       method={current ? "PUT" : "POST"}
       path={current ? `/extracurriculars/${current.id}` : "/extracurriculars"}
       schema={ExtracurricularSchema}
-      submitLabel={current ? "Simpan perubahan" : "Buat ekskul"}
+      submitLabel={current ? "Simpan perubahan" : "Buat ekstrakurikuler"}
       resetOnSuccess={!current}
       booleans={["requiresConsent"]}
       className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"

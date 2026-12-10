@@ -68,7 +68,7 @@ async function ClassView({ sp, canManage }: { sp: Record<string, string | undefi
   const term = pickTerm(options, sp.termId);
   const classes = await getClasses(options?.academicYear?.id);
   if (!options || !term) return <EmptyState title="Belum ada semester" description="Buat tahun ajaran aktif beserta semesternya dulu." />;
-  if (!classes.length) return <EmptyState title="Belum ada rombel" description="Buat rombel di menu Rombel." />;
+  if (!classes.length) return <EmptyState title="Belum ada kelas" description="Buat kelas di menu Kelas." />;
   const cls = classes.find((c) => c.id === sp.classGroupId) ?? classes[0]!;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
   const [res, assignments, exceptions] = await Promise.all([
@@ -88,7 +88,7 @@ async function ClassView({ sp, canManage }: { sp: Record<string, string | undefi
         action={BASE}
         fields={[
           { name: "termId", label: "Semester", value: term.id, options: options.terms.map((x) => ({ value: x.id, label: `${x.name}${x.current ? " (berjalan)" : ""}` })) },
-          { name: "classGroupId", label: "Rombel", value: cls.id, options: classes.map((c) => ({ value: c.id, label: c.code })) },
+          { name: "classGroupId", label: "Kelas", value: cls.id, options: classes.map((c) => ({ value: c.id, label: c.code })) },
         ]}
       />
 
@@ -103,7 +103,7 @@ async function ClassView({ sp, canManage }: { sp: Record<string, string | undefi
             </p>
           )}
         </div>
-        {t.published ? <WeekTimetable slots={t.published.slots} show="teacher" /> : <p className="text-sm text-muted-foreground">Belum ada jadwal terbit untuk rombel ini.</p>}
+        {t.published ? <WeekTimetable slots={t.published.slots} show="teacher" /> : <p className="text-sm text-muted-foreground">Belum ada jadwal terbit untuk kelas ini.</p>}
       </section>
 
       <section className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
@@ -114,7 +114,7 @@ async function ClassView({ sp, canManage }: { sp: Record<string, string | undefi
         {!t.draft ? (
           canManage ? (
             <div className="flex flex-col items-start gap-2">
-              <p className="text-sm text-muted-foreground">{t.published ? "Buat draf untuk mengubah jadwal. Draf dimulai dari salinan jadwal terbit." : "Mulai menyusun jadwal rombel ini."}</p>
+              <p className="text-sm text-muted-foreground">{t.published ? "Buat draf untuk mengubah jadwal. Draf dimulai dari salinan jadwal terbit." : "Mulai menyusun jadwal kelas ini."}</p>
               <ActionButton path="/timetable/drafts" body={{ termId: term.id, classGroupId: cls.id }} label="Buat draf" variant="default" />
             </div>
           ) : (
@@ -132,7 +132,7 @@ async function ClassView({ sp, canManage }: { sp: Record<string, string | undefi
                 </ul>
               </div>
             ) : (
-              <p className="text-sm text-muted-foreground">Tidak ada benturan guru, rombel, atau ruang.</p>
+              <p className="text-sm text-muted-foreground">Tidak ada benturan guru, kelas, atau ruang.</p>
             )}
             <DraftSlots slots={t.draft.slots} conflictIds={conflictIds} editable={canManage} />
             {canManage && (
@@ -150,7 +150,7 @@ async function ClassView({ sp, canManage }: { sp: Record<string, string | undefi
                   </div>
                 ) : (
                   <p className="text-sm text-muted-foreground">
-                    Belum ada penugasan guru untuk rombel ini di {term.name}.{" "}
+                    Belum ada penugasan guru untuk kelas ini di {term.name}.{" "}
                     <Link href={`/academics/classes/${cls.id}?tab=penugasan`} className="underline">
                       Tambah penugasan
                     </Link>
@@ -230,7 +230,7 @@ async function LensView({ sp, kind }: { sp: Record<string, string | undefined>; 
 async function Content({ searchParams }: PageProps<"/academics/timetable">) {
   const sp = flatParams(await searchParams);
   const me = await getMe();
-  if (!me.permissions.includes("classes:read")) return <DeniedState message="Jadwal pelajaran semua rombel hanya untuk kurikulum dan pimpinan. Jadwal mengajar Anda ada di Jadwal tugas saya." />;
+  if (!me.permissions.includes("classes:read")) return <DeniedState message="Jadwal pelajaran semua kelas hanya untuk kurikulum dan pimpinan. Jadwal mengajar Anda ada di Jadwal tugas saya." />;
   const v = sp.tab ?? sp.view;
   const view = v === "guru" || v === "ruang" ? v : "rombel";
   return (
@@ -239,7 +239,7 @@ async function Content({ searchParams }: PageProps<"/academics/timetable">) {
         basePath={BASE}
         active={view}
         tabs={[
-          { key: "rombel", label: "Per rombel" },
+          { key: "rombel", label: "Per kelas" },
           { key: "guru", label: "Per guru" },
           { key: "ruang", label: "Per ruang" },
         ]}
@@ -252,7 +252,7 @@ async function Content({ searchParams }: PageProps<"/academics/timetable">) {
 export default function TimetablePage(props: PageProps<"/academics/timetable">) {
   return (
     <>
-      <PageHeader title="Jadwal pelajaran" description="Susun draf, periksa benturan, lalu terbitkan. Jadwal yang sama bisa dilihat per rombel, per guru, atau per ruang." />
+      <PageHeader title="Jadwal pelajaran" description="Susun draf, periksa benturan, lalu terbitkan. Jadwal yang sama bisa dilihat per kelas, per guru, atau per ruang." />
       <Suspense fallback={<LoadingBlock rows={8} />}>
         <Content {...props} />
       </Suspense>

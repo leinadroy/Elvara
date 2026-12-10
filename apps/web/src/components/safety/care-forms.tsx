@@ -90,7 +90,7 @@ export function NewVisitForm() {
         </Field>
         <Field label="Jam datang" hint="Kosongkan bila baru datang." error={e.arrivedTime?.[0]}><input type="time" value={arrivedTime} onChange={(x) => setTime(x.target.value)} className={inputCls} /></Field>
       </div>
-      <Field label="Catatan keluhan" hint="Hanya terbaca petugas UKS."><textarea value={complaintNote} onChange={(x) => setCNote(x.target.value)} className={areaCls} rows={2} maxLength={1000} /></Field>
+      <Field label="Catatan keluhan" hint="Hanya terbaca petugas ruang kesehatan."><textarea value={complaintNote} onChange={(x) => setCNote(x.target.value)} className={areaCls} rows={2} maxLength={1000} /></Field>
       <Field label="Tindakan"><textarea value={actionNote} onChange={(x) => setANote(x.target.value)} className={areaCls} rows={2} maxLength={1000} /></Field>
       <Button type="submit" disabled={form.pending} className="self-start">{form.pending ? "Menyimpan…" : "Catat kunjungan"}</Button>
     </form>

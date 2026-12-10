@@ -47,7 +47,7 @@ async function Content({ searchParams }: PageProps<"/academics/setup">) {
     const res = await apiGet<GradeLevelView[]>("/grade-levels");
     if (!res.ok) return <ApiErrorState status={res.status} error={res.error} />;
     panel = (
-      <Section title="Tingkat" description="Diatur sekolah (keputusan D1). Urutan menentukan susunan rombel dan kenaikan kelas.">
+      <Section title="Tingkat" description="Diatur sekolah (keputusan D1). Urutan menentukan susunan kelas dan kenaikan kelas.">
         {res.data.length ? (
           <Table>
             <TableHeader>
@@ -55,7 +55,7 @@ async function Content({ searchParams }: PageProps<"/academics/setup">) {
                 <TableHead>Urutan</TableHead>
                 <TableHead>Kode</TableHead>
                 <TableHead>Nama</TableHead>
-                <TableHead>Rombel</TableHead>
+                <TableHead>Kelas</TableHead>
                 {manageClasses && <TableHead />}
               </TableRow>
             </TableHeader>
@@ -121,7 +121,7 @@ async function Content({ searchParams }: PageProps<"/academics/setup">) {
     const res = await apiGet<SubjectView[]>("/subjects");
     if (!res.ok) return <ApiErrorState status={res.status} error={res.error} />;
     panel = (
-      <Section title="Mata pelajaran" description="Mapel nonaktif tidak bisa dipakai untuk penugasan baru; riwayat tetap tersimpan.">
+      <Section title="Mata pelajaran" description="Mata pelajaran nonaktif tidak bisa dipakai untuk penugasan baru; riwayat tetap tersimpan.">
         {res.data.length ? (
           <Table>
             <TableHeader>
@@ -177,8 +177,8 @@ async function Content({ searchParams }: PageProps<"/academics/setup">) {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Rombel</TableHead>
-                <TableHead>Mapel</TableHead>
+                <TableHead>Kelas</TableHead>
+                <TableHead>Mata pelajaran</TableHead>
                 <TableHead>Guru</TableHead>
                 <TableHead>Peran</TableHead>
                 <TableHead>Terjadwal / target</TableHead>
@@ -229,7 +229,7 @@ async function Content({ searchParams }: PageProps<"/academics/setup">) {
 export default function AcademicSetupPage(props: PageProps<"/academics/setup">) {
   return (
     <>
-      <PageHeader title="Pengaturan akademik" description="Struktur yang dipakai rombel, jadwal, dan absensi." />
+      <PageHeader title="Pengaturan akademik" description="Struktur yang dipakai kelas, jadwal, dan absensi." />
       <Suspense fallback={<LoadingBlock rows={6} />}>
         <Content {...props} />
       </Suspense>

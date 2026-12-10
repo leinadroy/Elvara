@@ -30,7 +30,7 @@ async function Content({ searchParams }: PageProps<"/finance/invoices">) {
         filters={[
           { name: "status", label: "Status", allLabel: "Semua status", options: [{ value: "OPEN", label: "Belum lunas" }, ...Object.entries(INVOICE_STATUS_LABELS).map(([value, label]) => ({ value, label }))] },
           { name: "overdue", label: "Jatuh tempo", allLabel: "Semua", options: [{ value: "1", label: "Lewat jatuh tempo" }] },
-          { name: "classGroupId", label: "Rombel", allLabel: "Semua rombel", options: opts.ok ? opts.data.classes.map((c) => ({ value: c.id, label: c.code })) : [] },
+          { name: "classGroupId", label: "Kelas", allLabel: "Semua kelas", options: opts.ok ? opts.data.classes.map((c) => ({ value: c.id, label: c.code })) : [] },
         ]}
       />
       <div className="grid gap-3 sm:grid-cols-3">

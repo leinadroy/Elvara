@@ -49,7 +49,7 @@ export function BulkApproveReports({ ids, classCode }: { ids: string[]; classCod
   const [result, setResult] = useState<{ approved: number; skipped: Skipped[] } | null>(null);
   return <div className="flex flex-col items-start gap-2">
     {ids.length > 0 && <ConfirmButton label={pending ? `Menerbitkan ${ids.length} rapor…` : `Setujui semua ${classCode} (${ids.length})`} variant="default" disabled={pending}
-      confirm={`Setujui dan terbitkan ${ids.length} rapor rombel ${classCode}? PDF dibuat untuk setiap rapor dan siswa/wali diberi tahu. Proses bisa memakan waktu sekitar satu detik per rapor.`}
+      confirm={`Setujui dan terbitkan ${ids.length} rapor kelas ${classCode}? PDF dibuat untuk setiap rapor dan siswa/wali diberi tahu. Proses bisa memakan waktu sekitar satu detik per rapor.`}
       confirmLabel="Ya, setujui semua"
       onConfirm={() => start(async () => {
         setError(null);

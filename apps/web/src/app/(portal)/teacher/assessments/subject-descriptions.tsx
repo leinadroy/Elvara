@@ -16,7 +16,7 @@ export async function SubjectDescriptions({ assignmentId }: { assignmentId: stri
     apiGet<LearningOutcomeOption[]>(`/report-cards/subject-outcomes?teachingAssignmentId=${encodeURIComponent(assignmentId)}`),
   ]);
   if (!result.ok) return <ApiErrorState status={result.status} error={result.error} />;
-  if (!result.data.length) return <EmptyState title="Belum ada siswa dalam rombel ini" />;
+  if (!result.data.length) return <EmptyState title="Belum ada siswa dalam kelas ini" />;
   return <div className="grid gap-2">
     {result.data.map((student) => {
       const { highestAchievement, needsImprovement } = student.description ?? {};

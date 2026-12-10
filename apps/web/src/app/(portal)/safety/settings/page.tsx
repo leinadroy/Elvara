@@ -16,7 +16,7 @@ async function Content() {
 export default function SafetySettingsPage() {
   return (
     <>
-      <PageHeader title="Pengaturan keselamatan" description="SOS dan nomor bantuan sekolah. Admin tidak membaca laporan, kasus, kunjungan UKS, atau catatan konseling." />
+      <PageHeader title="Pengaturan keselamatan" description="SOS dan nomor bantuan sekolah. Admin tidak membaca laporan, kasus, kunjungan ruang kesehatan, atau catatan konseling." />
       <Suspense fallback={<LoadingBlock rows={3} />}><Content /></Suspense>
     </>
   );

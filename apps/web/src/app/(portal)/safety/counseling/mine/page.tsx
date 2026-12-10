@@ -43,7 +43,7 @@ async function Content() {
 export default function MyCounselingPage() {
   return (
     <>
-      <PageHeader title="Konseling" description="Minta sesi dengan konselor BK. Isi sesi tidak dibagikan ke pihak lain." />
+      <PageHeader title="Konseling" description="Minta sesi dengan guru bimbingan konseling. Isi sesi tidak dibagikan ke pihak lain." />
       <Suspense fallback={<LoadingBlock rows={4} />}><Content /></Suspense>
     </>
   );

@@ -17,12 +17,12 @@ async function Content() {
   return (
     <div className="flex flex-col gap-4">
       {coordinator && options?.ok && (
-        <Section title="Buat ekskul" description="Ekskul dibuat untuk tahun ajaran aktif dengan status draf. Buka pendaftaran dari halaman ekskulnya.">
+        <Section title="Buat ekstrakurikuler" description="Ekstrakurikuler dibuat untuk tahun ajaran aktif dengan status draf. Buka pendaftaran dari halaman ekstrakurikulernya.">
           <ExtracurricularForm rooms={options.data.rooms.map((r) => ({ value: r.id, label: `${r.code} · ${r.name}` }))} />
         </Section>
       )}
       {!res.data.length ? (
-        <EmptyState title={coordinator ? "Belum ada ekskul tahun ajaran ini" : "Anda belum ditugaskan sebagai pembina"} description={coordinator ? "Buat ekskul lewat form di atas, lalu buka pendaftarannya." : undefined} />
+        <EmptyState title={coordinator ? "Belum ada ekstrakurikuler tahun ajaran ini" : "Anda belum ditugaskan sebagai pembina"} description={coordinator ? "Buat ekstrakurikuler lewat form di atas, lalu buka pendaftarannya." : undefined} />
       ) : (
         <ul className="grid gap-3 md:grid-cols-2">
           {res.data.map((x) => (
@@ -47,7 +47,7 @@ async function Content() {
 export default function ExtracurricularsPage() {
   return (
     <>
-      <PageHeader title="Ekstrakurikuler" description="Kelola ekskul, pendaftar, dan kehadiran latihan." />
+      <PageHeader title="Ekstrakurikuler" description="Kelola ekstrakurikuler, pendaftar, dan kehadiran latihan." />
       <Suspense fallback={<LoadingBlock rows={6} />}><Content /></Suspense>
     </>
   );

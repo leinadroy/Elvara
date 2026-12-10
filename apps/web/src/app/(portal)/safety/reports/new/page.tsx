@@ -18,7 +18,7 @@ async function Content() {
 export default function NewReportPage() {
   return (
     <>
-      <PageHeader title="Laporkan sesuatu" description="Ceritakan dengan kata-kata sendiri. Konselor BK membacanya dan membalas lewat aplikasi." back={{ href: "/safety/help", label: "Bantuan" }} />
+      <PageHeader title="Laporkan sesuatu" description="Ceritakan dengan kata-kata sendiri. Guru bimbingan konseling membacanya dan membalas lewat aplikasi." back={{ href: "/safety/help", label: "Bantuan" }} />
       <Suspense fallback={<LoadingBlock rows={6} />}><Content /></Suspense>
     </>
   );

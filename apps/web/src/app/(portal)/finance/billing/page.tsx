@@ -16,7 +16,7 @@ async function Content() {
   const transportItems = items.ok ? items.data.filter((i) => i.category === "TRANSPORT" && i.isActive) : [];
   return (
     <div className="flex flex-col gap-4">
-      <Section title="Tagihan massal" description="Sasaran: siswa aktif yang terdaftar di rombel tahun ajaran dan tingkat rencana pada periode itu.">
+      <Section title="Tagihan massal" description="Sasaran: siswa aktif yang terdaftar di kelas tahun ajaran dan tingkat rencana pada periode itu.">
         <BillingWizard plans={plans.data.map((p) => ({ id: p.id, name: `${p.name} (${p.academicYear.name})`, frequency: p.frequency, amount: p.amount }))} />
       </Section>
       <Section id="antar-jemput" title="Tagihan antar-jemput" description="Per bulan dari pendaftaran antar-jemput: siswa yang ikut minimal satu hari sekolah di bulan itu ditagih tarif penuh rutenya (pulang-pergi atau satu arah).">

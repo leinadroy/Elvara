@@ -30,7 +30,7 @@ async function Content({ searchParams }: PageProps<"/academics/attendance-recap"
   const sp = flatParams(await searchParams);
   const me = await getMe();
   const classes = await classOptions(me.permissions.includes("attendance:read") && me.permissions.includes("classes:read"));
-  if (!classes.length) return <EmptyState title="Tidak ada rombel untuk direkap" description="Rekap tersedia bagi wali kelas (rombel binaan) dan pimpinan/kurikulum." />;
+  if (!classes.length) return <EmptyState title="Tidak ada kelas untuk direkap" description="Rekap tersedia bagi wali kelas (kelas binaan) dan pimpinan/kurikulum." />;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
   const classGroupId = classes.some((c) => c.value === sp.classGroupId) ? sp.classGroupId! : classes[0]!.value;
   const to = sp.to ?? today;
@@ -41,7 +41,7 @@ async function Content({ searchParams }: PageProps<"/academics/attendance-recap"
       <Picker
         action={BASE}
         fields={[
-          { name: "classGroupId", label: "Rombel", value: classGroupId, options: classes },
+          { name: "classGroupId", label: "Kelas", value: classGroupId, options: classes },
           { name: "from", label: "Dari", value: from, options: [], type: "date" },
           { name: "to", label: "Sampai", value: to, options: [], type: "date" },
         ]}
@@ -99,7 +99,7 @@ async function Content({ searchParams }: PageProps<"/academics/attendance-recap"
 export default function AttendanceRecapPage(props: PageProps<"/academics/attendance-recap">) {
   return (
     <>
-      <PageHeader title="Rekap absensi" description="Rekap per siswa untuk satu rombel dan periode." />
+      <PageHeader title="Rekap absensi" description="Rekap per siswa untuk satu kelas dan periode." />
       <Suspense fallback={<LoadingBlock rows={6} />}>
         <Content {...props} />
       </Suspense>

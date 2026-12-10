@@ -7,7 +7,7 @@ import { getAcademicOptions, getClasses } from "@/lib/academics";
 import { flatParams, getMe } from "@/lib/api-server";
 import { ClassesTable, NewClassForm } from "./classes-table";
 
-export const metadata: Metadata = { title: "Rombel" };
+export const metadata: Metadata = { title: "Kelas" };
 const BASE = "/academics/classes";
 
 const SORTS: Record<string, (a: ClassGroupListItem, b: ClassGroupListItem) => number> = {
@@ -20,7 +20,7 @@ const SORTS: Record<string, (a: ClassGroupListItem, b: ClassGroupListItem) => nu
 async function Content({ searchParams }: PageProps<"/academics/classes">) {
   const sp = flatParams(await searchParams);
   const [me, options] = await Promise.all([getMe(), getAcademicOptions()]);
-  if (!options?.academicYear) return <EmptyState title="Belum ada tahun ajaran aktif" description="Aktifkan tahun ajaran di menu Tahun ajaran sebelum membuat rombel." />;
+  if (!options?.academicYear) return <EmptyState title="Belum ada tahun ajaran aktif" description="Aktifkan tahun ajaran di menu Tahun ajaran sebelum membuat kelas." />;
   let rows = await getClasses(options.academicYear.id);
   const q = sp.q?.trim().toLowerCase();
   if (q) rows = rows.filter((r) => r.code.toLowerCase().includes(q) || r.homeroom?.fullName.toLowerCase().includes(q));
@@ -36,16 +36,16 @@ async function Content({ searchParams }: PageProps<"/academics/classes">) {
       <ListToolbar
         basePath={BASE}
         searchParams={{ q: sp.q, grade: sp.grade, homeroom: sp.homeroom }}
-        searchLabel="Cari kode rombel atau wali kelas"
+        searchLabel="Cari kode kelas atau wali kelas"
         filters={[
           { name: "grade", label: "Tingkat", allLabel: "Semua tingkat", options: options.gradeLevels.map((g) => ({ value: g.id, label: g.name })) },
           { name: "homeroom", label: "Wali kelas", allLabel: "Semua", options: [{ value: "none", label: "Belum ada wali kelas" }] },
         ]}
       />
-      {rows.length ? <ClassesTable data={rows} searchParams={sp} /> : <EmptyState title="Tidak ada rombel" description={q || sp.grade ? "Ubah pencarian atau filter." : "Tambahkan rombel pertama di bawah."} />}
+      {rows.length ? <ClassesTable data={rows} searchParams={sp} /> : <EmptyState title="Tidak ada kelas" description={q || sp.grade ? "Ubah pencarian atau filter." : "Tambahkan kelas pertama di bawah."} />}
       {me.permissions.includes("classes:manage") && (
         <section className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
-          <h2 className="font-semibold">Rombel baru</h2>
+          <h2 className="font-semibold">Kelas baru</h2>
           {options.gradeLevels.length ? (
             <NewClassForm
               academicYearId={options.academicYear.id}
@@ -65,7 +65,7 @@ async function Content({ searchParams }: PageProps<"/academics/classes">) {
 export default function ClassesPage(props: PageProps<"/academics/classes">) {
   return (
     <>
-      <PageHeader title="Rombel" description="Rombongan belajar, wali kelas, dan penempatan siswa." />
+      <PageHeader title="Kelas" description="Daftar kelas, wali kelas, dan penempatan siswa." />
       <Suspense fallback={<LoadingBlock rows={6} />}>
         <Content {...props} />
       </Suspense>

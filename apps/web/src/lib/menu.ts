@@ -1,7 +1,7 @@
 import type { Me, Permission, RoleKey } from "@smart-school/contracts";
 import { homeFor } from "./areas";
 
-export type MenuGroup = "Utama" | "Kelas & absensi" | "Akademik" | "Keamanan" | "Kantin & antar-jemput" | "Keselamatan & UKS" | "Keuangan" | "Layanan" | "Data induk" | "Sekolah" | "Pesan" | "Sistem" | "Akun saya";
+export type MenuGroup = "Utama" | "Kelas & absensi" | "Akademik" | "Keamanan" | "Kantin & antar-jemput" | "Keselamatan & kesehatan" | "Keuangan" | "Layanan" | "Data induk" | "Sekolah" | "Pesan" | "Sistem" | "Akun saya";
 
 type MenuDef = {
   href: string;
@@ -40,12 +40,12 @@ const MENU: MenuDef[] = [
   { href: "/staff/leave", label: "Cuti dan izin", group: "Utama", icon: "calendar", roles: ["STAFF", "TEACHER", "CURRICULUM", "SECURITY", "COUNSELOR", "HEALTH"], needsPerson: true, keywords: "cuti izin sakit dinas saldo" },
   { href: "/teacher/attendance", label: "Absensi hari ini", group: "Kelas & absensi", icon: "attendance", permission: "attendance:take", keywords: "absen presensi kelas jadwal mengajar" },
   { href: "/teacher/assessments", label: "Penilaian", group: "Akademik", icon: "chart", roles: ["TEACHER"], keywords: "nilai penilaian draf kelas mapel" },
-  { href: "/teacher/reports", label: "Rapor rombel", group: "Akademik", icon: "chart", roles: ["TEACHER"] },
+  { href: "/teacher/reports", label: "Rapor kelas", group: "Akademik", icon: "chart", roles: ["TEACHER"] },
   { href: "/teacher/attendance/corrections", label: "Koreksi absensi", group: "Kelas & absensi", icon: "inbox", anyPermission: ["attendance:take", "attendance:manage"], keywords: "koreksi wali kelas" },
   { href: "/academics/attendance-recap", label: "Rekap absensi", group: "Kelas & absensi", icon: "chart", anyPermission: ["attendance:read", "attendance:take"], keywords: "rekap persentase kehadiran" },
   { href: "/academics/calendar", label: "Kalender akademik", group: "Akademik", icon: "calendar", permission: "classes:read", keywords: "agenda ujian libur rapor semester" },
   { href: "/academics/calendar", label: "Kalender akademik", group: "Utama", icon: "calendar", roles: ["TEACHER", "STAFF", "STUDENT", "GUARDIAN"], keywords: "agenda ujian libur rapor semester" },
-  { href: "/academics/classes", label: "Rombel", group: "Akademik", icon: "classes", permission: "classes:read", keywords: "kelas rombongan belajar wali kelas penempatan" },
+  { href: "/academics/classes", label: "Kelas", group: "Akademik", icon: "classes", permission: "classes:read", keywords: "kelas rombongan belajar wali kelas penempatan" },
   { href: "/academics/timetable", label: "Jadwal pelajaran", group: "Akademik", icon: "timetable", permission: "classes:read", keywords: "jadwal benturan terbit" },
   { href: "/academics/substitutes", label: "Guru pengganti", group: "Akademik", icon: "timetable", permission: "curriculum:manage", keywords: "cuti guru pengganti perubahan jadwal tiadakan" },
   { href: "/academics/grading", label: "Skema nilai", group: "Akademik", icon: "chart", permission: "grading:read", keywords: "bobot komponen nilai kktp capaian pembelajaran rapor" },
@@ -53,8 +53,8 @@ const MENU: MenuDef[] = [
   { href: "/academics/report-progress", label: "Progres rapor", group: "Akademik", icon: "chart", permission: "grading:read", keywords: "rapor rombel kelengkapan baca" },
   { href: "/academics/report-review", label: "Peninjauan rapor", group: "Akademik", icon: "chart", permission: "report-cards:approve" },
   { href: "/academics/setup", label: "Pengaturan akademik", group: "Akademik", icon: "settings", permission: "classes:read", keywords: "tingkat program jurusan mapel mata pelajaran jam pelajaran penugasan guru" },
-  { href: "/student/extracurriculars", label: "Ekskul saya", group: "Utama", icon: "trophy", roles: ["STUDENT"], keywords: "ekstrakurikuler klub daftar" },
-  { href: "/guardian/extracurriculars", label: "Ekskul anak", group: "Utama", icon: "trophy", roles: ["GUARDIAN"], keywords: "ekstrakurikuler klub" },
+  { href: "/student/extracurriculars", label: "Ekstrakurikuler saya", group: "Utama", icon: "trophy", roles: ["STUDENT"], keywords: "ekstrakurikuler klub daftar" },
+  { href: "/guardian/extracurriculars", label: "Ekstrakurikuler anak", group: "Utama", icon: "trophy", roles: ["GUARDIAN"], keywords: "ekstrakurikuler klub" },
   { href: "/security/visits", label: "Tamu di pos", group: "Keamanan", icon: "visitor", permission: "security:operate", keywords: "tamu check-in check-out badge pengunjung satpam" },
   { href: "/security/exit-permits", label: "Pelepasan siswa", group: "Keamanan", icon: "exit", permission: "security:operate", keywords: "izin keluar jemput penjemput pulang awal satpam" },
   { href: "/security/incidents", label: "Insiden keamanan", group: "Keamanan", icon: "alert", anyPermission: ["security-incidents:report", "security-incidents:read", "security-incidents:manage"], keywords: "insiden kejadian lapor pencurian perkelahian penyusup kerusakan darurat" },
@@ -108,14 +108,14 @@ const MENU: MenuDef[] = [
   { href: "/finance/reports", label: "Laporan keuangan", group: "Keuangan", icon: "chart", permission: "finance:read", keywords: "laporan piutang umur tagihan penerimaan" },
   { href: "/finance/catalog", label: "Jenis & rencana biaya", group: "Keuangan", icon: "package", permission: "finance:read", keywords: "jenis biaya tarif spp rencana" },
   { href: "/finance/settings", label: "Pengaturan keuangan", group: "Keuangan", icon: "settings", permission: "finance:read", keywords: "rekening sekolah pengingat tutup periode bulan" },
-  { href: "/safety/triage", label: "Antrean triase", group: "Keselamatan & UKS", icon: "inbox", permission: "safety:triage", keywords: "laporan keselamatan baru triase urgensi" },
-  { href: "/safety/cases", label: "Kasus keselamatan", group: "Keselamatan & UKS", icon: "folder", roles: ["COUNSELOR", "MANAGEMENT", "CURRICULUM", "TEACHER", "STAFF", "SECURITY", "HEALTH"], needsPerson: true, keywords: "kasus tim tugas catatan penanganan" },
-  { href: "/safety/emergencies", label: "SOS", group: "Keselamatan & UKS", icon: "alert", permission: "sos:respond", keywords: "sos darurat bantuan akui menuju lokasi" },
-  { href: "/safety/counseling", label: "Antrean konseling", group: "Keselamatan & UKS", icon: "counsel", permission: "counseling:manage", keywords: "permintaan konseling jadwalkan tolak" },
-  { href: "/safety/counseling/appointments", label: "Janji konseling", group: "Keselamatan & UKS", icon: "calendar", permission: "counseling:manage", keywords: "jadwal sesi catatan konseling" },
-  { href: "/safety/oversight", label: "Pengawasan keselamatan", group: "Keselamatan & UKS", icon: "shield", permission: "safety:oversee", keywords: "kasus akses darurat eskalasi kepala sekolah" },
-  { href: "/safety/analytics", label: "Ringkasan keselamatan", group: "Keselamatan & UKS", icon: "chart", anyPermission: ["safety:oversee", "safety:triage"], keywords: "agregat statistik laporan kasus sos uks konseling" },
-  { href: "/health/visits", label: "Kunjungan UKS", group: "Keselamatan & UKS", icon: "heart", permission: "health:record", keywords: "uks sakit cedera dipulangkan rujuk" },
+  { href: "/safety/triage", label: "Antrean laporan", group: "Keselamatan & kesehatan", icon: "inbox", permission: "safety:triage", keywords: "laporan keselamatan baru triase urgensi" },
+  { href: "/safety/cases", label: "Kasus keselamatan", group: "Keselamatan & kesehatan", icon: "folder", roles: ["COUNSELOR", "MANAGEMENT", "CURRICULUM", "TEACHER", "STAFF", "SECURITY", "HEALTH"], needsPerson: true, keywords: "kasus tim tugas catatan penanganan" },
+  { href: "/safety/emergencies", label: "SOS", group: "Keselamatan & kesehatan", icon: "alert", permission: "sos:respond", keywords: "sos darurat bantuan akui menuju lokasi" },
+  { href: "/safety/counseling", label: "Antrean konseling", group: "Keselamatan & kesehatan", icon: "counsel", permission: "counseling:manage", keywords: "permintaan konseling jadwalkan tolak" },
+  { href: "/safety/counseling/appointments", label: "Janji konseling", group: "Keselamatan & kesehatan", icon: "calendar", permission: "counseling:manage", keywords: "jadwal sesi catatan konseling" },
+  { href: "/safety/oversight", label: "Pengawasan keselamatan", group: "Keselamatan & kesehatan", icon: "shield", permission: "safety:oversee", keywords: "kasus akses darurat eskalasi kepala sekolah" },
+  { href: "/safety/analytics", label: "Ringkasan keselamatan", group: "Keselamatan & kesehatan", icon: "chart", anyPermission: ["safety:oversee", "safety:triage"], keywords: "agregat statistik laporan kasus sos uks konseling" },
+  { href: "/health/visits", label: "Kunjungan ruang kesehatan", group: "Keselamatan & kesehatan", icon: "heart", permission: "health:record", keywords: "uks sakit cedera dipulangkan rujuk" },
   { href: "/library", label: "Katalog perpustakaan", group: "Layanan", icon: "book", keywords: "buku pustaka cari judul pengarang isbn" },
   { href: "/library/my", label: "Pinjaman buku saya", group: "Layanan", icon: "book", roles: ["STUDENT", "TEACHER", "STAFF", "CURRICULUM"], needsPerson: true, keywords: "pinjam buku jatuh tempo denda" },
   { href: "/library/digital", label: "Materi digital", group: "Layanan", icon: "book", keywords: "ebook modul unduh pdf bacaan digital" },

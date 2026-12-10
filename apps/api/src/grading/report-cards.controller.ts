@@ -335,7 +335,7 @@ export class ReportCardsController {
       await tx.$queryRaw`SELECT id FROM report_card WHERE id = ${report.id}::uuid FOR UPDATE`;
       const preview = await this.buildPreview(auth, input, tx, input.studentId);
       const student = preview.students[0];
-      if (!student) throw new NotFoundException('Siswa tidak ditemukan dalam rombel.');
+      if (!student) throw new NotFoundException('Siswa tidak ditemukan dalam kelas.');
       if (!student.ready) throw conflict('Lengkapi nilai dan deskripsi capaian sebelum mengajukan rapor.');
       const updated = await tx.reportCard.updateMany({
         where: { id: report.id, status: { in: ['DRAFT', 'RETURNED'] } },
@@ -377,7 +377,7 @@ export class ReportCardsController {
         studentId: student.studentId, fullName: student.fullName,
         reason: student.status === 'SUBMITTED' ? 'Sudah diajukan.' : student.status === 'PUBLISHED' ? 'Sudah terbit.' : 'Belum lengkap.',
       }));
-      if (wanted) for (const id of wanted) if (!rows.some((row) => row.studentId === id)) skipped.push({ studentId: id, fullName: '', reason: 'Siswa tidak ada di rombel ini.' });
+      if (wanted) for (const id of wanted) if (!rows.some((row) => row.studentId === id)) skipped.push({ studentId: id, fullName: '', reason: 'Siswa tidak ada di kelas ini.' });
       return { submitted: ids.length, skipped };
     }, { timeout: 30000 });
   }
@@ -467,7 +467,7 @@ export class ReportCardsController {
         where: { studentId: input.studentId, classGroupId: assignment.classGroupId, ...activeOn(date) },
         select: { id: true },
       });
-      if (!enrollment) throw new NotFoundException('Siswa tidak ditemukan dalam rombel penugasan.');
+      if (!enrollment) throw new NotFoundException('Siswa tidak ditemukan dalam kelas penugasan.');
       const report = await tx.reportCard.upsert({
         where: { studentId_termId: { studentId: input.studentId, termId: assignment.termId } },
         update: {},
@@ -477,7 +477,7 @@ export class ReportCardsController {
         SELECT status FROM report_card WHERE id = ${report.id}::uuid FOR UPDATE
       `;
       if (report.schoolId !== auth.schoolId || report.classGroupId !== assignment.classGroupId
-        || !locked || (locked.status !== 'DRAFT' && locked.status !== 'RETURNED')) throw conflict('Deskripsi rapor tidak dapat diubah pada status atau rombel ini.');
+        || !locked || (locked.status !== 'DRAFT' && locked.status !== 'RETURNED')) throw conflict('Deskripsi rapor tidak dapat diubah pada status atau kelas ini.');
       const data = { highestAchievement: input.highestAchievement, needsImprovement: input.needsImprovement, updatedById: auth.userId };
       return tx.reportCardSubject.upsert({
         where: { reportCardId_subjectId: { reportCardId: report.id, subjectId: assignment.subjectId } },
@@ -518,7 +518,7 @@ export class ReportCardsController {
   }
 
   private async buildPreview(auth: AuthContext, query: z.infer<typeof PreviewQuery>, db: Prisma.TransactionClient, studentId?: string, reviewer = false) {
-    if (!reviewer && !auth.personId) throw new NotFoundException('Rombel binaan tidak ditemukan.');
+    if (!reviewer && !auth.personId) throw new NotFoundException('Kelas binaan tidak ditemukan.');
     const school = await db.school.findUniqueOrThrow({ where: { id: auth.schoolId }, select: { timezone: true, name: true, npsn: true, address: true } });
     const today = todayIn(school.timezone);
     const now = toDbDate(today);
@@ -532,12 +532,12 @@ export class ReportCardsController {
       },
       select: { id: true, code: true, academicYearId: true },
     });
-    if (!group) throw new NotFoundException('Rombel binaan tidak ditemukan.');
+    if (!group) throw new NotFoundException('Kelas binaan tidak ditemukan.');
     const term = await db.term.findFirst({
       where: { id: query.termId, academicYearId: group.academicYearId, startDate: { lte: now } },
       select: { id: true, name: true, startDate: true, endDate: true },
     });
-    if (!term) throw new NotFoundException('Semester tidak tersedia untuk rombel ini.');
+    if (!term) throw new NotFoundException('Semester tidak tersedia untuk kelas ini.');
 
     const rosterDate = now > term.endDate ? fromDbDate(term.endDate) : today;
     const [roster, assignments, reports] = await Promise.all([

@@ -94,7 +94,7 @@ export function SubjectForm({ row }: { row?: SubjectView }) {
       method={row ? "PUT" : "POST"}
       path={row ? `/subjects/${row.id}` : "/subjects"}
       schema={SubjectSchema}
-      submitLabel={row ? "Simpan" : "Tambah mapel"}
+      submitLabel={row ? "Simpan" : "Tambah mata pelajaran"}
       resetOnSuccess={!row}
       onSuccess={close}
       fields={(e) => (
@@ -208,7 +208,7 @@ export function AssignmentForm({ termId, classes, subjects, teachers, fixedClass
       className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5"
       fields={(e) => (
         <>
-          {!fixedClassId && <SelectField name="classGroupId" label="Rombel" required placeholder="Pilih…" options={classes} errors={e} />}
+          {!fixedClassId && <SelectField name="classGroupId" label="Kelas" required placeholder="Pilih…" options={classes} errors={e} />}
           <SelectField name="subjectId" label="Mata pelajaran" required placeholder="Pilih…" options={subjects} errors={e} />
           <SelectField name="employeeId" label="Guru" required placeholder="Pilih…" options={teachers} errors={e} />
           <SelectField name="teachingRole" label="Peran" defaultValue="MAIN" options={ROLE_OPTIONS} errors={e} />

@@ -67,7 +67,7 @@ function UngradedSubmissions({ activityId, data }: { activityId: string; data: S
   const done = data.roster.filter((s) => byStudent.has(s.studentId)).length;
   return <div className="grid gap-3">
     <p className="text-sm text-muted-foreground">Kegiatan tanpa nilai · {done}/{data.roster.length} siswa sudah mengumpulkan.</p>
-    {!data.roster.length && <EmptyState title="Belum ada siswa dalam rombel ini" />}
+    {!data.roster.length && <EmptyState title="Belum ada siswa dalam kelas ini" />}
     {data.roster.map((student) => <section key={student.studentId} className="grid gap-2 rounded-lg border bg-card p-4 text-sm">
       <h3 className="font-medium">{student.fullName} <span className="font-normal text-muted-foreground">· NIS {student.nis}</span></h3>
       <SubmissionBody activityId={activityId} submission={byStudent.get(student.studentId)} />

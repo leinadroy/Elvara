@@ -35,7 +35,7 @@ async function Content({ searchParams }: PageProps<"/security/access-cards">) {
           <label className="flex flex-col gap-1"><span className="font-medium">Jenis</span>
             <select name="kind" defaultValue={kind} className={sel}><option value="STUDENT">Siswa</option><option value="EMPLOYEE">Pegawai</option></select>
           </label>
-          <label className="flex flex-col gap-1"><span className="font-medium">Rombel (siswa)</span>
+          <label className="flex flex-col gap-1"><span className="font-medium">Kelas (siswa)</span>
             <select name="classGroupId" defaultValue={sp.classGroupId ?? ""} className={sel}><option value="">Semua</option>{classOpts.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select>
           </label>
           <label className="flex flex-col gap-1"><span className="font-medium">Kartu</span>
@@ -50,12 +50,12 @@ async function Content({ searchParams }: PageProps<"/security/access-cards">) {
         {!res.ok ? (
           <ApiErrorState status={res.status} error={res.error} />
         ) : !res.data.items.length ? (
-          <EmptyState title="Tidak ada data" description="Ubah filter, atau terbitkan kartu untuk rombel atau pegawai." />
+          <EmptyState title="Tidak ada data" description="Ubah filter, atau terbitkan kartu untuk kelas atau pegawai." />
         ) : (
           <>
             <div className="overflow-x-auto rounded-lg border bg-card">
               <table className="w-full min-w-[640px] text-sm">
-                <thead><tr className="border-b text-left text-xs text-muted-foreground"><th className="px-3 py-2 font-medium">Nama</th><th className="px-3 py-2 font-medium">{kind === "STUDENT" ? "Rombel" : "Jabatan"}</th><th className="px-3 py-2 font-medium">Kartu</th><th className="px-3 py-2 font-medium">Terbit</th><th className="px-3 py-2" /></tr></thead>
+                <thead><tr className="border-b text-left text-xs text-muted-foreground"><th className="px-3 py-2 font-medium">Nama</th><th className="px-3 py-2 font-medium">{kind === "STUDENT" ? "Kelas" : "Jabatan"}</th><th className="px-3 py-2 font-medium">Kartu</th><th className="px-3 py-2 font-medium">Terbit</th><th className="px-3 py-2" /></tr></thead>
                 <tbody className="divide-y">
                   {res.data.items.map((r) => {
                     const active = r.card?.status === "ACTIVE";
@@ -93,7 +93,7 @@ async function Content({ searchParams }: PageProps<"/security/access-cards">) {
 export default function AccessCardsPage(props: PageProps<"/security/access-cards">) {
   return (
     <>
-      <PageHeader title="Kartu akses" description="Kartu QR untuk siswa dan pegawai aktif: terbitkan per rombel atau semua pegawai, cabut, dan cetak. Kartu pemilik yang tidak aktif dicabut otomatis." />
+      <PageHeader title="Kartu akses" description="Kartu QR untuk siswa dan pegawai aktif: terbitkan per kelas atau semua pegawai, cabut, dan cetak. Kartu pemilik yang tidak aktif dicabut otomatis." />
       <Suspense fallback={<LoadingBlock rows={8} />}><Content {...props} /></Suspense>
     </>
   );
