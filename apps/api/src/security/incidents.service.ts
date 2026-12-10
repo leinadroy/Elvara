@@ -215,7 +215,7 @@ export class IncidentsService {
     const [item] = await this.items([r], auth, c);
     const restricted = item.restricted;
     const today = todayIn(await schoolTz(this.prisma, auth.schoolId));
-    const [events, parties, attachments, ticket] = await Promise.all([
+    const [events, parties, attachments, ticket, alarm] = await Promise.all([
       this.prisma.securityIncidentEvent.findMany({ where: { incidentId: id }, orderBy: { occurredAt: 'asc' } }),
       restricted ? null : this.prisma.securityIncidentParty.findMany({
         where: { incidentId: id },
@@ -228,6 +228,7 @@ export class IncidentsService {
       }),
       restricted ? null : this.prisma.securityIncidentAttachment.findMany({ where: { incidentId: id }, orderBy: { createdAt: 'asc' } }),
       r.maintenanceTicketId ? this.prisma.maintenanceTicket.findUnique({ where: { id: r.maintenanceTicketId }, select: { id: true, ticketNo: true, status: true } }) : null,
+      this.prisma.securitySignal.findUnique({ where: { incidentId: id }, select: { id: true, kind: true, occurredAt: true } }),
     ]);
     const name = await this.names([...events.map((e) => e.actorId), ...(attachments ?? []).map((a) => a.uploadedById), ...(parties ?? []).map((p) => p.guardiansNotifiedById)]);
     const guardianCounts = new Map<string, number>();
@@ -274,6 +275,7 @@ export class IncidentsService {
         at: e.occurredAt.toISOString(),
       })),
       maintenanceTicket: ticket,
+      alarm: alarm ? { id: alarm.id, kind: alarm.kind, occurredAt: alarm.occurredAt.toISOString() } : null,
       can: {
         note: open && (c.manage || handler || (reporter && auth.permissions.has('security-incidents:report'))),
         triage: c.manage && open,
@@ -283,6 +285,7 @@ export class IncidentsService {
         parties: open && !restricted && editor,
         attachments: open && !restricted && editor,
         ticket: open && !r.maintenanceTicketId && (c.manage || handler),
+        footage: !restricted && (auth.permissions.has('footage:request') || handler),
       },
     };
   }

@@ -2,7 +2,7 @@
 
 Rincian kebutuhan tahap **R4c** untuk Elvara School Ecosystem: titik akses di gerbang, kartu akses siswa dan pegawai, catatan masuk-keluar, perangkat pembaca, alarm, dan referensi CCTV. Dokumen ini melanjutkan [PRD R4a](prd-r4a.md), [PRD R4b](prd-r4b.md), dan [PRD R4d](prd-r4d.md). Dasar rancangan: modul [keamanan kampus](campus_security_access_control.md) bagian 3–5, 9–15, serta `architecture_blueprint/06_database_domain_tables.md` (`access_point`, `access_device`, `credential`, `access_event`, `security_signal`) dan `03_topology.md` (adaptor integrasi di NestJS; video CCTV tetap di sistem CCTV).
 
-- **Status:** R4c-1 (E49–E52, E55) dibangun 10 Desember 2026 dengan default D19 di bagian 3 (ADR 0015). R4c-2 (alarm dan CCTV, E53–E54) belum dibangun.
+- **Status:** R4c-1 (E49–E52, E55) dibangun 10 Desember 2026 dengan default D19 di bagian 3 (ADR 0015). R4c-2 (alarm dan CCTV, E53–E54, dan tambahan beranda/laporan E55) dibangun 10 Desember 2026 (ADR 0016).
 - **Tanggal:** 10 Desember 2026
 - **Syarat mulai:** R4a, R4b, dan R4d selesai (sudah). Pilihan perangkat sekolah (D7) belum ada, jadi R4c memakai default D19: **kartu QR yang dipindai kamera tablet pos**, tanpa membeli perangkat, ditambah API umum agar pembaca kartu atau palang pintu dapat disambungkan kemudian.
 

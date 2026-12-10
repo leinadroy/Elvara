@@ -32,6 +32,9 @@ import { SafetyAnalyticsService } from '../safety/safety-analytics.service.js';
 import { SafetyCasesService } from '../safety/safety-cases.service.js';
 import { SafetyReportsService } from '../safety/safety-reports.service.js';
 import { FinanceService } from '../finance/finance.service.js';
+import { AccessService } from '../security/access.service.js';
+import { AlarmsService } from '../security/alarms.service.js';
+import { CctvService } from '../security/cctv.service.js';
 @ApiTags('Beranda')
 @Controller('dashboard')
 export class DashboardController {
@@ -62,6 +65,9 @@ export class DashboardController {
     private readonly health: HealthService,
     private readonly counseling: CounselingService,
     private readonly safetyAnalytics: SafetyAnalyticsService,
+    private readonly access: AccessService,
+    private readonly alarms: AlarmsService,
+    private readonly cctv: CctvService,
   ) {}
 
   @Get('summary')
@@ -199,7 +205,27 @@ export class DashboardController {
       this.logger.error('Angka beranda R3c gagal dihitung', err as Error);
       out.metricsUnavailable = true;
     }
+    // Angka R4c (PRD R4c FR-55.2): gerbang, alarm, permintaan rekaman.
+    try {
+      metrics.push(...(await this.r4cMetrics(auth)));
+    } catch (err) {
+      this.logger.error('Angka beranda R4c gagal dihitung', err as Error);
+      out.metricsUnavailable = true;
+    }
     out.metrics = metrics;
+    return out;
+  }
+
+  private async r4cMetrics(auth: AuthContext): Promise<DashboardMetric[]> {
+    const role = auth.activeRole;
+    if ((role !== 'ADMIN' && role !== 'MANAGEMENT') || !(auth.permissions.has('access:manage') || auth.permissions.has('access-log:read'))) return [];
+    const [a, openAlarms, f] = await Promise.all([this.access.summary(auth), this.alarms.openCount(auth), this.cctv.pendingCounts(auth)]);
+    const out: DashboardMetric[] = [
+      { key: 'alarms_open', label: 'Alarm belum diakui', value: openAlarms, warn: true, href: '/security/alarms', definition: 'Alarm (bukan uji) yang belum diakui petugas atau admin. Lewat 2 menit diteruskan ke kepala sekolah.', source: 'security_signal' },
+      { key: 'access_devices_offline', label: 'Perangkat gerbang offline', value: a.offlineDevices, warn: true, href: role === 'ADMIN' ? '/security/access-points' : '/security/access-log', definition: 'Perangkat aktif di titik akses aktif yang tidak mengirim sinyal dalam 5 menit terakhir.', source: 'access_device' },
+      { key: 'access_events_today', label: 'Lewat gerbang hari ini', value: a.eventsToday, note: a.deniedToday ? `${a.deniedToday} tidak langsung lolos` : undefined, href: '/security/access-log', definition: 'Event masuk/keluar di semua titik akses sejak pukul 00.00 waktu sekolah.', source: 'access_event' },
+    ];
+    if (auth.permissions.has('footage:approve')) out.push({ key: 'footage_pending', label: 'Permintaan rekaman menunggu', value: f.pendingFootage, note: f.approvedFootage ? `${f.approvedFootage} disetujui belum diamankan` : undefined, warn: true, href: '/security/footage-requests?status=OPEN', definition: 'Permintaan rekaman CCTV yang menunggu persetujuan Anda (bukan ajuan Anda sendiri). Catatan: yang sudah disetujui tetapi belum diamankan admin.', source: 'footage_request' });
     return out;
   }
 

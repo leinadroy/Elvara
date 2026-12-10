@@ -196,6 +196,8 @@ model Building {
   vehicleVisits     VehicleVisit[]
   emergencyRequests EmergencyRequest[] @relation("EmergencyBuilding")
   accessPoints      AccessPoint[]
+  securitySignals   SecuritySignal[]
+  cameras           CameraReference[]
 
   @@unique([schoolId, code])
   @@map("building")
@@ -259,6 +261,7 @@ model Room {
   tickets                MaintenanceTicket[]
   extracurriculars       Extracurricular[]
   securityPost           SecurityPost?
+  cameras                CameraReference[]
   visits                 Visit[]
   incidents              SecurityIncident[]
   counselingAppointments CounselingAppointment[] @relation("CounselingRoom")
@@ -2653,9 +2656,11 @@ model SecurityIncident {
   createdAt               DateTime           @default(now())
   updatedAt               DateTime           @updatedAt
 
-  events      SecurityIncidentEvent[]
-  parties     SecurityIncidentParty[]
-  attachments SecurityIncidentAttachment[]
+  events          SecurityIncidentEvent[]
+  parties         SecurityIncidentParty[]
+  attachments     SecurityIncidentAttachment[]
+  signal          SecuritySignal?
+  footageRequests FootageRequest[]
 
   @@unique([schoolId, incidentNo])
   @@index([schoolId, status, occurredAt])
@@ -2863,6 +2868,8 @@ model AccessPoint {
   devices AccessDevice[]
   events  AccessEvent[]
 
+  signals SecuritySignal[]
+
   @@unique([schoolId, code])
   @@index([schoolId, buildingId])
   @@map("access_point")
@@ -2871,6 +2878,7 @@ model AccessPoint {
 enum AccessDeviceKind {
   CARD_READER
   GATE_BARRIER
+  ALARM_PANEL
   OTHER
 }
 
@@ -2892,7 +2900,8 @@ model AccessDevice {
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
 
-  events AccessEvent[]
+  events  AccessEvent[]
+  signals SecuritySignal[]
 
   @@index([schoolId, accessPointId])
   @@map("access_device")
@@ -3037,6 +3046,136 @@ model AccessAnomaly {
   @@unique([schoolId, dedupeKey])
   @@index([schoolId, resolvedAt])
   @@map("access_anomaly")
+}
+
+// ───────────────────────── R4c-2: alarm, kamera, permintaan rekaman (ADR 0016) ─────────────────────────
+
+enum SecuritySignalKind {
+  FIRE
+  FORCED_DOOR
+  INTRUDER
+  OTHER
+}
+
+enum SecuritySignalSource {
+  DEVICE
+  GUARD
+}
+
+enum SecuritySignalStatus {
+  OPEN
+  ACKNOWLEDGED
+  CLOSED
+}
+
+enum SecuritySignalOutcome {
+  FALSE_ALARM
+  HANDLED
+  INCIDENT
+}
+
+/// Alarm dari perangkat atau petugas. Alarm uji tidak dieskalasi dan tidak dihitung di statistik.
+model SecuritySignal {
+  id               String                 @id @default(uuid()) @db.Uuid
+  schoolId         String                 @db.Uuid
+  kind             SecuritySignalKind
+  buildingId       String                 @db.Uuid
+  building         Building               @relation(fields: [buildingId], references: [id])
+  accessPointId    String?                @db.Uuid
+  accessPoint      AccessPoint?           @relation(fields: [accessPointId], references: [id])
+  deviceId         String?                @db.Uuid
+  device           AccessDevice?          @relation(fields: [deviceId], references: [id])
+  externalEventId  String?
+  source           SecuritySignalSource
+  isTest           Boolean                @default(false)
+  note             String?
+  occurredAt       DateTime
+  receivedAt       DateTime               @default(now())
+  reportedById     String?                @db.Uuid
+  status           SecuritySignalStatus   @default(OPEN)
+  acknowledgedAt   DateTime?
+  acknowledgedById String?                @db.Uuid
+  escalatedAt      DateTime?
+  closedAt         DateTime?
+  closedById       String?                @db.Uuid
+  outcome          SecuritySignalOutcome?
+  closeNote        String?
+  incidentId       String?                @unique @db.Uuid
+  incident         SecurityIncident?      @relation(fields: [incidentId], references: [id])
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
+
+  @@unique([deviceId, externalEventId])
+  @@index([schoolId, status, receivedAt])
+  @@index([schoolId, buildingId, receivedAt])
+  @@map("security_signal")
+}
+
+enum CameraStatus {
+  ACTIVE
+  INACTIVE
+  BROKEN
+}
+
+/// Referensi kamera CCTV. Video tetap di sistem CCTV; `systemRef` hanya untuk admin dan kepala sekolah.
+model CameraReference {
+  id         String           @id @default(uuid()) @db.Uuid
+  schoolId   String           @db.Uuid
+  buildingId String           @db.Uuid
+  building   Building         @relation(fields: [buildingId], references: [id])
+  roomId     String?          @db.Uuid
+  room       Room?            @relation(fields: [roomId], references: [id])
+  name       String
+  coverage   String
+  status     CameraStatus     @default(ACTIVE)
+  operator   String
+  systemRef  String
+  version    Int              @default(1)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+  requests   FootageRequest[]
+
+  @@unique([schoolId, name])
+  @@index([schoolId, buildingId])
+  @@map("camera_reference")
+}
+
+enum FootageRequestStatus {
+  SUBMITTED
+  APPROVED
+  REJECTED
+  SECURED
+  CANCELLED
+}
+
+/// Permintaan rekaman CCTV. Disetujui oleh pemegang `footage:approve` selain pengaju.
+model FootageRequest {
+  id              String               @id @default(uuid()) @db.Uuid
+  schoolId        String               @db.Uuid
+  cameraId        String               @db.Uuid
+  camera          CameraReference      @relation(fields: [cameraId], references: [id])
+  fromAt          DateTime
+  toAt            DateTime
+  reason          String
+  incidentId      String?              @db.Uuid
+  incident        SecurityIncident?    @relation(fields: [incidentId], references: [id])
+  status          FootageRequestStatus @default(SUBMITTED)
+  requestedById   String               @db.Uuid
+  decidedById     String?              @db.Uuid
+  decidedAt       DateTime?
+  decisionNote    String?
+  securedById     String?              @db.Uuid
+  securedAt       DateTime?
+  storageLocation String?
+  cancelledAt     DateTime?
+  cancelReason    String?
+  version         Int                  @default(1)
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  @@index([schoolId, status, createdAt])
+  @@index([cameraId])
+  @@map("footage_request")
 }
 
 // ───────────────────────── R3d-1: kantin dan antar-jemput (ADR 0011) ─────────────────────────

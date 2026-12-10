@@ -190,7 +190,9 @@ export interface IncidentDetail extends IncidentListItem {
   attachments: IncidentAttachmentView[] | null;
   events: IncidentEventView[];
   maintenanceTicket: { id: string; ticketNo: string; status: string } | null;
-  can: { note: boolean; triage: boolean; resolve: boolean; reopen: boolean; referral: boolean; parties: boolean; attachments: boolean; ticket: boolean };
+  /** Alarm asal insiden (R4c-2). */
+  alarm: { id: string; kind: string; occurredAt: string } | null;
+  can: { note: boolean; triage: boolean; resolve: boolean; reopen: boolean; referral: boolean; parties: boolean; attachments: boolean; ticket: boolean; /** Minta rekaman CCTV untuk insiden ini (R4c-2). */ footage: boolean };
 }
 
 // ───────────── Kendaraan dan parkir ─────────────
@@ -332,7 +334,7 @@ export interface ReportFigure {
 }
 
 export interface ReportSection {
-  key: 'visits' | 'permits' | 'vehicles' | 'incidents' | 'response';
+  key: 'visits' | 'permits' | 'vehicles' | 'incidents' | 'response' | 'gates';
   title: string;
   /** Sumber data (FR-8.8). */
   source: string;

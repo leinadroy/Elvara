@@ -1182,6 +1182,29 @@ async function main() {
     await prisma.accessAnomaly.create({ data: { schoolId: school.id, kind: 'CLOCK_SKEW', accessPointId: side.id, buildingId: gB.id, deviceId: reader.id, detail: 'Jam Pembaca kartu samping selisih 185 detik dari server.', dedupeKey: `cs:${reader.id}:${t0}` } });
   }
 
+  // R4c-2 (ADR 0016): kamera, panel alarm, contoh alarm (satu uji), permintaan rekaman.
+  if (!(await prisma.cameraReference.findFirst({ where: { schoolId: school.id } }))) {
+    const tz = school.timezone;
+    const t0 = todayIn(tz);
+    const sha = (v: string) => createHash('sha256').update(v).digest('hex');
+    const [gA, gB] = await Promise.all(['A', 'B'].map((code) => prisma.building.findFirstOrThrow({ where: { schoolId: school.id, code } })));
+    const admin = await prisma.user.findUniqueOrThrow({ where: { email: 'admin@smartschool.test' } });
+    const guard = await prisma.user.findUniqueOrThrow({ where: { email: 'keamanan@smartschool.test' } });
+    const head = await prisma.user.findUniqueOrThrow({ where: { email: 'kepsek@smartschool.test' } });
+    const [cGate] = await Promise.all([
+      prisma.cameraReference.create({ data: { schoolId: school.id, buildingId: gA.id, name: 'CAM-01 Gerbang depan', coverage: 'Gerbang depan dan area antar-jemput', operator: 'Tim sarpras', systemRef: 'NVR1-CH01' } }),
+      prisma.cameraReference.create({ data: { schoolId: school.id, buildingId: gA.id, name: 'CAM-02 Lobi gedung A', coverage: 'Lobi dan meja resepsionis', operator: 'Tim sarpras', systemRef: 'NVR1-CH02' } }),
+      prisma.cameraReference.create({ data: { schoolId: school.id, buildingId: gB.id, name: 'CAM-05 Pintu samping B', coverage: 'Pintu samping dan lorong lantai 1', operator: 'Tim sarpras', systemRef: 'NVR2-CH01', status: 'BROKEN' } }),
+    ]);
+    const side = await prisma.accessPoint.findFirst({ where: { schoolId: school.id, code: 'B-SAMPING' } });
+    const panel = side ? await prisma.accessDevice.create({ data: { schoolId: school.id, accessPointId: side.id, name: 'Panel alarm gedung B', kind: 'ALARM_PANEL', deviceRef: 'CONTOH-ALARM', secretHash: sha(randomBytes(32).toString('base64url')) } }) : null;
+    const y = addDays(t0, -1);
+    const at = (d: string, t: string) => atTimeIn(d, t, tz);
+    await prisma.securitySignal.create({ data: { schoolId: school.id, kind: 'FORCED_DOOR', buildingId: gB.id, accessPointId: side?.id, deviceId: panel?.id, externalEventId: panel ? 'seed-alarm-1' : null, source: 'DEVICE', note: 'Pintu samping terbuka di luar jam.', occurredAt: at(y, '19:12'), receivedAt: at(y, '19:12'), status: 'CLOSED', acknowledgedAt: at(y, '19:13'), acknowledgedById: guard.id, closedAt: at(y, '19:25'), closedById: guard.id, outcome: 'FALSE_ALARM', closeNote: 'Pintu tidak terkunci rapat tertiup angin; sudah dikunci.' } });
+    await prisma.securitySignal.create({ data: { schoolId: school.id, kind: 'FIRE', buildingId: gA.id, source: 'GUARD', isTest: true, note: 'Uji rutin bulanan.', occurredAt: at(t0, '07:30'), receivedAt: at(t0, '07:30'), reportedById: admin.id, status: 'CLOSED', acknowledgedAt: at(t0, '07:31'), acknowledgedById: admin.id, closedAt: at(t0, '07:35'), closedById: admin.id, outcome: 'HANDLED', closeNote: 'Uji selesai, sirene berbunyi normal.' } });
+    await prisma.footageRequest.create({ data: { schoolId: school.id, cameraId: cGate.id, fromAt: at(y, '15:00'), toAt: at(y, '15:30'), reason: 'Memastikan kendaraan yang menyerempet pagar saat jam pulang.', requestedById: head.id } });
+  }
+
   console.log(`Seed selesai: ${school.name}. Akun contoh memakai kata sandi dari prisma/seed.ts (DEV_PASSWORD).`);
 }
 

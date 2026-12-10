@@ -1,4 +1,6 @@
 import {
+  Cctv,
+  Film,
   ReceiptText,
   Wallet,
   Baby,
@@ -73,6 +75,8 @@ export const MENU_ICONS: Record<MenuIcon, LucideIcon> = {
   visitor: UserCheck,
   exit: LogOut,
   alert: Siren,
+  camera: Cctv,
+  video: Film,
   car: Car,
   utensils: UtensilsCrossed,
   bus: Bus,

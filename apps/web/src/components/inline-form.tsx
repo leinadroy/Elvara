@@ -21,6 +21,7 @@ export function InlineForm<T = unknown>({
   transform,
   resetOnSuccess = true,
   onSuccess,
+  redirect,
   onCancel,
   cancelable,
   className = "grid gap-3 sm:grid-cols-2 lg:grid-cols-4",
@@ -34,6 +35,8 @@ export function InlineForm<T = unknown>({
   transform?: (values: Record<string, unknown>) => unknown;
   resetOnSuccess?: boolean;
   onSuccess?: (data: T) => void;
+  /** Pindah ke halaman ini setelah berhasil (menggantikan muat ulang data). */
+  redirect?: (data: T) => string;
   /** Dipanggil setelah Batal (isian dikosongkan dan pesan galat dihapus). */
   onCancel?: () => void;
   /** Tampilkan tombol Batal. Bawaan: ya untuk form tambah (POST). */
@@ -59,7 +62,8 @@ export function InlineForm<T = unknown>({
         if (resetOnSuccess) ref.current?.reset();
         setDone("Tersimpan.");
         onSuccess?.(data);
-        router.refresh();
+        if (redirect) router.push(redirect(data));
+        else router.refresh();
       }}
     >
       <FormErrorSummary error={form.error} fieldErrors={form.fieldErrors} />

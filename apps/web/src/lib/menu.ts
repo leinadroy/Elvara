@@ -17,7 +17,7 @@ type MenuDef = {
   needsPerson?: boolean;
 };
 
-export type MenuIcon = "home" | "child" | "students" | "staff" | "family" | "users" | "building" | "calendar" | "upload" | "log" | "inbox" | "profile" | "lock" | "classes" | "timetable" | "attendance" | "settings" | "megaphone" | "bell" | "chart" | "book" | "wrench" | "trophy" | "door" | "package" | "shield" | "visitor" | "exit" | "alert" | "car" | "utensils" | "bus" | "route" | "pin" | "lifebuoy" | "heart" | "counsel" | "folder" | "wallet" | "receipt";
+export type MenuIcon = "home" | "child" | "students" | "staff" | "family" | "users" | "building" | "calendar" | "upload" | "log" | "inbox" | "profile" | "lock" | "classes" | "timetable" | "attendance" | "settings" | "megaphone" | "bell" | "chart" | "book" | "wrench" | "trophy" | "door" | "package" | "shield" | "visitor" | "exit" | "alert" | "car" | "utensils" | "bus" | "route" | "pin" | "lifebuoy" | "heart" | "counsel" | "folder" | "wallet" | "receipt" | "camera" | "video";
 
 export type MenuItem = Pick<MenuDef, "href" | "label" | "group" | "icon" | "keywords">;
 
@@ -61,6 +61,9 @@ const MENU: MenuDef[] = [
   { href: "/security/vehicles", label: "Kendaraan di pos", group: "Keamanan", icon: "car", permission: "security:operate", keywords: "kendaraan parkir mobil motor nomor polisi plat tamu vendor" },
   { href: "/security/scan", label: "Pindai kartu", group: "Keamanan", icon: "door", permission: "security:operate", keywords: "pindai scan kartu akses qr gerbang masuk keluar tablet" },
   { href: "/security/access-log", label: "Log gerbang", group: "Keamanan", icon: "log", anyPermission: ["access-log:read", "access:manage", "security:operate"], keywords: "log gerbang masuk keluar anomali di dalam kampus okupansi" },
+  { href: "/security/alarms", label: "Alarm", group: "Keamanan", icon: "alert", anyPermission: ["security:operate", "access-log:read"], keywords: "alarm kebakaran pintu paksa penyusup akui eskalasi uji" },
+  { href: "/security/cameras", label: "Kamera CCTV", group: "Keamanan", icon: "camera", anyPermission: ["access:manage", "access-log:read", "security:operate"], keywords: "kamera cctv daftar area rekaman" },
+  { href: "/security/footage-requests", label: "Permintaan rekaman", group: "Keamanan", icon: "video", anyPermission: ["footage:request", "footage:approve", "access:manage"], keywords: "rekaman cctv video permintaan setujui amankan" },
   { href: "/security/access-cards", label: "Kartu akses", group: "Keamanan", icon: "profile", permission: "access:manage", keywords: "kartu akses qr cetak terbitkan cabut hilang" },
   { href: "/security/access-points", label: "Titik akses dan perangkat", group: "Keamanan", icon: "door", permission: "access:manage", keywords: "titik akses gerbang pintu perangkat pembaca kartu palang kunci" },
   { href: "/security/posts", label: "Pos jaga", group: "Keamanan", icon: "shield", permission: "security:operate", keywords: "pos petugas keamanan satpam bertugas jaga" },

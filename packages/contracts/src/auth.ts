@@ -98,6 +98,9 @@ export const PERMISSIONS = [
   // R4c (ADR 0015)
   'access:manage',
   'access-log:read',
+  // R4c-2 (ADR 0016)
+  'footage:request',
+  'footage:approve',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 

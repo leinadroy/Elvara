@@ -199,12 +199,43 @@ export class SecurityReportsService {
       table: { caption: 'Per tingkat', columns: ['Tingkat', 'Target', 'Ditriase', 'Median triase', 'Dalam target', 'Median sampai selesai'], rows: responseRows },
     };
 
+    // ── Gerbang dan alarm (R4c, FR-55.3). Alarm uji tidak dihitung.
+    const bWhere = q.buildingId ? { buildingId: q.buildingId } : {};
+    const [gateEvents, anomalies, alarms] = await Promise.all([
+      this.prisma.accessEvent.findMany({ where: { schoolId: s, occurredAt: { gte: start, lt: end }, ...bWhere }, select: { occurredAt: true, decision: true, accessPoint: { select: { code: true } } } }),
+      this.prisma.accessAnomaly.count({ where: { schoolId: s, detectedAt: { gte: start, lt: end }, ...bWhere } }),
+      this.prisma.securitySignal.findMany({ where: { schoolId: s, isTest: false, receivedAt: { gte: start, lt: end }, ...bWhere }, select: { receivedAt: true, acknowledgedAt: true, outcome: true } }),
+    ]);
+    const perPoint = new Map<string, number>();
+    for (const e of gateEvents) {
+      const k = `${localParts(e.occurredAt, tz).date}|${e.accessPoint.code}`;
+      perPoint.set(k, (perPoint.get(k) ?? 0) + 1);
+    }
+    const ackMins = alarms.filter((a) => a.acknowledgedAt).map((a) => (a.acknowledgedAt!.getTime() - a.receivedAt.getTime()) / 60000);
+    const gatesSection: ReportSection = {
+      key: 'gates',
+      title: 'Gerbang dan alarm',
+      source: 'Event gerbang (pindai tablet, perangkat, manual) menurut waktu kejadian; anomali menurut waktu terdeteksi; alarm bukan uji menurut waktu diterima.',
+      figures: [
+        fig('gates.events', 'Event gerbang', gateEvents.length, 'Semua event masuk/keluar di titik akses dalam periode.', '/security/access-log'),
+        fig('gates.denied', 'Tidak langsung lolos', gateEvents.filter((e) => e.decision !== 'GRANTED').length, 'Event dengan hasil selain boleh lewat (termasuk yang kemudian diizinkan petugas).'),
+        fig('gates.anomalies', 'Anomali', anomalies, 'Anomali gerbang yang terdeteksi dalam periode (ADR 0015).', '/security/access-log#anom'),
+        fig('alarms.count', 'Alarm', alarms.length, 'Alarm dari perangkat atau petugas, tanpa alarm uji.', '/security/alarms'),
+        fig('alarms.false', 'Alarm palsu', alarms.filter((a) => a.outcome === 'FALSE_ALARM').length, 'Alarm yang ditutup dengan hasil alarm palsu.'),
+        fig('alarms.ackMedian', 'Median waktu pengakuan', fmtMinutes(median(ackMins)), 'Nilai tengah selisih alarm diterima dan diakui petugas atau admin.'),
+        fig('alarms.within', 'Diakui ≤ 2 menit', alarms.length ? `${Math.round((ackMins.filter((m) => m <= 2).length / alarms.length) * 100)}%` : '—', 'Persentase alarm yang diakui paling lama 2 menit setelah diterima; yang belum diakui dihitung tidak memenuhi.'),
+      ],
+      table: perPoint.size
+        ? { caption: 'Event per titik per hari', columns: ['Tanggal', 'Titik', 'Event'], rows: [...perPoint.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, n]) => [...(k.split('|') as [string, string]), n]) }
+        : null,
+    };
+
     return {
       from: q.from,
       to: q.to,
       building,
       generatedAt: new Date().toISOString(),
-      sections: [visitsSection, permitsSection, vehiclesSection, incidentsSection, responseSection],
+      sections: [visitsSection, permitsSection, vehiclesSection, incidentsSection, responseSection, gatesSection],
       referralNote: referralCount ? `${referralCount} insiden bertanda rujukan keselamatan siswa hanya dihitung per kategori.` : null,
     };
   }

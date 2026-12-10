@@ -19,5 +19,6 @@ Keputusan produk dan arsitektur yang mengubah skema, API, atau aturan data dicat
 | [0013](0013-d5-keuangan-manual.md) | D5 | Keuangan dengan pembayaran manual: saldo lebih bayar, tanpa prorata, persetujuan kepala sekolah (R3c) | Diterima |
 | [0014](0014-r3d2-saldo-kantin-tagihan-antar-jemput.md) | D5 (R3d-2) | Saldo kantin prabayar, setoran ke kios, dan tagihan antar-jemput bulanan tanpa prorata (R3d-2) | Diterima |
 | [0015](0015-r4c-gerbang-kartu-akses.md) | D19 | Default gerbang dan kartu akses: kartu QR, pindai di tablet pos, API perangkat, anomali, perkiraan di dalam kampus (R4c-1) | Diterima (default sementara) |
+| [0016](0016-r4c2-alarm-cctv.md) | D19 (R4c-2) | Alarm dengan pengakuan dan eskalasi 2 menit, referensi kamera, permintaan rekaman CCTV disetujui kepala sekolah, bukan pengaju (R4c-2) | Diterima (default sementara) |
 
 **Format:** konteks, keputusan, alasan, konsekuensi (termasuk tempatnya di kode), dan hal yang masih terbuka.

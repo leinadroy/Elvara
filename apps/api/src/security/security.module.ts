@@ -1,5 +1,8 @@
 import { AccessController } from './access.controller.js';
 import { AccessService } from './access.service.js';
+import { AlarmsService } from './alarms.service.js';
+import { CctvService } from './cctv.service.js';
+import { R4c2Controller } from './r4c2.controller.js';
 import { Module } from '@nestjs/common';
 import { CommunicationsModule } from '../communications/communications.module.js';
 import { DocumentsModule } from '../documents/documents.module.js';
@@ -20,8 +23,8 @@ import { VisitsService } from './visits.service.js';
  */
 @Module({
   imports: [CommunicationsModule, DocumentsModule, ServicesModule],
-  controllers: [SecurityController, SecurityR4bController, AccessController],
-  providers: [SecurityDutyService, VisitsService, ExitPermitsService, SecurityJobsService, IncidentsService, VehiclesService, SecurityReportsService, AccessService],
-  exports: [SecurityDutyService, VisitsService, ExitPermitsService, SecurityJobsService, IncidentsService, VehiclesService],
+  controllers: [SecurityController, SecurityR4bController, AccessController, R4c2Controller],
+  providers: [SecurityDutyService, VisitsService, ExitPermitsService, SecurityJobsService, IncidentsService, VehiclesService, SecurityReportsService, AccessService, AlarmsService, CctvService],
+  exports: [SecurityDutyService, VisitsService, ExitPermitsService, SecurityJobsService, IncidentsService, VehiclesService, AccessService, AlarmsService, CctvService],
 })
 export class SecurityModule {}

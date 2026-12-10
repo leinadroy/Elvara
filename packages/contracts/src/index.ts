@@ -25,3 +25,4 @@ export * from './r3d.js';
 export * from './r4d.js';
 export * from './finance.js';
 export * from './access.js';
+export * from './r4c2.js';

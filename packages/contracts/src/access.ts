@@ -30,9 +30,9 @@ export type AccessDirection = (typeof ACCESS_DIRECTIONS)[number];
 export const ACCESS_DIRECTION_LABELS: Record<AccessDirection, string> = { IN: 'Masuk', OUT: 'Keluar', BOTH: 'Masuk dan keluar' };
 export type ScanDirection = Exclude<AccessDirection, 'BOTH'>;
 
-export const ACCESS_DEVICE_KINDS = ['CARD_READER', 'GATE_BARRIER', 'OTHER'] as const;
+export const ACCESS_DEVICE_KINDS = ['CARD_READER', 'GATE_BARRIER', 'ALARM_PANEL', 'OTHER'] as const;
 export type AccessDeviceKind = (typeof ACCESS_DEVICE_KINDS)[number];
-export const ACCESS_DEVICE_KIND_LABELS: Record<AccessDeviceKind, string> = { CARD_READER: 'Pembaca kartu', GATE_BARRIER: 'Palang pintu', OTHER: 'Lainnya' };
+export const ACCESS_DEVICE_KIND_LABELS: Record<AccessDeviceKind, string> = { CARD_READER: 'Pembaca kartu', GATE_BARRIER: 'Palang pintu', ALARM_PANEL: 'Panel alarm', OTHER: 'Lainnya' };
 
 export const CREDENTIAL_STATUSES = ['ACTIVE', 'LOST', 'REVOKED'] as const;
 export type CredentialStatus = (typeof CREDENTIAL_STATUSES)[number];
