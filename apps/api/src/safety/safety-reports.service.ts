@@ -404,7 +404,7 @@ export class SafetyReportsService {
         if (!n.count) throw conflict(STALE);
         const c = await tx.safetyCase.create({ data: { schoolId: auth.schoolId, reportId: id, urgency: input.urgency, ownerUserId: owner.userId } });
         const by = await userNames(tx, [auth.userId]);
-        await tx.safetyCaseEvent.create({ data: { caseId: c.id, kind: 'SYSTEM', content: `Kasus dibuka oleh ${by(auth.userId)}. Urgensi ${SAFETY_URGENCY_LABELS[input.urgency].toLowerCase()}, penanggung jawab ${owner.name}.${input.triageNote ? ` Catatan triase: ${input.triageNote}` : ''}`, actorId: auth.userId } });
+        await tx.safetyCaseEvent.create({ data: { caseId: c.id, kind: 'SYSTEM', content: `Kasus dibuka oleh ${by(auth.userId)}. Urgensi ${SAFETY_URGENCY_LABELS[input.urgency].toLowerCase()}, penanggung jawab ${owner.name}.${input.triageNote ? ` Catatan pemilahan: ${input.triageNote}` : ''}`, actorId: auth.userId } });
         await this.audit.record({ schoolId: auth.schoolId, actorUserId: auth.userId, action: 'safety_report.triage', entityType: 'safety_report', entityId: id, requestId: meta.requestId, metadata: { decision: 'OPEN_CASE', urgency: input.urgency, caseId: c.id, ownerUserId: owner.userId, minutesToTriage: Math.round((now.getTime() - r.createdAt.getTime()) / 60000) } }, tx);
         return c;
       });

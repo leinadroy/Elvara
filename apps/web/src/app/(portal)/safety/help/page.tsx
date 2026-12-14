@@ -28,7 +28,7 @@ async function Content() {
       <HelpContacts contacts={h.helpContacts} />
       <Section title={`Siapa yang membaca laporan ${you}?`}>
         <ul className="flex list-disc flex-col gap-1 pl-5 text-sm">
-          <li>Laporan dibaca konselor BK{h.counselors.length ? `: ${h.counselors.join(", ")}` : ""}. Pegawai yang {you} sebut terlibat tidak menerima dan tidak dapat membaca laporan itu.</li>
+          <li>Laporan dibaca konselor{h.counselors.length ? `: ${h.counselors.join(", ")}` : ""}. Pegawai yang {you} sebut terlibat tidak menerima dan tidak dapat membaca laporan itu.</li>
           <li>{You} memilih apakah nama {you} boleh diketahui tim yang menangani, atau hanya konselor penerima dan penanggung jawab.</li>
           <li>Admin sekolah dan kepala sekolah tidak membaca isi laporan. Kepala sekolah hanya dapat membukanya lewat akses darurat yang tercatat.</li>
           <li>Bila ada bahaya serius bagi seseorang, petugas mungkin perlu melibatkan pihak lain sesuai aturan sekolah. {You} akan diberi tahu lewat pesan di laporan.</li>

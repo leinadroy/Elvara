@@ -21,7 +21,7 @@ async function Content({ params }: PageProps<"/finance/students/[id]">) {
   const feeItems = items.ok ? items.data : [];
   return (
     <>
-      <PageHeader title={a.student.fullName} description={`NIS ${a.student.nis} · ${a.student.classCode ?? "tanpa rombel aktif"}`} back={{ href: "/finance/students", label: "Rekening siswa" }} />
+      <PageHeader title={a.student.fullName} description={`NIS ${a.student.nis} · ${a.student.classCode ?? "tanpa kelas aktif"}`} back={{ href: "/finance/students", label: "Rekening siswa" }} />
       <div className="flex flex-col gap-4">
         <div className="grid gap-3 sm:grid-cols-4">
           <Figure label="Sisa tagihan" value={rupiah(a.outstanding)} warn={a.overdue > 0} note={a.overdue ? `${rupiah(a.overdue)} lewat jatuh tempo` : undefined} />
