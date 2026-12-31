@@ -4,7 +4,7 @@ import { CreateStudentSchema, UpdateStudentSchema } from '@smart-school/contract
 import type { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthContext } from '../auth/auth.types.js';
-import { conflict } from '../common/api-exception.filter.js';
+import { conflict, validationFailed } from '../common/api-exception.filter.js';
 import { fromDbDate, toDbDate } from '../common/dates.js';
 import type { RequestMeta } from '../common/request-meta.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -155,6 +155,12 @@ export class StudentsService {
     if (!s) throw new NotFoundException('Siswa tidak ditemukan.');
     const conflicts = await this.identifierConflicts(auth.schoolId, undefined, input.nisn, id);
     if (Object.keys(conflicts).length) throw conflict('NISN sudah dipakai.', conflicts);
+
+    const enrolledAt = input.enrolledAt === undefined ? fromDbDate(s.enrolledAt) : input.enrolledAt;
+    const exitedAt = input.exitedAt === undefined ? fromDbDate(s.exitedAt) : input.exitedAt;
+    if (enrolledAt && exitedAt && exitedAt < enrolledAt) {
+      throw validationFailed('Tanggal keluar sebelum tanggal masuk.', { exitedAt: ['Tanggal keluar tidak boleh sebelum tanggal masuk.'] });
+    }
 
     const personChanges = personData(input);
     const studentChanges = {

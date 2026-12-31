@@ -7,7 +7,7 @@ import { ApiErrorState, DefinitionList, EmptyState, LoadingBlock, PageHeader } f
 import { apiGet, getMe } from "@/lib/api-server";
 import { AddBuildingForm, AddFloorForm, AddRoomForm, RoomActiveToggle } from "./school-forms";
 import { EditToggle } from "@/components/edit-toggle";
-import { EditNameForm, EditRoomForm } from "@/components/edit-forms";
+import { EditNameForm, EditRoomForm, EditSchoolForm } from "@/components/edit-forms";
 
 export const metadata: Metadata = { title: "Gedung & ruang" };
 
@@ -29,6 +29,11 @@ async function Content() {
                 { label: "Zona waktu", value: school.data.timezone },
               ]}
             />
+            {canManage && (
+              <div className="mt-4">
+                <EditToggle label="Ubah profil sekolah" size="sm"><EditSchoolForm school={school.data} /></EditToggle>
+              </div>
+            )}
           </CardContent>
         </Card>
       )}
