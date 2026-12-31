@@ -34,6 +34,16 @@ const FIELD_TO_COLUMN: Record<string, string> = {
 type RowResult = { rowNumber: number; status: ImportRowStatus; message: string | null; entityId: string | null };
 type ValidRow = { rowNumber: number; data: z.infer<typeof CreateStudentSchema> };
 
+/**
+ * Excel menghapus angka 0 di depan sel berformat angka. Nomor ponsel Indonesia tanpa 0 (8…) dipulihkan karena pasti;
+ * NISN tidak ditebak, hanya diberi petunjuk, sebab bisa juga salah ketik.
+ */
+const restorePhone = (v: string | undefined) => (v && /^8\d{8,11}$/.test(v) ? `0${v}` : v);
+const EXCEL_HINTS: { column: string; matches: (v: string) => boolean; hint: string }[] = [
+  { column: 'nisn', matches: (v) => /^\d{7,9}$/.test(v), hint: 'Angka 0 di depan mungkin terhapus oleh Excel; ubah format kolom menjadi Teks.' },
+  { column: 'tanggal_lahir', matches: (v) => /^\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}$/.test(v), hint: 'Contoh: 2013-05-31.' },
+];
+
 const normalizeName = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
 
 @Injectable()
@@ -82,11 +92,12 @@ export class ImportsService {
         birthPlace: raw.tempat_lahir,
         nisn: raw.nisn,
         email: raw.email,
-        phone: raw.telepon,
+        phone: restorePhone(raw.telepon),
       });
       if (!parsed.success) {
         const message = parsed.error.issues.map((iss) => `${FIELD_TO_COLUMN[String(iss.path[0])] ?? iss.path.join('.')}: ${iss.message}`).join(' ');
-        results.push({ rowNumber, status: 'ERROR', message, entityId: null });
+        const hints = EXCEL_HINTS.filter((h) => h.matches(raw[h.column] ?? '')).map((h) => h.hint);
+        results.push({ rowNumber, status: 'ERROR', message: [message, ...hints].join(' '), entityId: null });
         return;
       }
       valid.push({ rowNumber, data: parsed.data });

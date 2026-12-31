@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PageQuerySchema, optionalIsoDate, optionalText } from './common.js';
+import { PHONE_MESSAGE, PHONE_PATTERN, PageQuerySchema, optionalBirthDate, optionalIsoDate, optionalText } from './common.js';
 
 export const GENDERS = ['MALE', 'FEMALE'] as const;
 export const GENDER_LABELS = { MALE: 'Laki-laki', FEMALE: 'Perempuan' } as const;
@@ -17,9 +17,9 @@ const optionalEmail = z
 export const PersonInputSchema = z.object({
   fullName: z.string().trim().min(2, { error: 'Nama minimal 2 karakter.' }).max(150),
   gender: z.enum(GENDERS).optional().nullable(),
-  birthDate: optionalIsoDate,
+  birthDate: optionalBirthDate,
   birthPlace: optionalText(100),
-  phone: optionalText(30),
+  phone: optionalText(30).refine((v) => !v || PHONE_PATTERN.test(v), { error: PHONE_MESSAGE }),
   email: optionalEmail,
   address: optionalText(300),
 });
@@ -230,7 +230,7 @@ export interface GuardianLinkView {
 }
 
 // Ubah data wali (add & edit per modul)
-export const UpdateGuardianSchema = PersonInputSchema.partial().extend({ occupation: optionalText(100) });
+export const UpdateGuardianSchema = PersonInputSchema.partial().extend({ occupation: optionalText(100).optional() });
 
 export interface GuardianDetail {
   id: string;

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { GENDERS } from './people.js';
-import { optionalIsoDate } from './common.js';
+import { PHONE_MESSAGE, PHONE_PATTERN, optionalBirthDate } from './common.js';
 
 /** Field data diri yang boleh diajukan koreksinya oleh pemilik data. Identifier (NIS/NIP) hanya diubah admin. */
 export const CORRECTABLE_FIELDS = ['fullName', 'gender', 'birthDate', 'birthPlace', 'phone', 'address'] as const;
@@ -28,9 +28,9 @@ export const CreateCorrectionSchema = z
       .object({
         fullName: z.string().trim().min(2).max(150).optional(),
         gender: z.enum(GENDERS).nullable().optional(),
-        birthDate: optionalIsoDate,
+        birthDate: optionalBirthDate,
         birthPlace: text(100).optional(),
-        phone: text(30).optional(),
+        phone: text(30).refine((v) => !v || PHONE_PATTERN.test(v), { error: PHONE_MESSAGE }).optional(),
         address: text(300).optional(),
       })
       .strict(),

@@ -89,7 +89,7 @@ const TermInputSchema = z.object({
 
 export const CreateAcademicYearSchema = z
   .object({
-    name: z.string().trim().regex(/^\d{4}\/\d{4}$/, { error: 'Format nama: 2026/2027.' }),
+    name: z.string().trim().regex(/^\d{4}\/\d{4}$/, { error: 'Format nama: 2026/2027.' }).refine((v) => Number(v.slice(5)) === Number(v.slice(0, 4)) + 1, { error: 'Dua tahun harus berurutan, misalnya 2026/2027.' }),
     startDate: isoDate,
     endDate: isoDate,
     terms: z.array(TermInputSchema).min(1, { error: 'Tambahkan minimal satu semester.' }).max(6),
@@ -141,7 +141,7 @@ export const UpdateFloorSchema = z.object({ name: z.string().trim().min(1).max(5
 /** Ubah tahun ajaran yang masih draf: nama dan rentang tanggal (semester harus tetap di dalam rentang). */
 export const UpdateAcademicYearSchema = z
   .object({
-    name: z.string().trim().regex(/^\d{4}\/\d{4}$/, { error: 'Format nama: 2026/2027.' }),
+    name: z.string().trim().regex(/^\d{4}\/\d{4}$/, { error: 'Format nama: 2026/2027.' }).refine((v) => Number(v.slice(5)) === Number(v.slice(0, 4)) + 1, { error: 'Dua tahun harus berurutan, misalnya 2026/2027.' }),
     startDate: isoDate,
     endDate: isoDate,
   })

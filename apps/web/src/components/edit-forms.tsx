@@ -12,6 +12,7 @@ import {
   UpdateFloorSchema,
   UpdateRoomBlockSchema,
   UpdateRoomSchema,
+  UpdateSchoolSchema,
   UpdateTicketSchema,
   UpdateWorkShiftSchema,
   type CatalogItemView,
@@ -20,6 +21,7 @@ import {
   type MaintenanceOptions,
   type RoomBlockView,
   type RoomBookingView,
+  type SchoolView,
   type TicketView,
   type WorkShiftView,
 } from "@smart-school/contracts";
@@ -28,6 +30,26 @@ import { SelectField, TextAreaField, TextField } from "@/components/form";
 import { InlineForm } from "@/components/inline-form";
 
 type Opt = { value: string; label: string };
+
+export function EditSchoolForm({ school }: { school: SchoolView }) {
+  return (
+    <InlineForm
+      method="PATCH"
+      path="/school"
+      schema={UpdateSchoolSchema}
+      submitLabel="Simpan profil"
+      resetOnSuccess={false}
+      className="grid gap-3 sm:grid-cols-2"
+      fields={(e) => (
+        <>
+          <TextField name="name" label="Nama sekolah" required defaultValue={school.name} errors={e} />
+          <TextField name="npsn" label="NPSN" inputMode="numeric" defaultValue={school.npsn} errors={e} />
+          <div className="sm:col-span-2"><TextField name="address" label="Alamat" defaultValue={school.address} errors={e} /></div>
+        </>
+      )}
+    />
+  );
+}
 
 /** Form ubah satu kolom nama (gedung atau lantai). */
 export function EditNameForm({ kind, id, name }: { kind: "building" | "floor"; id: string; name: string }) {
